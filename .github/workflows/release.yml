@@ -54,6 +54,20 @@ jobs:
         with:
           workspaces: 'tauri-app/src-tauri -> target'
 
+      - name: Sync app version from tag
+        shell: bash
+        run: |
+          RAW_TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}"
+          CLEAN_VER="${RAW_TAG#v}"
+          node -e "
+            const fs = require('fs');
+            const p = 'tauri-app/src-tauri/tauri.conf.json';
+            const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+            cfg.version = '${CLEAN_VER}';
+            fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + '\n');
+            console.log('Synced tauri.conf.json version to:', cfg.version);
+          "
+
       - name: Install frontend dependencies
         working-directory: tauri-app
         run: npm ci
@@ -76,6 +90,6 @@ jobs:
             - **Windows:** file `*_x64-setup.exe` hoặc `*.msi`
             - **macOS (Chip Apple M1/M2/M3/M4):** file `*_aarch64.dmg`
             - **macOS (Chip Intel):** file `*_x64.dmg`
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

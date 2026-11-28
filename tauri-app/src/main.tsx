@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { UpdateBanner } from "./components/UpdateBanner";
 import "./index.css";
 
 class ErrorBoundary extends React.Component<
@@ -44,6 +45,7 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <ErrorBoundary>
       <App />
+      <UpdateBanner />
     </ErrorBoundary>
   </React.StrictMode>
 );
