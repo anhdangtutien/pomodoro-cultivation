@@ -1,7 +1,7 @@
 [package]
 name = "tauri-app"
 version = "0.1.0"
-description = "Đạo Tâm Quyết - Pomodoro Tu Tiên & Luyện Cổ"
+description = "Pomodoro Tu Tiên — Pomodoro Cultivation"
 authors = ["DaoTamQuyet"]
 edition = "2021"
 

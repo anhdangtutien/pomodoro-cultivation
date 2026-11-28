@@ -504,3 +504,126 @@ export function getUnitSkillKit(
     passiveType: 'crit_master',
   };
 }
+
+export type VfxTheme = 'fire' | 'lightning' | 'ice' | 'blood' | 'time' | 'blade';
+
+export function getUnitVfxTheme(nameOrSpecies: string, faction: 'NguThu' | 'CoSu'): VfxTheme {
+  const lower = nameOrSpecies.toLowerCase();
+  if (lower.includes('chu tước') || lower.includes('hỏa') || lower.includes('kỳ lân') || lower.includes('xích giao')) {
+    return 'fire';
+  }
+  if (lower.includes('long') || lower.includes('lôi') || lower.includes('bằng')) {
+    return 'lightning';
+  }
+  if (lower.includes('băng') || lower.includes('huyền quy') || lower.includes('loan') || lower.includes('bạch cốt')) {
+    return 'ice';
+  }
+  if (lower.includes('huyết') || lower.includes('độc') || lower.includes('hồng liên')) {
+    return 'blood';
+  }
+  if (lower.includes('xuân thu') || lower.includes('mộng') || lower.includes('thanh liên') || lower.includes('tửu') || lower.includes('lộc')) {
+    return 'time';
+  }
+  return faction === 'CoSu' ? 'blood' : 'blade';
+}
+
+export interface TeamComboMove {
+  name: string;
+  subtitle: string;
+  desc: string;
+  mult: number;
+  vfxTheme: VfxTheme;
+  bonusEffect: 'poison_lifesteal' | 'pierce_rage' | 'team_shield' | 'massive_nuke';
+}
+
+/**
+ * Xác định Sát Chiêu Hợp Kích (Cổ Trùng Combo) hoặc Trận Pháp Hợp Kích (Linh Thú) khi có >= 2 đơn vị ra sân
+ */
+export function resolveTeamCombo(
+  unitNames: string[],
+  faction: 'NguThu' | 'CoSu'
+): TeamComboMove | null {
+  if (unitNames.length < 2) return null;
+  const joined = unitNames.join(' ').toLowerCase();
+
+  if (faction === 'CoSu') {
+    if (joined.includes('xuân thu') && joined.includes('toàn lực')) {
+      return {
+        name: 'Quang Âm Toàn Lực Sát Chiêu',
+        subtitle: 'Sát Chiêu Tiên Phôi • Hợp Kích Cổ Trùng',
+        desc: 'Đóng băng dòng thời gian & giáng đòn 295% ATK xuyên giáp toàn sân!',
+        mult: 2.95,
+        vfxTheme: 'time',
+        bonusEffect: 'massive_nuke',
+      };
+    }
+    if ((joined.includes('hồng liên') || joined.includes('huyết')) && joined.includes('độc')) {
+      return {
+        name: 'Huyết Độc Thực Thiên Trận',
+        subtitle: 'Sát Chiêu Ma Đạo • Hợp Kích Cổ Trùng',
+        desc: 'Gây 265% ATK toàn sân + Gắn Độc 3 lượt + Hút 35% sát thương hồi cả đội!',
+        mult: 2.65,
+        vfxTheme: 'blood',
+        bonusEffect: 'poison_lifesteal',
+      };
+    }
+    if (joined.includes('nguyệt') && joined.includes('tửu')) {
+      return {
+        name: 'Tửu Nguyệt Liên Hoàn Trảm',
+        subtitle: 'Sát Chiêu Kinh Điển • Hợp Kích Cổ Trùng',
+        desc: 'Chém sóng trăng 270% ATK xuyên 60% giáp + Hồi +30 Nộ cho toàn đội!',
+        mult: 2.7,
+        vfxTheme: 'blade',
+        bonusEffect: 'pierce_rage',
+      };
+    }
+    if (joined.includes('băng') && (joined.includes('bạch cốt') || joined.includes('thiết bì'))) {
+      return {
+        name: 'Hàn Cốt Bất Diệt Trận',
+        subtitle: 'Sát Chiêu Phòng Thủ • Hợp Kích Cổ Trùng',
+        desc: 'Đóng băng 250% ATK toàn sân + Dựng khiên 35% Max HP cho cả đội hình!',
+        mult: 2.5,
+        vfxTheme: 'ice',
+        bonusEffect: 'team_shield',
+      };
+    }
+    return {
+      name: 'Vạn Cổ Quy Tông Sát Chiêu',
+      subtitle: `Sát Chiêu Hợp Kích • ${unitNames.length} Cổ Trùng`,
+      desc: 'Cả đội Cổ Trùng đồng loạt phóng thích chân nguyên, gây 260% ATK toàn sân & gắn Độc!',
+      mult: 2.6,
+      vfxTheme: 'blood',
+      bonusEffect: 'poison_lifesteal',
+    };
+  }
+
+  // Tu Sĩ — Trận Pháp Linh Thú
+  if (joined.includes('chu tước') && (joined.includes('thanh long') || joined.includes('ứng long'))) {
+    return {
+      name: 'Long Phượng Trình Tường Trận',
+      subtitle: 'Thánh Thú Hợp Kích • Chính Đạo',
+      desc: 'Lôi đình & Niết Bàn hỏa hợp nhất gây 290% ATK toàn sân + Hồi 25% HP toàn đội!',
+      mult: 2.9,
+      vfxTheme: 'fire',
+      bonusEffect: 'poison_lifesteal',
+    };
+  }
+  if (joined.includes('huyền quy') || joined.includes('kỳ lân')) {
+    return {
+      name: 'Tứ Tượng Hộ Pháp Trận',
+      subtitle: 'Linh Thú Trận Pháp • Thủ Công Toàn Diện',
+      desc: 'Gây 255% ATK toàn sân + Dựng khiên hộ thể 35% Max HP cho toàn đội Linh Thú!',
+      mult: 2.55,
+      vfxTheme: 'ice',
+      bonusEffect: 'team_shield',
+    };
+  }
+  return {
+    name: 'Tam Tài Linh Thú Hợp Kích',
+    subtitle: `Trận Pháp Hợp Kích • ${unitNames.length} Linh Thú`,
+    desc: 'Hội tụ linh khí đội hình giáng Thiên Lôi 265% ATK xuyên giáp toàn sân!',
+    mult: 2.65,
+    vfxTheme: 'lightning',
+    bonusEffect: 'pierce_rage',
+  };
+}

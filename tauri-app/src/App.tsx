@@ -30,6 +30,7 @@ import {
   isSupabaseConfigured,
   syncAccountToSupabase,
   fetchCloudLeaderboard,
+  supabaseSignOut,
 } from './services/supabaseClient';
 import { getCharacterAvatar } from './utils/petAssets';
 import {
@@ -202,6 +203,7 @@ export function App() {
   };
 
   const handleLogout = () => {
+    supabaseSignOut();
     setActiveSessionUsername(null);
     setAccount(null);
     setHasEnteredGame(false);

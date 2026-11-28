@@ -23,6 +23,10 @@ create table if not exists public.player_saves (
 create index if not exists idx_player_saves_combat_power
   on public.player_saves (combat_power desc);
 
+-- Cấp quyền truy cập bảng cho role anon & authenticated (bắt buộc với Supabase Publishable Key mới)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.player_saves to anon, authenticated;
+
 -- Bật Row Level Security (RLS)
 alter table public.player_saves enable row level security;
 

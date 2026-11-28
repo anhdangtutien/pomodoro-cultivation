@@ -182,6 +182,63 @@ fn perform_realm_breakthrough(mut profile: PlayerProfile) -> (PlayerProfile, Str
     (profile, msg)
 }
 
+#[tauri::command]
+async fn authentik_desktop_oauth(
+    app: tauri::AppHandle,
+    auth_url: String,
+) -> Result<String, String> {
+    use tauri_plugin_opener::OpenerExt;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+    use tokio::time::{timeout, Duration};
+
+    let listener = TcpListener::bind("127.0.0.1:42891")
+        .await
+        .map_err(|e| format!("Không thể mở cổng callback cục bộ 42891: {}", e))?;
+
+    app.opener()
+        .open_url(&auth_url, None::<&str>)
+        .map_err(|e| format!("Không thể mở trình duyệt đăng nhập: {}", e))?;
+
+    let accept_loop = async {
+        loop {
+            let (mut socket, _) = listener
+                .accept()
+                .await
+                .map_err(|e| format!("Lỗi nhận callback: {}", e))?;
+
+            let mut buf = [0u8; 4096];
+            let n = socket
+                .read(&mut buf)
+                .await
+                .map_err(|e| format!("Lỗi đọc callback: {}", e))?;
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let first_line = req.lines().next().unwrap_or("");
+            let path = first_line.split_whitespace().nth(1).unwrap_or("");
+
+            if path.starts_with("/callback") {
+                let html = "<!doctype html><html><head><meta charset='utf-8'><title>Pomodoro Tu Tiên — Pomodoro Cultivation</title></head><body style='background:#06110f;color:#fef08a;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center'><div><h2>&#9989; Đăng nhập Pomodoro Tu Tiên thành công!</h2><p style='color:#a7f3d0'>Bạn có thể đóng tab trình duyệt này và quay lại game.</p></div></body></html>";
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    html.len(),
+                    html
+                );
+                let _ = socket.write_all(resp.as_bytes()).await;
+                let _ = socket.shutdown().await;
+                return Ok::<String, String>(path.to_string());
+            } else {
+                let _ = socket
+                    .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                    .await;
+            }
+        }
+    };
+
+    timeout(Duration::from_secs(180), accept_loop)
+        .await
+        .map_err(|_| "Quá thời gian chờ đăng nhập Authentik (3 phút).".to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -193,7 +250,8 @@ pub fn run() {
             feed_gu_command,
             evolve_gu_command,
             feed_pet_command,
-            perform_realm_breakthrough
+            perform_realm_breakthrough,
+            authentik_desktop_oauth
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

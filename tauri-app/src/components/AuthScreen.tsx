@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Sparkles,
   User,
   Lock,
   LogIn,
@@ -26,6 +25,12 @@ import {
 import {
   isSupabaseConfigured,
   loadAccountFromSupabase,
+  supabaseSignInWithGoogle,
+  supabaseSignInWithEmail,
+  supabaseSignUpWithEmail,
+  supabaseSendPasswordReset,
+  getActiveSupabaseAuthUser,
+  SupabaseAuthUser,
 } from '../services/supabaseClient';
 import {
   isAuthentikConfigured,
@@ -60,6 +65,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [loadingMsg, setLoadingMsg] = useState<string | null>(null);
 
   const [selectedServer, setServer] = useState<string>(() => getSelectedServer());
@@ -68,49 +74,67 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const supabaseReady = isSupabaseConfigured();
   const authentikReady = isAuthentikConfigured();
 
-  // Xử lý OAuth2 Callback từ Authentik nếu URL có ?code=...
+  const completeAuthentikUser = async (userInfo: {
+    sub: string;
+    preferred_username?: string;
+    name?: string;
+    email?: string;
+  }) => {
+    setLoadingMsg('Đang tải dữ liệu đạo hữu...');
+
+    const normalizedEmail = userInfo.email?.trim().toLowerCase();
+    const authSub = normalizedEmail ? `email:${normalizedEmail}` : `authentik:${userInfo.sub}`;
+    const legacySub = `authentik:${userInfo.sub}`;
+    const displayName =
+      userInfo.preferred_username || userInfo.name || userInfo.email || 'Đạo Hữu';
+
+    const cloudAcc =
+      (await loadAccountFromSupabase(authSub)) ||
+      (normalizedEmail ? await loadAccountFromSupabase(legacySub) : null);
+    if (cloudAcc) {
+      const unified = { ...cloudAcc, authSubject: authSub };
+      saveUserAccount(unified);
+      setActiveSessionUsername(unified.username);
+      setLoadingMsg(null);
+      onLoginSuccess(unified);
+      return;
+    }
+
+    const allLocal = loadAllAccounts();
+    const localMatch = Object.values(allLocal).find(
+      (a) => a.authSubject === authSub || a.authSubject === legacySub
+    );
+    if (localMatch) {
+      const unified = { ...localMatch, authSubject: authSub };
+      saveUserAccount(unified);
+      setActiveSessionUsername(unified.username);
+      setLoadingMsg(null);
+      onLoginSuccess(unified);
+      return;
+    }
+
+    const freshAccount: UserAccount = {
+      username: displayName,
+      password: '',
+      authSubject: authSub,
+      authProvider: 'authentik',
+      onboardingStep: 'role',
+      profile: createEmptyProfile(displayName, 'NguThu'),
+      gachaPity: 0,
+    };
+    saveUserAccount(freshAccount);
+    setActiveSessionUsername(freshAccount.username);
+    setLoadingMsg(null);
+    onLoginSuccess(freshAccount);
+  };
+
+  // Xử lý OAuth2 Callback từ Authentik nếu URL có ?code=... (chế độ Web)
   useEffect(() => {
     let mounted = true;
     handleAuthentikCallbackIfPresent()
       .then(async (userInfo) => {
         if (!userInfo || !mounted) return;
-        setLoadingMsg('Đang tải dữ liệu đạo hữu...');
-
-        const authSub = `authentik:${userInfo.sub}`;
-        const displayName =
-          userInfo.preferred_username || userInfo.name || userInfo.email || 'Đạo Hữu';
-
-        const cloudAcc = await loadAccountFromSupabase(authSub);
-        if (cloudAcc) {
-          saveUserAccount(cloudAcc);
-          setActiveSessionUsername(cloudAcc.username);
-          setLoadingMsg(null);
-          onLoginSuccess(cloudAcc);
-          return;
-        }
-
-        const allLocal = loadAllAccounts();
-        const localMatch = Object.values(allLocal).find((a) => a.authSubject === authSub);
-        if (localMatch) {
-          setActiveSessionUsername(localMatch.username);
-          setLoadingMsg(null);
-          onLoginSuccess(localMatch);
-          return;
-        }
-
-        const freshAccount: UserAccount = {
-          username: displayName,
-          password: '',
-          authSubject: authSub,
-          authProvider: 'authentik',
-          onboardingStep: 'role',
-          profile: createEmptyProfile(displayName, 'NguThu'),
-          gachaPity: 0,
-        };
-        saveUserAccount(freshAccount);
-        setActiveSessionUsername(freshAccount.username);
-        setLoadingMsg(null);
-        onLoginSuccess(freshAccount);
+        await completeAuthentikUser(userInfo);
       })
       .catch((err: any) => {
         if (mounted) {
@@ -131,17 +155,160 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       return;
     }
     try {
-      setLoadingMsg('Đang mở cổng đăng nhập Authentik...');
-      await startAuthentikLogin();
+      setLoadingMsg('Đã mở trình duyệt đăng nhập Authentik — vui lòng hoàn tất trên trình duyệt...');
+      const desktopUser = await startAuthentikLogin();
+      if (desktopUser) {
+        await completeAuthentikUser(desktopUser);
+      }
     } catch (err: any) {
       setLoadingMsg(null);
       setError(err?.message || 'Không thể kết nối Authentik.');
     }
   };
 
+  const completeSupabaseUser = async (sbUser: SupabaseAuthUser) => {
+    setLoadingMsg('Đang tải hồ sơ từ Supabase Cloud...');
+    const normalizedEmail = sbUser.email?.trim().toLowerCase();
+    const authSub = normalizedEmail ? `email:${normalizedEmail}` : `supabase:${sbUser.id}`;
+    const legacySub = `supabase:${sbUser.id}`;
+    const displayName = sbUser.displayName || 'Đạo Hữu';
+
+    const cloudAcc =
+      (await loadAccountFromSupabase(authSub)) ||
+      (normalizedEmail ? await loadAccountFromSupabase(legacySub) : null);
+    if (cloudAcc) {
+      const unified = { ...cloudAcc, authSubject: authSub };
+      saveUserAccount(unified);
+      setActiveSessionUsername(unified.username);
+      setLoadingMsg(null);
+      onLoginSuccess(unified);
+      return;
+    }
+
+    const allLocal = loadAllAccounts();
+    const localMatch = Object.values(allLocal).find(
+      (a) => a.authSubject === authSub || a.authSubject === legacySub
+    );
+    if (localMatch) {
+      const unified = { ...localMatch, authSubject: authSub };
+      saveUserAccount(unified);
+      setActiveSessionUsername(unified.username);
+      setLoadingMsg(null);
+      onLoginSuccess(unified);
+      return;
+    }
+
+    const freshAccount: UserAccount = {
+      username: displayName,
+      password: '',
+      authSubject: authSub,
+      authProvider: 'authentik',
+      onboardingStep: 'role',
+      profile: createEmptyProfile(displayName, 'NguThu'),
+      gachaPity: 0,
+    };
+    saveUserAccount(freshAccount);
+    setActiveSessionUsername(freshAccount.username);
+    setLoadingMsg(null);
+    onLoginSuccess(freshAccount);
+  };
+
+  // Kiểm tra callback Web của Supabase Auth nếu đang chạy trên trình duyệt
+  useEffect(() => {
+    if (!supabaseReady || loggedInAccount) return;
+    let mounted = true;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('code') && !localStorage.getItem('authentik_pkce_verifier')) {
+      getActiveSupabaseAuthUser().then((sbUser) => {
+        if (sbUser && mounted) {
+          completeSupabaseUser(sbUser);
+        }
+      });
+    }
+    return () => {
+      mounted = false;
+    };
+  }, [supabaseReady, loggedInAccount]);
+
+  const handleSupabaseGoogleClick = async () => {
+    setError(null);
+    setInfoMsg(null);
+    if (!supabaseReady) {
+      setError('Chưa cấu hình Supabase trong file .env.');
+      return;
+    }
+    try {
+      setLoadingMsg('Đã mở trình duyệt đăng nhập Google — vui lòng chọn Gmail trên trình duyệt...');
+      const sbUser = await supabaseSignInWithGoogle();
+      if (sbUser) {
+        await completeSupabaseUser(sbUser);
+      }
+    } catch (err: any) {
+      setLoadingMsg(null);
+      setError(err?.message || 'Không thể đăng nhập bằng Google qua Supabase.');
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setError(null);
+    setInfoMsg(null);
+    if (!supabaseReady) {
+      setError('Chưa cấu hình Supabase để gửi email khôi phục.');
+      return;
+    }
+    const email = username.trim();
+    if (!email.includes('@')) {
+      setError('Vui lòng nhập địa chỉ Email vào ô phía trên trước khi bấm Quên mật khẩu.');
+      return;
+    }
+    try {
+      setLoadingMsg('Đang gửi email khôi phục mật khẩu...');
+      await supabaseSendPasswordReset(email);
+      setLoadingMsg(null);
+      setInfoMsg(`✅ Đã gửi link đặt lại mật khẩu tới ${email}! Vui lòng kiểm tra hộp thư (hoặc Spam).`);
+    } catch (err: any) {
+      setLoadingMsg(null);
+      setError(err?.message || 'Không thể gửi email khôi phục.');
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfoMsg(null);
+
+    const input = username.trim();
+    // Nếu nhập Email (@) và Supabase sẵn sàng -> dùng Supabase Auth 24/7!
+    if (input.includes('@') && supabaseReady) {
+      try {
+        if (password.length < 6) {
+          setError('Tài khoản Email trên Supabase yêu cầu mật khẩu tối thiểu 6 ký tự.');
+          return;
+        }
+        setLoadingMsg(mode === 'register' ? 'Đang đăng ký tài khoản Email...' : 'Đang đăng nhập Supabase...');
+        if (mode === 'register') {
+          const { user, needsEmailConfirm } = await supabaseSignUpWithEmail(input, password);
+          setLoadingMsg(null);
+          if (needsEmailConfirm) {
+            setInfoMsg(`✅ Đã tạo tài khoản! Vui lòng mở email ${input} để xác nhận rồi đăng nhập.`);
+            setMode('login');
+            return;
+          }
+          if (user) {
+            await completeSupabaseUser(user);
+            return;
+          }
+        } else {
+          const user = await supabaseSignInWithEmail(input, password);
+          await completeSupabaseUser(user);
+          return;
+        }
+      } catch (err: any) {
+        setLoadingMsg(null);
+        setError(err?.message || 'Lỗi xác thực Supabase Email.');
+        return;
+      }
+    }
 
     const res =
       mode === 'register'
@@ -222,15 +389,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
           <div className="w-full max-w-md relative z-10 flex flex-col items-center text-center space-y-8">
             {/* Game Title Emblem */}
-            <div className="space-y-2">
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-amber-500/20 to-cyan-500/20 border border-amber-400/60 flex items-center justify-center shadow-[0_0_35px_rgba(245,158,11,0.4)]">
-                <Sparkles className="w-8 h-8 text-amber-300" />
+            <div className="space-y-2.5">
+              <div className="w-24 h-24 mx-auto rounded-2xl overflow-hidden shadow-[0_0_40px_rgba(245,158,11,0.45)]">
+                <img
+                  src="/assets/game-logo.png"
+                  alt="Pomodoro Tu Tiên"
+                  className="w-full h-full object-cover"
+                />
               </div>
-              <h1 className="text-4xl font-black tracking-widest gold-text font-xianxia drop-shadow-lg">
-                ĐẠO TÂM QUYẾT
+              <h1 className="text-3xl sm:text-4xl font-black tracking-widest gold-text font-xianxia drop-shadow-lg">
+                POMODORO TU TIÊN
               </h1>
-              <p className="text-xs tracking-widest uppercase text-amber-200/80">
-                Pomodoro Tu Tiên • Chống Tâm Ma
+              <p className="text-xs tracking-[0.22em] uppercase text-amber-200/80 font-semibold">
+                Pomodoro Cultivation
               </p>
             </div>
 
@@ -309,15 +480,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         /* TRẠNG THÁI 1: CHƯA ĐĂNG NHẬP -> FORM ĐĂNG NHẬP / ĐĂNG KÝ SẠCH SẼ */
         /* ================================================================= */
         <div className="w-full max-w-md xianxia-panel rounded-2xl p-7 shadow-2xl relative z-10">
-          <div className="flex flex-col items-center text-center mb-6">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500/20 to-cyan-500/20 border border-amber-400/50 flex items-center justify-center mb-3 shadow-[0_0_25px_rgba(245,158,11,0.3)]">
-              <Sparkles className="w-7 h-7 text-amber-300" />
+          <div className="flex flex-col items-center text-center mb-5">
+            <div className="w-20 h-20 rounded-2xl overflow-hidden mb-3 shadow-[0_0_30px_rgba(245,158,11,0.4)]">
+              <img
+                src="/assets/game-logo.png"
+                alt="Pomodoro Tu Tiên"
+                className="w-full h-full object-cover"
+              />
             </div>
             <h1 className="text-2xl font-black tracking-widest gold-text font-xianxia">
-              ĐẠO TÂM QUYẾT
+              POMODORO TU TIÊN
             </h1>
-            <p className="text-xs text-slate-300 mt-1">
-              Đăng nhập để bước vào cõi Tu Tiên
+            <p className="text-[11px] uppercase tracking-[0.2em] text-amber-200/75 font-semibold mt-0.5">
+              Pomodoro Cultivation
             </p>
           </div>
 
@@ -334,20 +509,41 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </div>
           )}
 
-          {/* Nút Authentik SSO */}
-          <button
-            type="button"
-            onClick={handleAuthentikClick}
-            className="w-full mb-4 py-3 rounded-xl border border-amber-500/60 bg-gradient-to-r from-amber-600/30 to-orange-600/30 hover:from-amber-600/45 hover:to-orange-600/45 text-amber-200 font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition"
-          >
-            <ShieldCheck className="w-4 h-4 text-amber-400" />
-            <span>Đăng Nhập Bằng Authentik SSO</span>
-          </button>
+          {infoMsg && (
+            <div className="mb-4 p-3 rounded-xl bg-emerald-950/70 border border-emerald-600 text-emerald-200 text-xs">
+              {infoMsg}
+            </div>
+          )}
 
-          <div className="flex items-center gap-3 my-4">
+          {/* Nút Đăng Nhập Google (Supabase Cloud 24/7) + Authentik SSO */}
+          <div className="space-y-2 mb-4">
+            {supabaseReady && (
+              <button
+                type="button"
+                onClick={handleSupabaseGoogleClick}
+                className="w-full py-2.5 rounded-xl border border-slate-300/30 bg-white/95 hover:bg-white text-slate-900 font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg transition"
+              >
+                <span className="text-sm font-black text-blue-600">G</span>
+                <span>Đăng Nhập Bằng Google (Cloud 24/7)</span>
+              </button>
+            )}
+
+            {authentikReady && (
+              <button
+                type="button"
+                onClick={handleAuthentikClick}
+                className="w-full py-2.5 rounded-xl border border-amber-500/60 bg-gradient-to-r from-amber-600/30 to-orange-600/30 hover:from-amber-600/45 hover:to-orange-600/45 text-amber-200 font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition"
+              >
+                <ShieldCheck className="w-4 h-4 text-amber-400" />
+                <span>Đăng Nhập Bằng Authentik SSO</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 my-3.5">
             <div className="h-px flex-1 bg-amber-500/20" />
             <span className="text-[10px] uppercase tracking-wider text-slate-400">
-              Hoặc Tài Khoản Đạo Hiệu
+              Hoặc Email / Đạo Hiệu
             </span>
             <div className="h-px flex-1 bg-amber-500/20" />
           </div>
@@ -390,7 +586,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div>
               <label className="block text-xs font-medium text-amber-200/90 mb-1">
-                Đạo Hiệu (Tên Tài Khoản)
+                Email hoặc Đạo Hiệu
               </label>
               <div className="relative">
                 <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -398,7 +594,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Nhập đạo hiệu của bạn..."
+                  placeholder="Nhập Email (Cloud) hoặc Đạo hiệu..."
                   className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-black/70 border border-slate-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-slate-600 transition"
                   required
                 />
@@ -406,16 +602,27 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-amber-200/90 mb-1">
-                Mật Khẩu
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-medium text-amber-200/90">
+                  Mật Khẩu
+                </label>
+                {mode === 'login' && supabaseReady && (
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    className="text-[11px] text-cyan-300 hover:text-cyan-200 underline underline-offset-2 transition"
+                  >
+                    Quên mật khẩu?
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Nhập mật khẩu (tối thiểu 4 ký tự)"
+                  placeholder="Nhập mật khẩu (tối thiểu 6 ký tự với Email)"
                   className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-black/70 border border-slate-800 focus:border-amber-500 focus:outline-none text-sm text-white placeholder-slate-600 transition"
                   required
                 />
