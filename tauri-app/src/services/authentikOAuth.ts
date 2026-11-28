@@ -9,12 +9,13 @@ const AUTHENTIK_CLIENT_ID = (
 ).trim();
 
 function getRedirectUri(): string {
-  // Tự động khớp cả http://localhost:1420/auth/callback (dev) và http://tauri.localhost/auth/callback (exe)
-  return `${window.location.origin}/auth/callback`;
+  // Dùng root URL (/) để Tauri WebView2 (http://tauri.localhost/) luôn load index.html, không bị 404 như /auth/callback
+  return `${window.location.origin}/`;
 }
 
 const PKCE_VERIFIER_KEY = 'authentik_pkce_verifier';
 const OAUTH_STATE_KEY = 'authentik_oauth_state';
+let inflightCallbackPromise: Promise<AuthentikUserInfo | null> | null = null;
 
 export interface AuthentikUserInfo {
   sub: string;
@@ -67,8 +68,8 @@ export async function startAuthentikLogin(): Promise<void> {
   const challenge = await generateCodeChallenge(verifier);
   const state = generateRandomString(24);
 
-  sessionStorage.setItem(PKCE_VERIFIER_KEY, verifier);
-  sessionStorage.setItem(OAUTH_STATE_KEY, state);
+  localStorage.setItem(PKCE_VERIFIER_KEY, verifier);
+  localStorage.setItem(OAUTH_STATE_KEY, state);
 
   const params = new URLSearchParams({
     client_id: AUTHENTIK_CLIENT_ID,
@@ -87,6 +88,10 @@ export async function startAuthentikLogin(): Promise<void> {
  * Bước 2: Xử lý OAuth2 callback (?code=...&state=...) -> Đổi lấy Token -> Lấy UserInfo từ Authentik
  */
 export async function handleAuthentikCallbackIfPresent(): Promise<AuthentikUserInfo | null> {
+  if (inflightCallbackPromise) {
+    return inflightCallbackPromise;
+  }
+
   const url = new URL(window.location.href);
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
@@ -99,45 +104,53 @@ export async function handleAuthentikCallbackIfPresent(): Promise<AuthentikUserI
 
   if (!code) return null;
 
-  const expectedState = sessionStorage.getItem(OAUTH_STATE_KEY);
-  const verifier = sessionStorage.getItem(PKCE_VERIFIER_KEY);
+  inflightCallbackPromise = (async () => {
+    const expectedState = localStorage.getItem(OAUTH_STATE_KEY);
+    const verifier = localStorage.getItem(PKCE_VERIFIER_KEY);
 
-  // Dọn URL sạch sẽ sau khi đọc code
-  window.history.replaceState({}, document.title, '/');
-  sessionStorage.removeItem(OAUTH_STATE_KEY);
-  sessionStorage.removeItem(PKCE_VERIFIER_KEY);
+    // Dọn URL sạch sẽ sau khi đọc code
+    window.history.replaceState({}, document.title, '/');
+    localStorage.removeItem(OAUTH_STATE_KEY);
+    localStorage.removeItem(PKCE_VERIFIER_KEY);
 
-  if (!verifier || (expectedState && state !== expectedState)) {
-    throw new Error('Phiên xác thực OAuth2 không hợp lệ hoặc đã hết hạn (state mismatch).');
+    if (!verifier || (expectedState && state !== expectedState)) {
+      throw new Error('Phiên xác thực OAuth2 không hợp lệ hoặc đã hết hạn (state mismatch).');
+    }
+
+    const tokenRes = await fetch(`${AUTHENTIK_BASE_URL}/application/o/token/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: AUTHENTIK_CLIENT_ID,
+        redirect_uri: getRedirectUri(),
+        code,
+        code_verifier: verifier,
+      }),
+    });
+
+    if (!tokenRes.ok) {
+      const errText = await tokenRes.text();
+      throw new Error(`Không thể đổi mã Authentik Token (${tokenRes.status}): ${errText}`);
+    }
+
+    const tokenData = await tokenRes.json();
+    const accessToken = tokenData.access_token as string;
+
+    const userRes = await fetch(`${AUTHENTIK_BASE_URL}/application/o/userinfo/`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    if (!userRes.ok) {
+      throw new Error(`Không thể tải thông tin người dùng Authentik (${userRes.status})`);
+    }
+
+    return (await userRes.json()) as AuthentikUserInfo;
+  })();
+
+  try {
+    return await inflightCallbackPromise;
+  } finally {
+    inflightCallbackPromise = null;
   }
-
-  const tokenRes = await fetch(`${AUTHENTIK_BASE_URL}/application/o/token/`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'authorization_code',
-      client_id: AUTHENTIK_CLIENT_ID,
-      redirect_uri: getRedirectUri(),
-      code,
-      code_verifier: verifier,
-    }),
-  });
-
-  if (!tokenRes.ok) {
-    const errText = await tokenRes.text();
-    throw new Error(`Không thể đổi mã Authentik Token (${tokenRes.status}): ${errText}`);
-  }
-
-  const tokenData = await tokenRes.json();
-  const accessToken = tokenData.access_token as string;
-
-  const userRes = await fetch(`${AUTHENTIK_BASE_URL}/application/o/userinfo/`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-
-  if (!userRes.ok) {
-    throw new Error(`Không thể tải thông tin người dùng Authentik (${userRes.status})`);
-  }
-
-  return (await userRes.json()) as AuthentikUserInfo;
 }

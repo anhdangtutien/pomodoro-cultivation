@@ -5,9 +5,9 @@ import {
   AlertTriangle,
   CheckCircle,
   ShieldAlert,
-  Smartphone,
   Sparkles,
   UserX,
+  Eye,
 } from 'lucide-react';
 import { AiFocusStatus } from '../types';
 import * as cocoSsd from '@tensorflow-models/coco-ssd';
@@ -28,7 +28,6 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
   const [modelLoading, setModelLoading] = useState<boolean>(true);
   const [model, setModel] = useState<cocoSsd.ObjectDetection | null>(null);
   const [phoneConfidence, setPhoneConfidence] = useState<number>(0);
-  const [manualOverride, setManualOverride] = useState<AiFocusStatus | null>(null);
 
   // 1. Tải Model COCO-SSD (Mobilenet V2 nhẹ ~5MB chạy cục bộ trên máy)
   useEffect(() => {
@@ -80,7 +79,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
 
   // 3. Vòng lặp nhận diện vật thể thời gian thực (Điện thoại & Người ngồi tại ghế)
   useEffect(() => {
-    if (!model || !cameraActive || !hasCamera || manualOverride !== null) return;
+    if (!model || !cameraActive || !hasCamera) return;
 
     let animFrame: number;
     let lastDetect = 0;
@@ -159,42 +158,57 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
 
     animFrame = requestAnimationFrame(detectFrame);
     return () => cancelAnimationFrame(animFrame);
-  }, [model, cameraActive, hasCamera, onStatusChange, manualOverride]);
+  }, [model, cameraActive, hasCamera, onStatusChange]);
 
   const isTamMa = status === 'TamMaXamNhap';
   const isAway = status === 'LyKhaiViTri';
 
   return (
     <div
-      className={`rounded-2xl border transition-all duration-300 p-4 ${
+      className={`rounded-2xl border transition-all duration-300 p-4 space-y-3 ${
         isTamMa
-          ? 'border-red-500/70 bg-red-950/20 shadow-xl shadow-red-950/60'
+          ? 'border-red-500/75 bg-gradient-to-b from-red-950/35 to-[#0b1210]/95 shadow-xl shadow-red-950/60'
           : isAway
-          ? 'border-amber-500/70 bg-amber-950/20 shadow-xl shadow-amber-950/40'
-          : 'border-slate-800 bg-[#0c1412]/80 backdrop-blur-md'
+          ? 'border-amber-500/75 bg-gradient-to-b from-amber-950/35 to-[#0b1210]/95 shadow-xl shadow-amber-950/40'
+          : 'border-amber-500/25 bg-gradient-to-b from-[#0f1c19]/90 to-[#08100e]/95 backdrop-blur-md shadow-xl'
       }`}
     >
-      {/* Header bar */}
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <div
-            className={`w-2.5 h-2.5 rounded-full ${
-              isTamMa
-                ? 'bg-red-500 animate-ping'
-                : isAway
-                ? 'bg-amber-400 animate-pulse'
-                : 'bg-emerald-400'
-            }`}
-          />
-          <span className="text-xs font-semibold text-slate-200">Thiên Nhãn AI</span>
-          <span className="text-[10px] text-cyan-300 bg-cyan-950/80 px-1.5 py-0.5 rounded border border-cyan-800/80">
-            {modelLoading ? 'Đang Nạp AI...' : 'COCO-SSD'}
-          </span>
+      {/* Header bar — gọn gàng trên 1 hàng, không gãy chữ */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-400/35 flex items-center justify-center shrink-0">
+            <Eye className="w-4 h-4 text-amber-300" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-extrabold text-amber-100 whitespace-nowrap">
+                Thiên Nhãn AI
+              </span>
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  isTamMa
+                    ? 'bg-red-500 animate-ping'
+                    : isAway
+                    ? 'bg-amber-400 animate-pulse'
+                    : cameraActive && hasCamera
+                    ? 'bg-emerald-400'
+                    : 'bg-slate-500'
+                }`}
+              />
+            </div>
+            <p className="text-[10px] text-slate-400 truncate">
+              {modelLoading ? 'Đang khai mở linh nhãn...' : 'Giám sát tập trung thời gian thực'}
+            </p>
+          </div>
         </div>
 
         <button
           onClick={() => setCameraActive(!cameraActive)}
-          className="text-xs px-2.5 py-1 rounded-md text-slate-300 hover:text-white bg-slate-800/60 hover:bg-slate-700/80 border border-slate-700 transition flex items-center gap-1.5"
+          className={`shrink-0 whitespace-nowrap text-[11px] font-semibold px-2.5 py-1.5 rounded-lg border transition flex items-center gap-1.5 ${
+            cameraActive
+              ? 'bg-emerald-950/60 hover:bg-emerald-900/70 border-emerald-500/45 text-emerald-200'
+              : 'bg-slate-900/80 hover:bg-slate-800 border-slate-700 text-slate-300'
+          }`}
           title={cameraActive ? 'Tắt camera' : 'Bật camera'}
         >
           {cameraActive ? (
@@ -202,12 +216,12 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
           ) : (
             <CameraOff className="w-3.5 h-3.5 text-slate-400" />
           )}
-          <span>{cameraActive ? 'Webcam Bật' : 'Đang Tắt'}</span>
+          <span>{cameraActive ? 'Đang Bật' : 'Đang Tắt'}</span>
         </button>
       </div>
 
       {/* Camera Video with Overlay Canvas */}
-      <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black/80 border border-slate-800 flex items-center justify-center">
+      <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black/85 border border-amber-500/20 flex items-center justify-center shadow-inner">
         {hasCamera && cameraActive ? (
           <>
             <video
@@ -223,24 +237,31 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
               className="absolute inset-0 w-full h-full pointer-events-none"
               style={{ transform: 'scaleX(-1)' }}
             />
+            {/* Live indicator pill */}
+            <div className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/65 border border-white/10 backdrop-blur-sm flex items-center gap-1.5 text-[10px] font-semibold text-slate-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span>TRỰC TIẾP</span>
+            </div>
           </>
         ) : (
-          <div className="text-center p-4">
-            <div className="w-10 h-10 mx-auto rounded-full border border-slate-700 flex items-center justify-center mb-2">
-              <Camera className="w-5 h-5 text-slate-500" />
+          <div className="text-center p-5 space-y-2">
+            <div className="w-11 h-11 mx-auto rounded-full bg-slate-900/90 border border-slate-700 flex items-center justify-center">
+              <CameraOff className="w-5 h-5 text-slate-500" />
             </div>
-            <p className="text-xs text-slate-400">Chưa cấp quyền Camera hoặc đã tắt</p>
+            <p className="text-xs text-slate-400">
+              {cameraActive ? 'Chưa cấp quyền Webcam' : 'Thiên Nhãn đang tạm đóng'}
+            </p>
           </div>
         )}
 
         {/* Warning overlay if Tam Ma */}
         {isTamMa && (
-          <div className="absolute top-2 left-2 right-2 p-2 rounded-lg bg-red-950/90 border border-red-700 backdrop-blur-sm flex items-center gap-2 animate-bounce">
+          <div className="absolute inset-x-2 bottom-2 p-2.5 rounded-lg bg-red-950/90 border border-red-500/80 backdrop-blur-sm flex items-center gap-2 animate-bounce">
             <ShieldAlert className="w-5 h-5 text-red-400 shrink-0" />
-            <div className="text-left">
-              <span className="text-xs font-bold text-red-200 block">⚠️ PHÁT HIỆN ĐIỆN THOẠI!</span>
+            <div className="text-left min-w-0">
+              <span className="text-xs font-bold text-red-100 block">⚠️ PHÁT HIỆN ĐIỆN THOẠI!</span>
               <span className="text-[10px] text-red-300">
-                Độ tin cậy: {(phoneConfidence * 100).toFixed(0)}% • Mau cất đi!
+                Độ chính xác {(phoneConfidence * 100).toFixed(0)}% • Mau đặt xuống để tiếp tục!
               </span>
             </div>
           </div>
@@ -252,7 +273,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
             <UserX className="w-9 h-9 text-amber-400 mb-1 animate-pulse" />
             <span className="text-xs font-bold text-amber-200">🪑 RỜI KHỎI GHẾ!</span>
             <span className="text-[10px] text-amber-300 mt-0.5">
-              Thời gian Pomodoro đã tạm dừng. Quay lại ghế kẻo bị phạt!
+              Pháp trận tạm dừng • Quay lại ghế để tiếp tục hấp thụ linh khí!
             </span>
           </div>
         )}
@@ -260,69 +281,40 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
         {modelLoading && (
           <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center text-cyan-300 text-xs gap-2">
             <Sparkles className="w-5 h-5 animate-spin" />
-            <span>Đang nạp AI Nhận Diện Vật Thể...</span>
+            <span>Đang nạp Thiên Nhãn AI...</span>
           </div>
         )}
       </div>
 
       {/* Focus Status Indicator */}
-      <div className="mt-3">
+      <div>
         {status === 'NhapDinh' && (
-          <div className="flex items-center gap-2 p-2 rounded-lg bg-emerald-950/40 border border-emerald-800/40 text-emerald-300 text-xs">
+          <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-emerald-950/45 border border-emerald-500/35 text-emerald-200 text-xs">
             <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>🟢 [Nhập Định] Đang ngồi học bài, không có điện thoại</span>
+            <div className="min-w-0">
+              <span className="font-bold text-emerald-300 block leading-tight">Trạng thái: Nhập Định</span>
+              <span className="text-[11px] text-emerald-200/80">Đang ngồi học ổn định, không có Tâm Ma</span>
+            </div>
           </div>
         )}
         {status === 'TamMaXamNhap' && (
-          <div className="flex items-center gap-2 p-2 rounded-lg bg-red-950/60 border border-red-700 text-red-200 text-xs font-semibold">
+          <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-red-950/65 border border-red-500/60 text-red-100 text-xs">
             <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-            <span>🔴 [Tâm Ma] Phát hiện điện thoại trên tay!</span>
+            <div className="min-w-0">
+              <span className="font-bold text-red-200 block leading-tight">Cảnh báo: Tâm Ma Xâm Nhập</span>
+              <span className="text-[11px] text-red-200/85">Phát hiện điện thoại — Pháp trận đã đóng băng!</span>
+            </div>
           </div>
         )}
         {status === 'LyKhaiViTri' && (
-          <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-950/60 border border-amber-700 text-amber-200 text-xs font-semibold">
+          <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-amber-950/65 border border-amber-500/60 text-amber-100 text-xs">
             <UserX className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>🪑 [Rời Ghế] Đã tạm dừng Pomodoro! Quay lại ngay!</span>
+            <div className="min-w-0">
+              <span className="font-bold text-amber-200 block leading-tight">Cảnh báo: Ly Khai Vị Trí</span>
+              <span className="text-[11px] text-amber-200/85">Đã tạm dừng Pomodoro — Quay lại ghế ngay!</span>
+            </div>
           </div>
         )}
-      </div>
-
-      {/* Manual Test Buttons */}
-      <div className="mt-3 pt-2.5 border-t border-slate-800/80 grid grid-cols-3 gap-1.5">
-        <button
-          onClick={() => {
-            setManualOverride('TamMaXamNhap');
-            setPhoneConfidence(0.95);
-            onStatusChange('TamMaXamNhap');
-          }}
-          className="py-1.5 px-1.5 rounded-md bg-red-950/40 hover:bg-red-900/60 border border-red-800/60 text-red-300 text-[10px] font-medium flex items-center justify-center gap-1 transition"
-        >
-          <Smartphone className="w-3 h-3" />
-          Lướt ĐT
-        </button>
-        <button
-          onClick={() => {
-            setManualOverride('LyKhaiViTri');
-            setPhoneConfidence(0);
-            onStatusChange('LyKhaiViTri');
-          }}
-          className="py-1.5 px-1.5 rounded-md bg-amber-950/40 hover:bg-amber-900/60 border border-amber-800/60 text-amber-300 text-[10px] font-medium flex items-center justify-center gap-1 transition"
-        >
-          <UserX className="w-3 h-3" />
-          Rời Ghế
-        </button>
-        <button
-          onClick={() => {
-            setManualOverride(null);
-            missingPersonFramesRef.current = 0;
-            setPhoneConfidence(0);
-            onStatusChange('NhapDinh');
-          }}
-          className="py-1.5 px-1.5 rounded-md bg-emerald-950/40 hover:bg-emerald-900/60 border border-emerald-800/60 text-emerald-300 text-[10px] font-medium flex items-center justify-center gap-1 transition"
-        >
-          <CheckCircle className="w-3 h-3" />
-          Tự Động
-        </button>
       </div>
     </div>
   );

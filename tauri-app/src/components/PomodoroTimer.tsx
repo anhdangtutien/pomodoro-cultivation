@@ -132,18 +132,53 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
     const totalContinuousMins = Math.floor(continuousSeconds / 60);
     const isGrandMilestone = continuousSeconds % GRAND_REWARD_SECONDS === 0;
     const grandCycle = Math.floor(continuousSeconds / GRAND_REWARD_SECONDS);
-    const streakBonus = isGrandMilestone ? 1 + (grandCycle - 1) * 0.25 : 1;
 
     // Phần thưởng cơ bản mỗi 5 phút
     const miniExp = Math.max(15, Math.round(50 * aptitude.multiplier));
     const miniStone = 15;
     const miniItem = ITEM_DROPS[Math.floor(Math.random() * ITEM_DROPS.length)];
 
-    // Đại thưởng mỗi 25 phút liên tục (25p, 50p, 75p...)
-    const grandExp = isGrandMilestone
-      ? Math.max(60, Math.round(150 * aptitude.multiplier * streakBonus))
-      : 0;
-    const grandStone = isGrandMilestone ? Math.round(60 * streakBonus) : 0;
+    // Đại thưởng mỗi 25 phút liên tục: 50p & 75p+ to vượt trội so với 25p!
+    let grandExp = 0;
+    let grandStone = 0;
+    let grandBonusItemQty = 0;
+    let grandRareItemQty = 0;
+    let grandDaoTam = 2;
+    let grandDestiny = 2;
+    let grandTierLabel = '';
+
+    if (isGrandMilestone) {
+      if (grandCycle === 1) {
+        // Mốc 25p — Tiểu Chu Thiên
+        grandExp = Math.max(60, Math.round(150 * aptitude.multiplier));
+        grandStone = 60;
+        grandBonusItemQty = 2;
+        grandRareItemQty = 1;
+        grandDaoTam = 6;
+        grandDestiny = 8;
+        grandTierLabel = 'Tiểu Chu Thiên • x1.0';
+      } else if (grandCycle === 2) {
+        // Mốc 50p — Đại Chu Thiên (to gần gấp đôi 25p)
+        grandExp = Math.max(120, Math.round(280 * aptitude.multiplier));
+        grandStone = 130;
+        grandBonusItemQty = 4;
+        grandRareItemQty = 3;
+        grandDaoTam = 10;
+        grandDestiny = 14;
+        grandTierLabel = 'Đại Chu Thiên • x1.9';
+      } else {
+        // Mốc 75p, 100p... — Tam Chu Thiên Cực Đại
+        const scale = 2.8 + (grandCycle - 3) * 0.8;
+        grandExp = Math.max(200, Math.round(150 * scale * aptitude.multiplier));
+        grandStone = Math.round(80 * scale);
+        grandBonusItemQty = 6 + (grandCycle - 3) * 2;
+        grandRareItemQty = 5 + (grandCycle - 3) * 2;
+        grandDaoTam = 15;
+        grandDestiny = 20;
+        grandTierLabel = `Tam Chu Thiên • x${scale.toFixed(1)}`;
+      }
+    }
+
     const grandBonusItem = ITEM_DROPS[Math.floor(Math.random() * 3)];
 
     const totalExp = miniExp + grandExp;
@@ -160,8 +195,8 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
       nextInv[miniItem.key] = (nextInv[miniItem.key] || 0) + 1;
 
       if (isGrandMilestone) {
-        nextInv[grandBonusItem.key] = (nextInv[grandBonusItem.key] || 0) + 2;
-        nextInv.food_thien_nien_doc = (nextInv.food_thien_nien_doc || 0) + 2;
+        nextInv[grandBonusItem.key] = (nextInv[grandBonusItem.key] || 0) + grandBonusItemQty;
+        nextInv.food_thien_nien_doc = (nextInv.food_thien_nien_doc || 0) + grandRareItemQty;
       }
 
       return {
@@ -172,15 +207,19 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
         inventory: nextInv,
         story: {
           ...curStory,
-          dao_tam: curStory.dao_tam + (isGrandMilestone ? 6 : 2),
-          destiny_points: Math.min(100, curStory.destiny_points + (isGrandMilestone ? 8 : 2)),
+          dao_tam: curStory.dao_tam + grandDaoTam,
+          destiny_points: Math.min(100, curStory.destiny_points + grandDestiny),
         },
       };
     });
 
     if (isGrandMilestone) {
-      confetti({ particleCount: 150, spread: 95, origin: { y: 0.55 } });
-      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (Mốc #${grandCycle} • x${streakBonus.toFixed(2)})! +${totalExp} Tu Vi, +${totalStone} ${currencyLabel}, +1 ${miniItem.name}, +2 ${grandBonusItem.name} & +2 Thiên Niên Độc Thảo!`;
+      confetti({
+        particleCount: grandCycle >= 3 ? 220 : grandCycle === 2 ? 180 : 130,
+        spread: grandCycle >= 2 ? 105 : 85,
+        origin: { y: 0.55 },
+      });
+      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (${grandTierLabel})! +${totalExp} Tu Vi, +${totalStone} ${currencyLabel}, +1 ${miniItem.name}, +${grandBonusItemQty} ${grandBonusItem.name} & +${grandRareItemQty} Thiên Niên Độc Thảo!`;
       setLastRewardBanner(msg);
       addToast(msg);
     } else {
@@ -414,21 +453,36 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
         </button>
       </div>
 
-      {/* Chu Thiên Presets */}
+      {/* Chu Thiên Presets — bỏ 5p thử nghiệm; đổi tab không hủy phiên đang chạy */}
       <div className="flex flex-wrap justify-center gap-2">
         {[
           { label: 'Tiểu Chu Thiên (25p)', val: 25 },
           { label: 'Đại Chu Thiên (50p)', val: 50 },
           { label: 'Tam Chu Thiên (75p)', val: 75 },
-          { label: 'Thử Nghiệm (5p)', val: 5 },
         ].map((p) => (
           <button
             key={p.val}
             onClick={() => {
-              setIsRunning(false);
-              setAwaySeconds(0);
-              setDuration(p.val * 60);
-              setTimeLeft(p.val * 60);
+              const newDur = p.val * 60;
+              if (newDur === duration) return;
+              const elapsed = Math.max(0, duration - timeLeft);
+
+              if (isRunning || elapsed > 0) {
+                if (newDur <= elapsed) {
+                  addToast(
+                    `⚠️ Đạo hữu đã vận công vượt mốc ${p.val} phút rồi, phiên hiện tại vẫn tiếp tục bình thường!`
+                  );
+                  return;
+                }
+                setDuration(newDur);
+                setTimeLeft(newDur - elapsed);
+                addToast(
+                  `⏱️ Đã mở rộng mục tiêu lên ${p.val} phút (giữ nguyên ${Math.floor(elapsed / 60)}p đã tu luyện).`
+                );
+              } else {
+                setDuration(newDur);
+                setTimeLeft(newDur);
+              }
             }}
             className={`text-xs px-4 py-1.5 rounded-lg border transition ${
               duration === p.val * 60
@@ -494,6 +548,40 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
           <span className="font-mono text-amber-300">
             Mốc {nextGrandMinute}p: {formatMMSS(secsUntilNextGrand)}
           </span>
+        </div>
+
+        {/* Bậc Đại Thưởng 25p < 50p < 75p */}
+        <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-amber-500/15 text-[10px]">
+          <div
+            className={`rounded-lg px-2 py-1.5 border text-center ${
+              completedGrandCycles >= 1
+                ? 'bg-emerald-950/50 border-emerald-500/50 text-emerald-200'
+                : 'bg-black/40 border-slate-800 text-slate-300'
+            }`}
+          >
+            <div className="font-bold text-amber-300">🏆 25p (x1.0)</div>
+            <div className="text-[9px] text-slate-400">+60 Thạch • +150 Tu Vi</div>
+          </div>
+          <div
+            className={`rounded-lg px-2 py-1.5 border text-center ${
+              completedGrandCycles >= 2
+                ? 'bg-emerald-950/50 border-emerald-500/50 text-emerald-200'
+                : 'bg-amber-950/25 border-amber-500/35 text-amber-100'
+            }`}
+          >
+            <div className="font-bold text-amber-200">👑 50p (x1.9)</div>
+            <div className="text-[9px] text-amber-300/80">+130 Thạch • +280 Tu Vi</div>
+          </div>
+          <div
+            className={`rounded-lg px-2 py-1.5 border text-center ${
+              completedGrandCycles >= 3
+                ? 'bg-emerald-950/50 border-emerald-500/50 text-emerald-200'
+                : 'bg-rose-950/25 border-rose-500/35 text-rose-100'
+            }`}
+          >
+            <div className="font-bold text-rose-300">🔥 75p (x2.8)</div>
+            <div className="text-[9px] text-rose-300/80">+224 Thạch • +420 Tu Vi</div>
+          </div>
         </div>
 
         {lastRewardBanner && (
