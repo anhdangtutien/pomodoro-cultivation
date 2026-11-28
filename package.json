@@ -1,0 +1,10 @@
+{
+  "name": "pomodoro-venerable",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "tauri": "npm --prefix tauri-app run tauri",
+    "dev": "npm --prefix tauri-app run tauri dev",
+    "build": "npm --prefix tauri-app run tauri build"
+  }
+}

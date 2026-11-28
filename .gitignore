@@ -1,0 +1,39 @@
+# Rust build artifacts
+/target/
+**/target/
+**/*.rs.bk
+
+# Node / Frontend build artifacts
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+*.tsbuildinfo
+
+# Compiled binaries & installers
+*.exe
+*.exe.old
+*.msi
+*.dmg
+*.AppImage
+*.deb
+
+# Secrets & Environment Variables (NEVER commit real .env!)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Authentik Docker runtime volumes
+authentik/data/
+authentik/certs/
+authentik/custom-templates/
+
+# OS & Editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

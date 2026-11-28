@@ -1,0 +1,234 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    background-color: #050a09;
+    color: #e7e5e4;
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    user-select: none;
+    overflow-x: hidden;
+  }
+}
+
+.font-xianxia {
+  font-family: 'Cinzel', 'Be Vietnam Pro', Georgia, serif;
+}
+
+/* Custom Xianxia Gold-Jade Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #060b0a;
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #5c4922, #1b3833);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #9a7b38, #28544d);
+}
+
+/* Ornate Xianxia RPG Panel */
+.xianxia-panel {
+  background: linear-gradient(165deg, rgba(12, 24, 21, 0.92) 0%, rgba(6, 13, 12, 0.96) 100%);
+  border: 1px solid rgba(217, 175, 86, 0.28);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(251, 191, 36, 0.14);
+  backdrop-filter: blur(12px);
+}
+
+.xianxia-panel-purple {
+  background: linear-gradient(165deg, rgba(22, 13, 34, 0.92) 0%, rgba(10, 6, 17, 0.96) 100%);
+  border: 1px solid rgba(192, 132, 252, 0.3);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(216, 180, 254, 0.14);
+  backdrop-filter: blur(12px);
+}
+
+/* Imperial Gold Text */
+.gold-text {
+  background: linear-gradient(135deg, #fef3c7 0%, #f59e0b 55%, #d97706 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Jade Tablet Active Tab */
+.xianxia-tab-active {
+  background: linear-gradient(180deg, rgba(180, 130, 45, 0.25) 0%, rgba(120, 82, 22, 0.15) 100%);
+  border: 1px solid rgba(245, 196, 81, 0.65);
+  color: #fde68a;
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.22), inset 0 1px 0 rgba(254, 243, 199, 0.25);
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 15px rgba(245, 158, 11, 0.18);
+  }
+  50% {
+    box-shadow: 0 0 32px rgba(245, 158, 11, 0.42);
+  }
+}
+
+.glow-card {
+  animation: pulseGlow 4s infinite ease-in-out;
+}
+
+@keyframes floatBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+@keyframes petHop {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-18px) scale(1.08);
+  }
+  70% {
+    transform: translateY(-4px) scale(0.97);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-float {
+  animation: floatBob 3.4s ease-in-out infinite;
+}
+
+.animate-float-delayed {
+  animation: floatBob 4.1s ease-in-out infinite 0.9s;
+}
+
+.animate-pet-hop {
+  animation: petHop 0.55s ease-out;
+}
+
+/* ==================== COMBAT PET ANIMATIONS ==================== */
+@keyframes petIdle {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-7px) scale(1.03);
+  }
+}
+
+@keyframes lungeRight {
+  0% {
+    transform: translateX(0) scale(1) rotate(0deg);
+  }
+  35% {
+    transform: translateX(72px) scale(1.14) rotate(8deg);
+  }
+  70% {
+    transform: translateX(18px) scale(1.04) rotate(2deg);
+  }
+  100% {
+    transform: translateX(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes lungeLeft {
+  0% {
+    transform: translateX(0) scale(1) rotate(0deg);
+  }
+  35% {
+    transform: translateX(-72px) scale(1.14) rotate(-8deg);
+  }
+  70% {
+    transform: translateX(-18px) scale(1.04) rotate(-2deg);
+  }
+  100% {
+    transform: translateX(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes hitShake {
+  0%, 100% {
+    transform: translateX(0);
+    filter: brightness(1);
+  }
+  18% {
+    transform: translateX(-10px) rotate(-4deg);
+    filter: brightness(1.9) saturate(1.8);
+  }
+  36% {
+    transform: translateX(10px) rotate(4deg);
+    filter: brightness(1.6) hue-rotate(-25deg);
+  }
+  54% {
+    transform: translateX(-7px) rotate(-2deg);
+    filter: brightness(1.4);
+  }
+  72% {
+    transform: translateX(6px);
+  }
+}
+
+@keyframes dmgFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.7);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1.18);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-38px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-54px) scale(0.9);
+  }
+}
+
+@keyframes skillBurst {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.35) rotate(0deg);
+  }
+  60% {
+    opacity: 0.85;
+    transform: scale(1.35) rotate(90deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.7) rotate(160deg);
+  }
+}
+
+.animate-pet-idle {
+  animation: petIdle 2.8s ease-in-out infinite;
+}
+
+.animate-lunge-right {
+  animation: lungeRight 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-lunge-left {
+  animation: lungeLeft 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-hit-shake {
+  animation: hitShake 0.45s ease-in-out;
+}
+
+.animate-dmg-float {
+  animation: dmgFloat 1.05s ease-out forwards;
+}
+
+.animate-skill-burst {
+  animation: skillBurst 0.6s ease-out forwards;
+}
