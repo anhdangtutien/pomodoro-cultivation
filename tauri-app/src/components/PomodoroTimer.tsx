@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Pause, RotateCcw, Zap, Sparkles, AlertTriangle, UserX, Flame } from 'lucide-react';
+import { Play, Pause, RotateCcw, Zap, Sparkles, AlertTriangle, UserX, Flame, Gift, Trophy } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { PlayerProfile, AiFocusStatus } from '../types';
 import {
@@ -18,6 +18,15 @@ interface PomodoroTimerProps {
 
 const AWAY_PENALTY_SECONDS = 15 * 60; // Rời ghế quá 15 phút bắt đầu bị phạt
 const AWAY_ABORT_SECONDS = 30 * 60;   // Rời ghế quá 30 phút bị hủy phiên bế quan
+const MINI_REWARD_SECONDS = 5 * 60;   // Cứ 5 phút thưởng Linh Thạch + EXP + Vật phẩm
+const GRAND_REWARD_SECONDS = 25 * 60; // Cứ 25 phút liên tục có Đại Thưởng
+
+const ITEM_DROPS = [
+  { key: 'food_nguyet_lan' as const, name: 'Nguyệt Lan Thảo' },
+  { key: 'food_thanh_truc' as const, name: 'Thanh Trúc Đan' },
+  { key: 'food_hac_tru' as const, name: 'Hắc Trư Nhục' },
+  { key: 'food_thien_nien_doc' as const, name: 'Thiên Niên Độc Thảo' },
+];
 
 function formatMMSS(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -37,8 +46,11 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [awaySeconds, setAwaySeconds] = useState<number>(0);
   const [penaltyCount, setPenaltyCount] = useState<number>(0);
+  const [continuousSeconds, setContinuousSeconds] = useState<number>(0);
+  const [lastRewardBanner, setLastRewardBanner] = useState<string | null>(null);
 
   const prevStatusRef = useRef<AiFocusStatus>(aiStatus);
+  const lastRewardedSecRef = useRef<number>(0);
   const aptitude = getAptitudeMeta(profile.aptitude_tier);
   const aptitudeName = getAptitudeDisplayName(profile.faction, profile.aptitude_tier);
 
@@ -65,6 +77,8 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
           if (nextAway >= AWAY_ABORT_SECONDS) {
             setIsRunning(false);
             setTimeLeft(duration);
+            setContinuousSeconds(0);
+            lastRewardedSecRef.current = 0;
             setPenaltyCount((c) => c + 1);
             setProfile((prev) => ({
               ...prev,
@@ -76,7 +90,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
               },
             }));
             addToast(
-              '💀 BỎ BẾ QUAN QUÁ LÂU (30 phút)! Phiên Pomodoro bị hủy, phạt -30 Tu Vi EXP & -25 Linh/Nguyên Thạch!'
+              '💀 BỎ BẾ QUAN QUÁ LÂU (30 phút)! Phiên Pomodoro bị hủy & reset chuỗi liên tục, phạt -30 Tu Vi & -25 Linh/Nguyên Thạch!'
             );
             return 0;
           }
@@ -102,60 +116,87 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
         return;
       }
 
+      setContinuousSeconds((prev) => prev + 1);
       setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     return () => clearInterval(interval);
   }, [isRunning, aiStatus, duration, setProfile, addToast]);
 
+  // Cứ mỗi 5 phút thưởng Linh Thạch + EXP + Vật phẩm; cứ mỗi 25 phút liên tục (25p, 50p, 75p...) có Đại Thưởng!
+  useEffect(() => {
+    if (continuousSeconds <= 0 || continuousSeconds % MINI_REWARD_SECONDS !== 0) return;
+    if (lastRewardedSecRef.current === continuousSeconds) return;
+    lastRewardedSecRef.current = continuousSeconds;
+
+    const totalContinuousMins = Math.floor(continuousSeconds / 60);
+    const isGrandMilestone = continuousSeconds % GRAND_REWARD_SECONDS === 0;
+    const grandCycle = Math.floor(continuousSeconds / GRAND_REWARD_SECONDS);
+    const streakBonus = isGrandMilestone ? 1 + (grandCycle - 1) * 0.25 : 1;
+
+    // Phần thưởng cơ bản mỗi 5 phút
+    const miniExp = Math.max(15, Math.round(50 * aptitude.multiplier));
+    const miniStone = 15;
+    const miniItem = ITEM_DROPS[Math.floor(Math.random() * ITEM_DROPS.length)];
+
+    // Đại thưởng mỗi 25 phút liên tục (25p, 50p, 75p...)
+    const grandExp = isGrandMilestone
+      ? Math.max(60, Math.round(150 * aptitude.multiplier * streakBonus))
+      : 0;
+    const grandStone = isGrandMilestone ? Math.round(60 * streakBonus) : 0;
+    const grandBonusItem = ITEM_DROPS[Math.floor(Math.random() * 3)];
+
+    const totalExp = miniExp + grandExp;
+    const totalStone = miniStone + grandStone;
+    const currencyLabel = profile.faction === 'NguThu' ? 'Linh Thạch' : 'Nguyên Thạch';
+
+    setProfile((prev) => {
+      const curStory = prev.story || createInitialStoryState();
+      const nextInv = {
+        ...prev.inventory,
+        linh_thach: prev.inventory.linh_thach + totalStone,
+        nguyen_thach: prev.inventory.nguyen_thach + totalStone,
+      };
+      nextInv[miniItem.key] = (nextInv[miniItem.key] || 0) + 1;
+
+      if (isGrandMilestone) {
+        nextInv[grandBonusItem.key] = (nextInv[grandBonusItem.key] || 0) + 2;
+        nextInv.food_thien_nien_doc = (nextInv.food_thien_nien_doc || 0) + 2;
+      }
+
+      return {
+        ...prev,
+        total_focus_minutes: prev.total_focus_minutes + 5,
+        focus_sessions_completed: prev.focus_sessions_completed + (isGrandMilestone ? 1 : 0),
+        tu_vi_exp: prev.tu_vi_exp + totalExp,
+        inventory: nextInv,
+        story: {
+          ...curStory,
+          dao_tam: curStory.dao_tam + (isGrandMilestone ? 6 : 2),
+          destiny_points: Math.min(100, curStory.destiny_points + (isGrandMilestone ? 8 : 2)),
+        },
+      };
+    });
+
+    if (isGrandMilestone) {
+      confetti({ particleCount: 150, spread: 95, origin: { y: 0.55 } });
+      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (Mốc #${grandCycle} • x${streakBonus.toFixed(2)})! +${totalExp} Tu Vi, +${totalStone} ${currencyLabel}, +1 ${miniItem.name}, +2 ${grandBonusItem.name} & +2 Thiên Niên Độc Thảo!`;
+      setLastRewardBanner(msg);
+      addToast(msg);
+    } else {
+      const msg = `✨ Thưởng 5p (Mốc ${totalContinuousMins}p): +${totalExp} Tu Vi, +${totalStone} ${currencyLabel} & +1 ${miniItem.name}!`;
+      setLastRewardBanner(msg);
+      addToast(msg);
+    }
+  }, [continuousSeconds, aptitude.multiplier, profile.faction, setProfile, addToast]);
+
   useEffect(() => {
     if (timeLeft === 0 && isRunning) {
       setIsRunning(false);
       setAwaySeconds(0);
-      handleComplete();
+      setTimeLeft(duration);
     }
-  }, [timeLeft, isRunning]);
-
-  const handleComplete = () => {
-    confetti({ particleCount: 130, spread: 85, origin: { y: 0.55 } });
-    const mins = Math.floor(duration / 60);
-    // Phẩm chất Linh Căn / Tư Chất ảnh hưởng trực tiếp tới Tu Vi nhận được!
-    const expGain = Math.max(10, Math.round(mins * 10 * aptitude.multiplier));
-    const linhThachGain = mins * 2;
-
-    setProfile((prev) => {
-      const updated = { ...prev };
-      updated.total_focus_minutes += mins;
-      updated.focus_sessions_completed += 1;
-      updated.tu_vi_exp += expGain;
-      updated.inventory = {
-        ...prev.inventory,
-        linh_thach: prev.inventory.linh_thach + linhThachGain,
-        nguyen_thach: prev.inventory.nguyen_thach + linhThachGain,
-      };
-
-      // Cộng điểm Đạo Tâm & Điểm Hội Tụ Cốt Truyện khi học bài chăm chỉ
-      const curStory = prev.story || createInitialStoryState();
-      updated.story = {
-        ...curStory,
-        dao_tam: curStory.dao_tam + 6,
-        destiny_points: Math.min(100, curStory.destiny_points + 8),
-      };
-
-      const roll = Math.floor(Math.random() * 4);
-      if (roll === 0) updated.inventory.food_nguyet_lan += 2;
-      else if (roll === 1) updated.inventory.food_thanh_truc += 2;
-      else if (roll === 2) updated.inventory.food_hac_tru += 2;
-      else updated.inventory.food_thien_nien_doc += 1;
-
-      return updated;
-    });
-
-    addToast(
-      `🎉 Bế quan viên mãn ${mins} phút (${aptitude.multiplier}x Linh Căn)! +${expGain} Tu Vi, +${linhThachGain} Linh Thạch & +8 Điểm Thiên Mệnh!`
-    );
-    setTimeLeft(duration);
-  };
+  }, [timeLeft, isRunning, duration]);
 
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
@@ -165,6 +206,13 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
   const isPausedByAway = isRunning && aiStatus === 'LyKhaiViTri';
   const isPausedByPhone = isRunning && aiStatus === 'TamMaXamNhap';
   const secondsUntilNextPenalty = AWAY_PENALTY_SECONDS - (awaySeconds % AWAY_PENALTY_SECONDS);
+
+  const continuousMinutes = Math.floor(continuousSeconds / 60);
+  const secsUntilNextMini = MINI_REWARD_SECONDS - (continuousSeconds % MINI_REWARD_SECONDS);
+  const secsUntilNextGrand = GRAND_REWARD_SECONDS - (continuousSeconds % GRAND_REWARD_SECONDS);
+  const completedGrandCycles = Math.floor(continuousSeconds / GRAND_REWARD_SECONDS);
+  const nextGrandMinute = (completedGrandCycles + 1) * 25;
+  const pipsInCurrentCycle = Math.floor((continuousSeconds % GRAND_REWARD_SECONDS) / MINI_REWARD_SECONDS);
 
   return (
     <div className="flex flex-col items-center justify-center space-y-5 relative">
@@ -354,10 +402,13 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
             setIsRunning(false);
             setAwaySeconds(0);
             setPenaltyCount(0);
+            setContinuousSeconds(0);
+            lastRewardedSecRef.current = 0;
+            setLastRewardBanner(null);
             setTimeLeft(duration);
           }}
           className="p-3 rounded-xl border border-amber-500/30 bg-black/60 hover:bg-slate-900 text-amber-200/80 hover:text-amber-200 transition"
-          title="Đặt lại pháp trận"
+          title="Đặt lại pháp trận & chuỗi liên tục"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
@@ -368,6 +419,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
         {[
           { label: 'Tiểu Chu Thiên (25p)', val: 25 },
           { label: 'Đại Chu Thiên (50p)', val: 50 },
+          { label: 'Tam Chu Thiên (75p)', val: 75 },
           { label: 'Thử Nghiệm (5p)', val: 5 },
         ].map((p) => (
           <button
@@ -387,6 +439,68 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
             {p.label}
           </button>
         ))}
+      </div>
+
+      {/* Mốc Thưởng 5 Phút & Đại Thưởng 25 Phút Liên Tục */}
+      <div className="w-full max-w-lg rounded-xl border border-amber-500/25 bg-black/45 p-3.5 space-y-2.5 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-bold text-amber-200 flex items-center gap-1.5">
+            <Trophy className="w-3.5 h-3.5 text-amber-400" />
+            Chuỗi Liên Tục: <span className="font-mono text-cyan-300">{continuousMinutes} phút</span>
+            {completedGrandCycles > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[10px] text-amber-300 font-bold">
+                {completedGrandCycles} Đại Thưởng
+              </span>
+            )}
+          </span>
+          <span className="text-[11px] text-slate-300 font-mono">
+            Thưởng 5p: <strong className="text-emerald-300">{formatMMSS(secsUntilNextMini)}</strong>
+          </span>
+        </div>
+
+        {/* 5 Milestone Pips: 5p, 10p, 15p, 20p, 25p (Đại Thưởng) */}
+        <div className="grid grid-cols-5 gap-1.5">
+          {[1, 2, 3, 4, 5].map((step) => {
+            const targetMin = completedGrandCycles * 25 + step * 5;
+            const reached = pipsInCurrentCycle >= step;
+            const isGrandPip = step === 5;
+            return (
+              <div
+                key={step}
+                className={`rounded-lg py-1.5 px-1 text-center border text-[10px] font-bold transition ${
+                  reached
+                    ? isGrandPip
+                      ? 'bg-amber-500/30 border-amber-400 text-amber-200'
+                      : 'bg-emerald-500/25 border-emerald-400/60 text-emerald-200'
+                    : isGrandPip
+                    ? 'bg-amber-950/30 border-amber-500/35 text-amber-300/80'
+                    : 'bg-slate-950/60 border-slate-800 text-slate-500'
+                }`}
+              >
+                <div className="flex items-center justify-center gap-0.5">
+                  {isGrandPip ? <Trophy className="w-3 h-3" /> : <Gift className="w-3 h-3" />}
+                  <span>{targetMin}p</span>
+                </div>
+                <div className="text-[9px] font-normal opacity-80 mt-0.5">
+                  {isGrandPip ? 'Đại Thưởng' : 'Thưởng'}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center justify-between text-[11px] text-slate-400">
+          <span>Cứ 5p thưởng Linh Thạch + Tu Vi + Vật phẩm</span>
+          <span className="font-mono text-amber-300">
+            Mốc {nextGrandMinute}p: {formatMMSS(secsUntilNextGrand)}
+          </span>
+        </div>
+
+        {lastRewardBanner && (
+          <div className="rounded-lg bg-emerald-950/50 border border-emerald-500/40 px-2.5 py-1.5 text-[11px] text-emerald-200 leading-relaxed">
+            {lastRewardBanner}
+          </div>
+        )}
       </div>
 
       {/* Tu Vi Progress & Breakthrough */}
