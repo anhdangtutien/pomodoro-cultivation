@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { PlayerProfile } from '../types';
 import { StoryBoss } from '../data/storyEngine';
 import { getPetArt, getGuArt } from '../utils/petAssets';
-import { Swords, Shield, Zap, Bot, Hand, ArrowLeft } from 'lucide-react';
+import { Swords, Shield, Zap, Sparkles, Bot, Hand, ArrowLeft, Crosshair } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 interface TopDownBossArenaProps {
@@ -13,51 +13,198 @@ interface TopDownBossArenaProps {
   onExit: () => void;
 }
 
-interface Projectile {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  r: number;
-  from: 'player' | 'boss';
-  dmg: number;
-  color: string;
-  pierce?: boolean;
+interface BattleUnit {
+  id: string;
+  slotIndex: number; // 0, 1, 2
+  name: string;
+  subtitle: string;
+  artSrc: string;
+  artFilter?: string;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  atk: number;
+  def: number;
+  rage: number; // 0..100
+  isBoss?: boolean;
+  skillName: string;
+  ultName: string;
 }
 
-interface AoeZone {
-  x: number;
-  y: number;
-  r: number;
-  elapsed: number;
-  duration: number;
-  dmg: number;
-  detonated: boolean;
-}
-
-interface FloatingText {
-  x: number;
-  y: number;
+interface FloatingPopup {
+  id: number;
+  side: 'player' | 'enemy';
+  slotIndex: number;
   text: string;
   color: string;
-  life: number;
-  maxLife: number;
-  big?: boolean;
 }
 
-interface Particle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  r: number;
-  color: string;
-  life: number;
+function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
+  const isNguThu = profile.faction === 'NguThu';
+  const streakBonus = profile.current_streak_days * 8;
+  const tuViAtkBonus = Math.floor(profile.tu_vi_exp / 45);
+
+  if (!isNguThu) {
+    // Cổ Sư: đưa tối đa 3 Cổ Trùng ra sân!
+    const gus = profile.active_gus.slice(0, 3);
+    if (gus.length === 0) {
+      const art = getGuArt('Nguyệt Quang Cổ');
+      return [
+        {
+          id: 'p-0',
+          slotIndex: 0,
+          name: 'Nguyệt Quang Cổ',
+          subtitle: 'Nhất Chuyển',
+          artSrc: art.src,
+          artFilter: art.filter,
+          hp: 190 + streakBonus,
+          maxHp: 190 + streakBonus,
+          shield: 0,
+          atk: 34 + tuViAtkBonus,
+          def: 12,
+          rage: 30,
+          skillName: 'Nguyệt Nhận Trảm',
+          ultName: 'Huyết Nguyệt Cổ Trận',
+        },
+      ];
+    }
+    return gus.map((g, idx) => {
+      const art = getGuArt(g.name);
+      const maxHp = Math.max(150, 110 + g.hp_bonus * 2 + streakBonus);
+      return {
+        id: `p-${idx}`,
+        slotIndex: idx,
+        name: g.name,
+        subtitle: `${g.chuyen} Chuyển • ${g.rarity}`,
+        artSrc: art.src,
+        artFilter: art.filter,
+        hp: maxHp,
+        maxHp,
+        shield: 0,
+        atk: Math.max(24, 18 + g.atk_bonus + tuViAtkBonus),
+        def: Math.max(10, 6 + g.def_bonus),
+        rage: 25,
+        skillName: 'Cổ Quang Phá Giáp',
+        ultName: `${g.name} Tuyệt Sát`,
+      };
+    });
+  } else {
+    // Tu Sĩ: đưa tối đa 3 Linh Thú ra sân!
+    const pets = profile.active_pets.slice(0, 3);
+    if (pets.length === 0) {
+      const art = getPetArt('Hỏa Hồ');
+      return [
+        {
+          id: 'p-0',
+          slotIndex: 0,
+          name: 'Hỏa Hồ Linh Thú',
+          subtitle: 'Luyện Khí',
+          artSrc: art.src,
+          artFilter: art.filter,
+          hp: 200 + streakBonus,
+          maxHp: 200 + streakBonus,
+          shield: 0,
+          atk: 32 + tuViAtkBonus,
+          def: 13,
+          rage: 30,
+          skillName: 'Hỏa Diễm Trảo',
+          ultName: 'Cửu Vĩ Phần Thiên',
+        },
+      ];
+    }
+    return pets.map((p, idx) => {
+      const art = getPetArt(p.species);
+      const maxHp = Math.max(160, p.hp * 2 + streakBonus);
+      return {
+        id: `p-${idx}`,
+        slotIndex: idx,
+        name: p.name || p.species,
+        subtitle: `Lv.${p.level} • ${p.rarity}`,
+        artSrc: art.src,
+        artFilter: art.filter,
+        hp: maxHp,
+        maxHp,
+        shield: 0,
+        atk: Math.max(24, p.atk + tuViAtkBonus),
+        def: Math.max(10, p.def),
+        rage: 25,
+        skillName: 'Linh Khí Xung Kích',
+        ultName: `${p.species} Thiên Phạt`,
+      };
+    });
+  }
 }
 
-const ARENA_W = 760;
-const ARENA_H = 420;
-const PAD = 34;
+function buildEnemyTeam(boss: StoryBoss): BattleUnit[] {
+  const bossArt =
+    boss.faction === 'NguThu' ? getPetArt(boss.unitName) : getGuArt(boss.unitName);
+
+  const mainBoss: BattleUnit = {
+    id: 'e-1',
+    slotIndex: 1,
+    name: boss.bossName,
+    subtitle: boss.bossRealm,
+    artSrc: bossArt.src,
+    artFilter: bossArt.filter,
+    hp: boss.maxHp,
+    maxHp: boss.maxHp,
+    shield: 0,
+    atk: boss.atk,
+    def: boss.def,
+    rage: 20,
+    isBoss: true,
+    skillName: boss.skillName,
+    ultName: boss.ultimateName,
+  };
+
+  // Ải 1: 1 Boss trung tâm. Ải 2: Boss + 1 Hộ Vệ. Ải 3+: Boss + 2 Hộ Vệ (đánh 3v3!)
+  const team: BattleUnit[] = [];
+  if (boss.stageNumber >= 2) {
+    const guardArt = getGuArt('Thiết Bì Cổ');
+    const guardHp = Math.round(boss.maxHp * 0.42);
+    team.push({
+      id: 'e-0',
+      slotIndex: 0,
+      name: 'Hộ Pháp Ma Ảnh',
+      subtitle: `Ải ${boss.stageNumber} • Tiền Phong`,
+      artSrc: guardArt.src,
+      artFilter: 'hue-rotate(140deg) saturate(1.2)',
+      hp: guardHp,
+      maxHp: guardHp,
+      shield: 0,
+      atk: Math.round(boss.atk * 0.65),
+      def: Math.round(boss.def * 0.8),
+      rage: 0,
+      skillName: 'Ám Ảnh Trảo',
+      ultName: 'Ma Khí Bạo Phát',
+    });
+  }
+
+  team.push(mainBoss);
+
+  if (boss.stageNumber >= 3) {
+    const guardArt2 = getPetArt('U Minh Thương Lang');
+    const guardHp2 = Math.round(boss.maxHp * 0.45);
+    team.push({
+      id: 'e-2',
+      slotIndex: 2,
+      name: 'Huyết Sát Yêu Linh',
+      subtitle: `Ải ${boss.stageNumber} • Hậu Vệ`,
+      artSrc: guardArt2.src,
+      artFilter: 'hue-rotate(-40deg) saturate(1.3)',
+      hp: guardHp2,
+      maxHp: guardHp2,
+      shield: 0,
+      atk: Math.round(boss.atk * 0.72),
+      def: Math.round(boss.def * 0.75),
+      rage: 0,
+      skillName: 'Huyết Nhận',
+      ultName: 'Vạn Quỷ Phệ Tâm',
+    });
+  }
+
+  return team;
+}
 
 export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
   profile,
@@ -66,732 +213,410 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
   onDefeat,
   onExit,
 }) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const isNguThu = profile.faction === 'NguThu';
+  const [playerTeam, setPlayerTeam] = useState<BattleUnit[]>(() => buildPlayerTeam(profile));
+  const [enemyTeam, setEnemyTeam] = useState<BattleUnit[]>(() => buildEnemyTeam(boss));
 
-  // Tính chỉ số người chơi từ Tu Vi + Linh Thú / Cổ Trùng
-  const pet = profile.active_pets[0];
-  const gu = profile.active_gus[0];
-  const playerMaxHp = isNguThu
-    ? Math.max(220, (pet ? pet.hp : 140) * 2 + profile.current_streak_days * 12)
-    : Math.max(210, 150 + (gu ? gu.hp_bonus : 60) * 2 + profile.current_streak_days * 12);
-  const playerAtk = isNguThu
-    ? Math.max(28, (pet ? pet.atk : 22) + Math.floor(profile.tu_vi_exp / 35))
-    : Math.max(32, 22 + (gu ? gu.atk_bonus : 16) + Math.floor(profile.tu_vi_exp / 30));
-  const playerDef = isNguThu
-    ? Math.max(12, pet ? pet.def : 10)
-    : Math.max(10, 8 + (gu ? gu.def_bonus : 8));
+  const [turnSide, setTurnSide] = useState<'player' | 'enemy'>('player');
+  const [turnNumber, setTurnNumber] = useState(1);
+  const [activePlayerIdx, setActivePlayerIdx] = useState(0);
+  const [actedPlayerIds, setActedPlayerIds] = useState<string[]>([]);
+  const [selectedTargetId, setSelectedTargetId] = useState<string>('e-1');
 
-  const bossArt =
-    boss.faction === 'NguThu' ? getPetArt(boss.unitName) : getGuArt(boss.unitName);
+  const [isAnimating, setIsAnimating] = useState(false);
+  const [attackingId, setAttackingId] = useState<string | null>(null);
+  const [hitIds, setHitIds] = useState<string[]>([]);
+  const [popups, setPopups] = useState<FloatingPopup[]>([]);
+  const [battleLog, setBattleLog] = useState<string>(
+    `⚔️ Ải ${boss.stageNumber} khai chiến! Chọn chiêu thức cho đội hình của bạn!`
+  );
+  const [phase, setPhase] = useState<'fighting' | 'won' | 'lost'>('fighting');
+  const [autoBattle, setAutoBattle] = useState(false);
 
-  const [hud, setHud] = useState({
-    playerHp: playerMaxHp,
-    playerShield: 0,
-    bossHp: boss.maxHp,
-    cd1: 0,
-    cd2: 0,
-    cd3: 0,
-    phase: 'fighting' as 'fighting' | 'won' | 'lost',
-  });
-  const [autoMode, setAutoMode] = useState(false);
-  const autoModeRef = useRef(false);
-  autoModeRef.current = autoMode;
+  const popupCounterRef = useRef(1);
 
-  // Refs cho điều khiển
-  const keysRef = useRef<Record<string, boolean>>({});
-  const mouseTargetRef = useRef<{ x: number; y: number; active: boolean }>({
-    x: 0,
-    y: 0,
-    active: false,
-  });
-  const skillTriggerRef = useRef<number | null>(null);
-  const bossImgRef = useRef<HTMLImageElement | null>(null);
+  const addPopup = (side: 'player' | 'enemy', slotIndex: number, text: string, color: string) => {
+    const id = popupCounterRef.current++;
+    setPopups((prev) => [...prev, { id, side, slotIndex, text, color }]);
+    setTimeout(() => {
+      setPopups((prev) => prev.filter((p) => p.id !== id));
+    }, 900);
+  };
 
+  // Đảm bảo mục tiêu đang chọn còn sống
   useEffect(() => {
-    const img = new Image();
-    img.src = bossArt.src;
-    img.onload = () => {
-      bossImgRef.current = img;
-    };
-  }, [bossArt.src]);
+    const target = enemyTeam.find((e) => e.id === selectedTargetId && e.hp > 0);
+    if (!target) {
+      const firstAlive = enemyTeam.find((e) => e.hp > 0);
+      if (firstAlive) setSelectedTargetId(firstAlive.id);
+    }
+  }, [enemyTeam, selectedTargetId]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
-      keysRef.current[k] = true;
-      if (k === '1') skillTriggerRef.current = 1;
-      if (k === '2' || k === ' ') {
-        if (k === ' ') e.preventDefault();
-        skillTriggerRef.current = 2;
-      }
-      if (k === '3') skillTriggerRef.current = 3;
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      keysRef.current[e.key.toLowerCase()] = false;
-    };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-    };
-  }, []);
+  // Đảm bảo activePlayerIdx trỏ vào 1 đơn vị còn sống chưa hành động
+  const currentActor =
+    playerTeam[activePlayerIdx] &&
+    playerTeam[activePlayerIdx].hp > 0 &&
+    !actedPlayerIds.includes(playerTeam[activePlayerIdx].id)
+      ? playerTeam[activePlayerIdx]
+      : playerTeam.find((u) => u.hp > 0 && !actedPlayerIds.includes(u.id)) ||
+        playerTeam.find((u) => u.hp > 0);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  // Tự động chuyển sang lượt địch khi tất cả đơn vị sống của bạn đã hành động
+  const finishPlayerUnitTurn = (
+    actedId: string,
+    nextPlayerTeam: BattleUnit[],
+    nextEnemyTeam: BattleUnit[]
+  ) => {
+    if (nextEnemyTeam.every((e) => e.hp <= 0)) {
+      setPhase('won');
+      confetti({ particleCount: 150, spread: 95, origin: { y: 0.5 } });
+      setBattleLog(`🏆 Đã quét sạch đội hình ${boss.bossName}! Khai mở Quyển Trục Cốt Truyện!`);
+      setTimeout(onVictory, 1100);
+      return;
+    }
 
-    // Trạng thái game loop 60FPS
-    const player = {
-      x: 150,
-      y: ARENA_H / 2,
-      r: 18,
-      hp: playerMaxHp,
-      shield: 0,
-      speed: 225,
-      invuln: 0,
-      hitFlash: 0,
-      autoAtkCd: 0.4,
-      cd1: 0,
-      cd2: 0,
-      cd3: 0,
-      facing: 0,
-      orbitAngle: 0,
-    };
+    const updatedActed = [...actedPlayerIds, actedId];
+    const remaining = nextPlayerTeam.filter((u) => u.hp > 0 && !updatedActed.includes(u.id));
 
-    const enemy = {
-      x: ARENA_W - 150,
-      y: ARENA_H / 2,
-      r: 28,
-      hp: boss.maxHp,
-      speed: 82 + Math.min(48, boss.stageNumber * 10),
-      hitFlash: 0,
-      stun: 0,
-      atkTimer: 1.2,
-      aoeTimer: 2.6,
-      ringTimer: 5.0,
-      angle: Math.PI,
-    };
+    if (remaining.length > 0) {
+      setActedPlayerIds(updatedActed);
+      const nextIdx = nextPlayerTeam.findIndex((u) => u.id === remaining[0].id);
+      setActivePlayerIdx(nextIdx);
+      setIsAnimating(false);
+    } else {
+      setActedPlayerIds([]);
+      setTurnSide('enemy');
+      setIsAnimating(false);
+    }
+  };
 
-    let projectiles: Projectile[] = [];
-    let aoes: AoeZone[] = [];
-    let floats: FloatingText[] = [];
-    let particles: Particle[] = [];
-    let shakeTime = 0;
-    let gameOver: 'fighting' | 'won' | 'lost' = 'fighting';
-    let lastTime = performance.now();
-    let hudSyncAcc = 0;
-    let rafId = 0;
+  // Thực hiện 1 chiêu thức của người chơi
+  const executePlayerSkill = (skillType: 'basic' | 'skill' | 'guard' | 'ult') => {
+    if (isAnimating || turnSide !== 'player' || phase !== 'fighting' || !currentActor) return;
 
-    const spawnParticles = (x: number, y: number, color: string, count = 10) => {
-      for (let i = 0; i < count; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const spd = 45 + Math.random() * 140;
-        particles.push({
-          x,
-          y,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd,
-          r: 2 + Math.random() * 3.5,
-          color,
-          life: 0.35 + Math.random() * 0.25,
-        });
-      }
-    };
+    if (skillType === 'skill' && currentActor.rage < 35) return;
+    if (skillType === 'ult' && currentActor.rage < 100) return;
 
-    const addFloat = (x: number, y: number, text: string, color: string, big = false) => {
-      floats.push({ x, y, text, color, life: 0.85, maxLife: 0.85, big });
-    };
+    setIsAnimating(true);
+    setAttackingId(currentActor.id);
 
-    const damageBoss = (rawDmg: number, labelColor = '#fde047', isCrit = false) => {
-      const reduced = Math.max(8, Math.round(rawDmg - boss.def * 0.32));
-      enemy.hp = Math.max(0, enemy.hp - reduced);
-      enemy.hitFlash = 0.14;
-      addFloat(
-        enemy.x + (Math.random() - 0.5) * 24,
-        enemy.y - 32,
-        isCrit ? `💥 -${reduced}!` : `-${reduced}`,
-        labelColor,
-        isCrit
+    const nextPlayers = playerTeam.map((u) => ({ ...u }));
+    const nextEnemies = enemyTeam.map((e) => ({ ...e }));
+    const actor = nextPlayers.find((u) => u.id === currentActor.id)!;
+
+    if (skillType === 'guard') {
+      const shieldGain = Math.round(actor.maxHp * 0.28);
+      const healGain = Math.round(actor.maxHp * 0.12);
+      actor.shield += shieldGain;
+      actor.hp = Math.min(actor.maxHp, actor.hp + healGain);
+      actor.rage = Math.min(100, actor.rage + 30);
+
+      addPopup('player', actor.slotIndex, `🛡️ +${shieldGain} • +${healGain} HP`, '#38bdf8');
+      setBattleLog(`🛡️ ${actor.name} vận công Hộ Thuẫn (+${shieldGain} khiên, hồi ${healGain} HP)!`);
+      setPlayerTeam(nextPlayers);
+
+      setTimeout(() => {
+        setAttackingId(null);
+        finishPlayerUnitTurn(actor.id, nextPlayers, nextEnemies);
+      }, 480);
+      return;
+    }
+
+    const isAoe = skillType === 'ult';
+    const targets = isAoe
+      ? nextEnemies.filter((e) => e.hp > 0)
+      : [
+          nextEnemies.find((e) => e.id === selectedTargetId && e.hp > 0) ||
+            nextEnemies.find((e) => e.hp > 0)!,
+        ].filter(Boolean);
+
+    const mult = skillType === 'ult' ? 2.15 : skillType === 'skill' ? 1.55 : 1.0;
+    if (skillType === 'basic') actor.rage = Math.min(100, actor.rage + 35);
+    if (skillType === 'skill') actor.rage = Math.max(0, actor.rage - 35);
+    if (skillType === 'ult') actor.rage = 0;
+
+    const hitList: string[] = [];
+    let totalDealt = 0;
+
+    targets.forEach((t) => {
+      const isCrit = Math.random() < (skillType === 'ult' ? 0.35 : 0.18);
+      const raw = actor.atk * mult * (isCrit ? 1.45 : 1.0) * (0.94 + Math.random() * 0.12);
+      const dmg = Math.max(12, Math.round(raw - t.def * 0.35));
+      t.hp = Math.max(0, t.hp - dmg);
+      t.rage = Math.min(100, t.rage + 15);
+      totalDealt += dmg;
+      hitList.push(t.id);
+      addPopup(
+        'enemy',
+        t.slotIndex,
+        isCrit ? `💥 -${dmg}!` : `-${dmg}`,
+        skillType === 'ult' ? '#fde047' : isCrit ? '#fb923c' : '#a5f3fc'
       );
-      spawnParticles(enemy.x, enemy.y, labelColor, isCrit ? 18 : 8);
-      if (enemy.hp <= 0 && gameOver === 'fighting') {
-        gameOver = 'won';
-        shakeTime = 0.35;
-        spawnParticles(enemy.x, enemy.y, '#fbbf24', 36);
-        confetti({ particleCount: 150, spread: 95, origin: { y: 0.5 } });
-        setHud({
-          playerHp: player.hp,
-          playerShield: player.shield,
-          bossHp: 0,
-          cd1: player.cd1,
-          cd2: player.cd2,
-          cd3: player.cd3,
-          phase: 'won',
-        });
-        setTimeout(onVictory, 900);
-      }
-    };
+    });
 
-    const damagePlayer = (rawDmg: number) => {
-      if (player.invuln > 0 || gameOver !== 'fighting') {
-        addFloat(player.x, player.y - 26, 'NÉ ĐÒN!', '#67e8f9', false);
+    const moveLabel =
+      skillType === 'ult'
+        ? `⚡ ${actor.ultName}`
+        : skillType === 'skill'
+        ? `✨ ${actor.skillName}`
+        : '⚔️ Công Kích';
+
+    setBattleLog(
+      `${actor.name} tung [${moveLabel}] gây tổng ${totalDealt} sát thương${isAoe ? ' toàn sân' : ''}!`
+    );
+    setHitIds(hitList);
+    setPlayerTeam(nextPlayers);
+    setEnemyTeam(nextEnemies);
+
+    setTimeout(() => {
+      setAttackingId(null);
+      setHitIds([]);
+      finishPlayerUnitTurn(actor.id, nextPlayers, nextEnemies);
+    }, 560);
+  };
+
+  // Lượt hành động của phe Boss
+  useEffect(() => {
+    if (turnSide !== 'enemy' || phase !== 'fighting') return;
+
+    let cancelled = false;
+    setIsAnimating(true);
+
+    const runEnemyTurns = async () => {
+      let curPlayers = playerTeam.map((u) => ({ ...u }));
+      let curEnemies = enemyTeam.map((e) => ({ ...e }));
+
+      const aliveEnemies = curEnemies.filter((e) => e.hp > 0);
+      for (const foe of aliveEnemies) {
+        if (cancelled) return;
+        const alivePlayers = curPlayers.filter((p) => p.hp > 0);
+        if (alivePlayers.length === 0) break;
+
+        await new Promise((r) => setTimeout(r, 420));
+        if (cancelled) return;
+
+        setAttackingId(foe.id);
+        const useUlt = foe.rage >= 100;
+        const useSkill = !useUlt && foe.rage >= 50 && Math.random() < 0.55;
+
+        const targets = useUlt
+          ? alivePlayers
+          : [alivePlayers[Math.floor(Math.random() * alivePlayers.length)]];
+
+        const mult = useUlt ? 1.45 : useSkill ? 1.25 : 1.0;
+        if (useUlt) foe.rage = 0;
+        else if (useSkill) foe.rage = Math.max(0, foe.rage - 50);
+        else foe.rage = Math.min(100, foe.rage + 30);
+
+        const hitList: string[] = [];
+        targets.forEach((pt) => {
+          const raw = foe.atk * mult * (0.92 + Math.random() * 0.14);
+          let dmg = Math.max(10, Math.round(raw - pt.def * 0.35));
+          if (pt.shield > 0) {
+            const absorbed = Math.min(pt.shield, dmg);
+            pt.shield -= absorbed;
+            dmg -= absorbed;
+          }
+          pt.hp = Math.max(0, pt.hp - dmg);
+          pt.rage = Math.min(100, pt.rage + 18);
+          hitList.push(pt.id);
+          addPopup(
+            'player',
+            pt.slotIndex,
+            dmg > 0 ? `-${dmg}` : '🛡️ CHẶN!',
+            dmg > 0 ? '#fb7185' : '#38bdf8'
+          );
+        });
+
+        setHitIds(hitList);
+        setPlayerTeam([...curPlayers]);
+        setEnemyTeam([...curEnemies]);
+        setBattleLog(
+          `🔥 ${foe.name} tung [${useUlt ? foe.ultName : useSkill ? foe.skillName : 'Ma Kích'}]!`
+        );
+
+        await new Promise((r) => setTimeout(r, 500));
+        if (cancelled) return;
+        setAttackingId(null);
+        setHitIds([]);
+      }
+
+      if (cancelled) return;
+
+      if (curPlayers.every((p) => p.hp <= 0)) {
+        setPhase('lost');
+        setBattleLog(`💀 Toàn đội đã bại trận trước ${boss.bossName}! Hãy tu luyện thêm!`);
+        setIsAnimating(false);
+        setTimeout(onDefeat, 1100);
         return;
       }
-      const dmgAfterDef = Math.max(10, Math.round(rawDmg - playerDef * 0.35));
-      let remaining = dmgAfterDef;
-      if (player.shield > 0) {
-        const absorbed = Math.min(player.shield, remaining);
-        player.shield -= absorbed;
-        remaining -= absorbed;
-      }
-      if (remaining > 0) {
-        player.hp = Math.max(0, player.hp - remaining);
-        player.hitFlash = 0.2;
-        shakeTime = 0.16;
-        addFloat(player.x, player.y - 28, `-${remaining}`, '#fb7185', true);
-        spawnParticles(player.x, player.y, '#f43f5e', 12);
-      } else {
-        addFloat(player.x, player.y - 28, '🛡️ CHẶN!', '#38bdf8', false);
-      }
 
-      if (player.hp <= 0 && gameOver === 'fighting') {
-        gameOver = 'lost';
-        shakeTime = 0.3;
-        spawnParticles(player.x, player.y, '#ef4444', 28);
-        setHud({
-          playerHp: 0,
-          playerShield: 0,
-          bossHp: enemy.hp,
-          cd1: player.cd1,
-          cd2: player.cd2,
-          cd3: player.cd3,
-          phase: 'lost',
-        });
-        setTimeout(onDefeat, 950);
-      }
+      const firstAliveIdx = curPlayers.findIndex((p) => p.hp > 0);
+      setActivePlayerIdx(firstAliveIdx >= 0 ? firstAliveIdx : 0);
+      setTurnNumber((t) => t + 1);
+      setTurnSide('player');
+      setIsAnimating(false);
     };
 
-    const castSkill = (skillId: number) => {
-      if (gameOver !== 'fighting') return;
-      const angToBoss = Math.atan2(enemy.y - player.y, enemy.x - player.x);
-
-      if (skillId === 1 && player.cd1 <= 0) {
-        player.cd1 = 3.5;
-        // 3 tia kiếm khí / cổ quang
-        [-0.22, 0, 0.22].forEach((offset) => {
-          const a = angToBoss + offset;
-          projectiles.push({
-            x: player.x + Math.cos(a) * 20,
-            y: player.y + Math.sin(a) * 20,
-            vx: Math.cos(a) * 440,
-            vy: Math.sin(a) * 440,
-            r: 7,
-            from: 'player',
-            dmg: Math.round(playerAtk * 1.45),
-            color: isNguThu ? '#38bdf8' : '#c084fc',
-          });
-        });
-        addFloat(player.x, player.y - 30, isNguThu ? '⚡ Tam Kiếm Trảm!' : '🦗 Tam Cổ Quang!', '#67e8f9');
-      } else if (skillId === 2 && player.cd2 <= 0) {
-        player.cd2 = 4.5;
-        player.invuln = 0.7;
-        player.shield = Math.round(playerMaxHp * 0.24);
-        // Lướt theo hướng đang bấm hoặc né ngang Boss
-        let dx = 0;
-        let dy = 0;
-        if (keysRef.current['w'] || keysRef.current['arrowup']) dy -= 1;
-        if (keysRef.current['s'] || keysRef.current['arrowdown']) dy += 1;
-        if (keysRef.current['a'] || keysRef.current['arrowleft']) dx -= 1;
-        if (keysRef.current['d'] || keysRef.current['arrowright']) dx += 1;
-        if (dx === 0 && dy === 0) {
-          dx = -Math.sin(angToBoss);
-          dy = Math.cos(angToBoss);
-        }
-        const len = Math.hypot(dx, dy) || 1;
-        player.x = Math.max(PAD, Math.min(ARENA_W - PAD, player.x + (dx / len) * 95));
-        player.y = Math.max(PAD, Math.min(ARENA_H - PAD, player.y + (dy / len) * 95));
-        spawnParticles(player.x, player.y, '#38bdf8', 16);
-        addFloat(player.x, player.y - 30, '🛡️ Thân Pháp + Khiên!', '#38bdf8');
-      } else if (skillId === 3 && player.cd3 <= 0) {
-        player.cd3 = 9.0;
-        enemy.stun = 1.25;
-        shakeTime = 0.25;
-        damageBoss(Math.round(playerAtk * 3.1), '#facc15', true);
-        spawnParticles(enemy.x, enemy.y, '#fde047', 26);
-        addFloat(enemy.x, enemy.y - 52, '⚡ THIÊN LÔI GIÁNG THẾ!', '#fef08a', true);
-      }
+    runEnemyTurns();
+    return () => {
+      cancelled = true;
     };
+  }, [turnSide, phase]);
 
-    const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
+  // Chế độ Tự Động Đánh (Auto-Battle)
+  useEffect(() => {
+    if (!autoBattle || turnSide !== 'player' || isAnimating || phase !== 'fighting' || !currentActor) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (currentActor.rage >= 100) executePlayerSkill('ult');
+      else if (currentActor.hp < currentActor.maxHp * 0.38 && currentActor.shield === 0)
+        executePlayerSkill('guard');
+      else if (currentActor.rage >= 35) executePlayerSkill('skill');
+      else executePlayerSkill('basic');
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [autoBattle, turnSide, isAnimating, phase, currentActor, actedPlayerIds]);
 
-      if (gameOver === 'fighting') {
-        // Giảm hồi chiêu
-        player.cd1 = Math.max(0, player.cd1 - dt);
-        player.cd2 = Math.max(0, player.cd2 - dt);
-        player.cd3 = Math.max(0, player.cd3 - dt);
-        player.invuln = Math.max(0, player.invuln - dt);
-        player.hitFlash = Math.max(0, player.hitFlash - dt);
-        player.orbitAngle += dt * 3.2;
+  const renderSlot = (unit: BattleUnit | undefined, side: 'player' | 'enemy', slotIdx: number) => {
+    const slotLabels = ['Tiền Phong', 'Trung Quân', 'Hậu Vệ'];
+    const slotPopups = popups.filter((p) => p.side === side && p.slotIndex === slotIdx);
 
-        enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
-        enemy.stun = Math.max(0, enemy.stun - dt);
-        enemy.angle += dt * 1.4;
+    if (!unit) {
+      return (
+        <div
+          key={`${side}-empty-${slotIdx}`}
+          className="flex flex-col items-center justify-center w-32 h-32 rounded-full border border-dashed border-amber-500/20 bg-black/25 text-center p-2"
+        >
+          <span className="text-[10px] text-slate-500 font-semibold">{slotLabels[slotIdx]}</span>
+          {side === 'player' && (
+            <span className="text-[9px] text-slate-600 mt-0.5">
+              Trống (Quay Tụ Bảo Bồn)
+            </span>
+          )}
+        </div>
+      );
+    }
 
-        // Kích hoạt kỹ năng từ nút hoặc bàn phím
-        if (skillTriggerRef.current !== null) {
-          castSkill(skillTriggerRef.current);
-          skillTriggerRef.current = null;
-        }
+    const isDead = unit.hp <= 0;
+    const isAttacking = attackingId === unit.id;
+    const isHit = hitIds.includes(unit.id);
+    const isSelectedActor = side === 'player' && currentActor?.id === unit.id && turnSide === 'player' && !isDead;
+    const isActed = side === 'player' && actedPlayerIds.includes(unit.id);
+    const isSelectedTarget = side === 'enemy' && selectedTargetId === unit.id && !isDead;
 
-        // Di chuyển người chơi (WASD / Mũi tên / Chuột / Tự động)
-        let mx = 0;
-        let my = 0;
-        if (keysRef.current['w'] || keysRef.current['arrowup']) my -= 1;
-        if (keysRef.current['s'] || keysRef.current['arrowdown']) my += 1;
-        if (keysRef.current['a'] || keysRef.current['arrowleft']) mx -= 1;
-        if (keysRef.current['d'] || keysRef.current['arrowright']) mx += 1;
-
-        if (mx === 0 && my === 0 && mouseTargetRef.current.active) {
-          const dmx = mouseTargetRef.current.x - player.x;
-          const dmy = mouseTargetRef.current.y - player.y;
-          if (Math.hypot(dmx, dmy) > 10) {
-            mx = dmx;
-            my = dmy;
+    return (
+      <div
+        key={unit.id}
+        onClick={() => {
+          if (side === 'enemy' && !isDead) setSelectedTargetId(unit.id);
+          if (side === 'player' && !isDead && !isActed && turnSide === 'player' && !isAnimating) {
+            const idx = playerTeam.findIndex((p) => p.id === unit.id);
+            if (idx >= 0) setActivePlayerIdx(idx);
           }
-        } else if (mx === 0 && my === 0 && autoModeRef.current) {
-          // AI tự động giữ khoảng cách & né vòng đỏ AoE
-          const dangerAoe = aoes.find((a) => !a.detonated && Math.hypot(player.x - a.x, player.y - a.y) < a.r + 24);
-          if (dangerAoe) {
-            mx = player.x - dangerAoe.x || 1;
-            my = player.y - dangerAoe.y || 1;
-          } else {
-            const dist = Math.hypot(enemy.x - player.x, enemy.y - player.y);
-            const ang = Math.atan2(enemy.y - player.y, enemy.x - player.x);
-            if (dist < 175) {
-              mx = -Math.cos(ang);
-              my = -Math.sin(ang);
-            } else if (dist > 255) {
-              mx = Math.cos(ang);
-              my = Math.sin(ang);
-            } else {
-              // Đi vòng quanh Boss
-              mx = -Math.sin(ang);
-              my = Math.cos(ang);
-            }
-          }
-          if (player.cd3 <= 0) castSkill(3);
-          else if (player.cd1 <= 0) castSkill(1);
-          else if (player.cd2 <= 0 && player.hp < playerMaxHp * 0.7) castSkill(2);
-        }
+        }}
+        className={`relative flex flex-col items-center transition-all duration-300 select-none ${
+          isDead ? 'opacity-25 grayscale scale-90' : 'cursor-pointer'
+        } ${
+          isAttacking
+            ? side === 'player'
+              ? '-translate-y-7 scale-110 z-20'
+              : 'translate-y-7 scale-110 z-20'
+            : ''
+        } ${isHit ? 'animate-pulse brightness-150' : ''}`}
+      >
+        {/* Floating damage popups */}
+        {slotPopups.map((pop) => (
+          <div
+            key={pop.id}
+            className="absolute -top-6 left-1/2 -translate-x-1/2 z-30 font-black text-sm whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] animate-bounce pointer-events-none"
+            style={{ color: pop.color }}
+          >
+            {pop.text}
+          </div>
+        ))}
 
-        if (mx !== 0 || my !== 0) {
-          const len = Math.hypot(mx, my) || 1;
-          player.x = Math.max(PAD, Math.min(ARENA_W - PAD, player.x + (mx / len) * player.speed * dt));
-          player.y = Math.max(PAD, Math.min(ARENA_H - PAD, player.y + (my / len) * player.speed * dt));
-        }
-        player.facing = Math.atan2(enemy.y - player.y, enemy.x - player.x);
+        {/* Target / Active Indicator */}
+        {isSelectedTarget && (
+          <div className="absolute -top-5 flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600/90 text-white text-[9px] font-extrabold shadow animate-bounce">
+            <Crosshair className="w-2.5 h-2.5" /> MỤC TIÊU
+          </div>
+        )}
+        {isSelectedActor && (
+          <div className="absolute -top-5 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black shadow">
+            ★ TỚI LƯỢT
+          </div>
+        )}
 
-        // Tự động bắn đòn thường về phía Boss
-        player.autoAtkCd -= dt;
-        if (player.autoAtkCd <= 0) {
-          player.autoAtkCd = 0.56;
-          const a = player.facing;
-          projectiles.push({
-            x: player.x + Math.cos(a) * 18,
-            y: player.y + Math.sin(a) * 18,
-            vx: Math.cos(a) * 390,
-            vy: Math.sin(a) * 390,
-            r: 5.5,
-            from: 'player',
-            dmg: playerAtk,
-            color: isNguThu ? '#67e8f9' : '#d8b4fe',
-          });
-        }
+        {/* Top-Down Circular Battle Token */}
+        <div
+          className={`relative rounded-full p-1 transition-all ${
+            unit.isBoss ? 'w-24 h-24' : 'w-20 h-20'
+          } ${
+            isSelectedActor
+              ? 'ring-3 ring-amber-300 shadow-[0_0_25px_rgba(251,191,36,0.6)]'
+              : isSelectedTarget
+              ? 'ring-3 ring-rose-400 shadow-[0_0_25px_rgba(244,63,94,0.6)]'
+              : side === 'player'
+              ? 'ring-2 ring-cyan-400/60 shadow-lg shadow-cyan-950/60'
+              : 'ring-2 ring-rose-500/60 shadow-lg shadow-rose-950/60'
+          } ${isActed && !isDead ? 'opacity-65' : ''}`}
+        >
+          {/* Ground shadow */}
+          <div className="absolute -bottom-2 inset-x-3 h-3 rounded-full bg-black/65 blur-xs -z-10" />
 
-        // Boss AI di chuyển & tung chiêu theo độ khó từng ải
-        if (enemy.stun <= 0) {
-          const ang = Math.atan2(player.y - enemy.y, player.x - enemy.x);
-          const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-          if (dist > 110) {
-            enemy.x = Math.max(PAD + 12, Math.min(ARENA_W - PAD - 12, enemy.x + Math.cos(ang) * enemy.speed * dt));
-            enemy.y = Math.max(PAD + 12, Math.min(ARENA_H - PAD - 12, enemy.y + Math.sin(ang) * enemy.speed * dt));
-          }
+          {/* Shield Ring */}
+          {unit.shield > 0 && !isDead && (
+            <div className="absolute -inset-1.5 rounded-full border-2 border-cyan-300/80 animate-pulse pointer-events-none" />
+          )}
 
-          // Chiêu 1: Bắn cầu linh lực / ma đạn
-          enemy.atkTimer -= dt;
-          if (enemy.atkTimer <= 0) {
-            enemy.atkTimer = Math.max(0.95, 1.85 - boss.stageNumber * 0.14);
-            const spreadCount = boss.stageNumber >= 3 ? 5 : boss.stageNumber === 2 ? 3 : 1;
-            const half = Math.floor(spreadCount / 2);
-            for (let i = -half; i <= half; i++) {
-              const a = ang + i * 0.24;
-              projectiles.push({
-                x: enemy.x + Math.cos(a) * 26,
-                y: enemy.y + Math.sin(a) * 26,
-                vx: Math.cos(a) * (195 + boss.stageNumber * 18),
-                vy: Math.sin(a) * (195 + boss.stageNumber * 18),
-                r: 7,
-                from: 'boss',
-                dmg: boss.atk,
-                color: '#f43f5e',
-              });
-            }
-          }
+          <div className="w-full h-full rounded-full overflow-hidden bg-black border border-white/15">
+            <img
+              src={unit.artSrc}
+              alt={unit.name}
+              className="w-full h-full object-cover"
+              style={{ filter: unit.artFilter }}
+            />
+          </div>
+        </div>
 
-          // Chiêu 2: Vòng đỏ cảnh báo AoE dưới chân người chơi (né được!)
-          enemy.aoeTimer -= dt;
-          if (enemy.aoeTimer <= 0) {
-            enemy.aoeTimer = Math.max(2.2, 3.6 - boss.stageNumber * 0.22);
-            aoes.push({
-              x: player.x,
-              y: player.y,
-              r: 56 + Math.min(20, boss.stageNumber * 4),
-              elapsed: 0,
-              duration: Math.max(0.85, 1.25 - boss.stageNumber * 0.06),
-              dmg: Math.round(boss.atk * 1.45),
-              detonated: false,
-            });
-          }
-
-          // Chiêu 3 (Ải 2+): Đạn tỏa vòng tròn 8-12 hướng
-          if (boss.stageNumber >= 2) {
-            enemy.ringTimer -= dt;
-            if (enemy.ringTimer <= 0) {
-              enemy.ringTimer = Math.max(3.6, 5.8 - boss.stageNumber * 0.35);
-              const count = 6 + Math.min(8, boss.stageNumber * 2);
-              for (let i = 0; i < count; i++) {
-                const a = (Math.PI * 2 * i) / count + enemy.angle;
-                projectiles.push({
-                  x: enemy.x,
-                  y: enemy.y,
-                  vx: Math.cos(a) * 165,
-                  vy: Math.sin(a) * 165,
-                  r: 6,
-                  from: 'boss',
-                  dmg: Math.round(boss.atk * 0.9),
-                  color: '#fb923c',
-                });
-              }
-            }
-          }
-        }
-      }
-
-      // Cập nhật đạn
-      projectiles = projectiles.filter((p) => {
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        if (p.x < -20 || p.x > ARENA_W + 20 || p.y < -20 || p.y > ARENA_H + 20) return false;
-
-        if (p.from === 'player' && gameOver === 'fighting') {
-          if (Math.hypot(p.x - enemy.x, p.y - enemy.y) < p.r + enemy.r) {
-            const isCrit = Math.random() < 0.18;
-            damageBoss(isCrit ? Math.round(p.dmg * 1.5) : p.dmg, isCrit ? '#fde047' : '#a5f3fc', isCrit);
-            return false;
-          }
-        } else if (p.from === 'boss' && gameOver === 'fighting') {
-          if (Math.hypot(p.x - player.x, p.y - player.y) < p.r + player.r - 2) {
-            damagePlayer(p.dmg);
-            return false;
-          }
-        }
-        return true;
-      });
-
-      // Cập nhật vòng đỏ AoE
-      aoes = aoes.filter((a) => {
-        a.elapsed += dt;
-        if (!a.detonated && a.elapsed >= a.duration) {
-          a.detonated = true;
-          spawnParticles(a.x, a.y, '#ef4444', 18);
-          if (gameOver === 'fighting' && Math.hypot(player.x - a.x, player.y - a.y) <= a.r + player.r * 0.6) {
-            damagePlayer(a.dmg);
-          }
-        }
-        return a.elapsed < a.duration + 0.22;
-      });
-
-      // Cập nhật hạt & chữ sát thương
-      particles = particles.filter((pt) => {
-        pt.x += pt.vx * dt;
-        pt.y += pt.vy * dt;
-        pt.life -= dt;
-        return pt.life > 0;
-      });
-
-      floats = floats.filter((fl) => {
-        fl.y -= 32 * dt;
-        fl.life -= dt;
-        return fl.life > 0;
-      });
-
-      shakeTime = Math.max(0, shakeTime - dt);
-
-      // Đồng bộ HUD mỗi ~80ms
-      hudSyncAcc += dt;
-      if (hudSyncAcc >= 0.08 && gameOver === 'fighting') {
-        hudSyncAcc = 0;
-        setHud({
-          playerHp: player.hp,
-          playerShield: player.shield,
-          bossHp: enemy.hp,
-          cd1: player.cd1,
-          cd2: player.cd2,
-          cd3: player.cd3,
-          phase: gameOver,
-        });
-      }
-
-      // =========================================================
-      // RENDER TOP-DOWN XIANXIA ARENA
-      // =========================================================
-      ctx.save();
-      if (shakeTime > 0) {
-        ctx.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
-      }
-
-      // Nền sân đá cổ ngọc bích tối
-      const bgGrad = ctx.createRadialGradient(ARENA_W / 2, ARENA_H / 2, 30, ARENA_W / 2, ARENA_H / 2, 420);
-      bgGrad.addColorStop(0, '#0f2420');
-      bgGrad.addColorStop(0.65, '#081513');
-      bgGrad.addColorStop(1, '#040a09');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
-
-      // Gạch lát lưới top-down mờ
-      ctx.strokeStyle = 'rgba(217, 175, 86, 0.06)';
-      ctx.lineWidth = 1;
-      for (let gx = 40; gx < ARENA_W; gx += 48) {
-        ctx.beginPath();
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, ARENA_H);
-        ctx.stroke();
-      }
-      for (let gy = 40; gy < ARENA_H; gy += 48) {
-        ctx.beginPath();
-        ctx.moveTo(0, gy);
-        ctx.lineTo(ARENA_W, gy);
-        ctx.stroke();
-      }
-
-      // Vòng Trận Pháp Bát Quái ở trung tâm sân
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.16)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(ARENA_W / 2, ARENA_H / 2, 130, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([6, 8]);
-      ctx.beginPath();
-      ctx.arc(ARENA_W / 2, ARENA_H / 2, 155, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Viền sân đấu
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(14, 14, ARENA_W - 28, ARENA_H - 28);
-
-      // 4 trụ đá góc sân (Top-Down)
-      [
-        [24, 24],
-        [ARENA_W - 24, 24],
-        [24, ARENA_H - 24],
-        [ARENA_W - 24, ARENA_H - 24],
-      ].forEach(([px, py]) => {
-        ctx.fillStyle = '#1e293b';
-        ctx.strokeStyle = '#d97706';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(px, py, 10, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      });
-
-      // Vẽ vòng đỏ cảnh báo AoE của Boss
-      aoes.forEach((a) => {
-        const pct = Math.min(1, a.elapsed / a.duration);
-        ctx.save();
-        if (a.detonated) {
-          ctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
-          ctx.beginPath();
-          ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
-          ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          // Vòng tiến độ lan từ tâm ra viền
-          ctx.fillStyle = 'rgba(239, 68, 68, 0.32)';
-          ctx.beginPath();
-          ctx.arc(a.x, a.y, a.r * pct, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-      });
-
-      // Vẽ Boss Thủ Ải (Top-Down Token + Hào quang ma khí)
-      ctx.save();
-      ctx.translate(enemy.x, enemy.y);
-      // Bóng đổ dưới chân
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.beginPath();
-      ctx.ellipse(0, 22, 26, 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Vòng ma khí xoay
-      ctx.strokeStyle = enemy.stun > 0 ? '#fde047' : 'rgba(244, 63, 94, 0.75)';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, enemy.r + 7, enemy.angle, enemy.angle + Math.PI * 1.45);
-      ctx.stroke();
-
-      // Ảnh Boss bo tròn
-      ctx.beginPath();
-      ctx.arc(0, 0, enemy.r, 0, Math.PI * 2);
-      ctx.clip();
-      if (bossImgRef.current) {
-        ctx.drawImage(bossImgRef.current, -enemy.r, -enemy.r, enemy.r * 2, enemy.r * 2);
-      } else {
-        ctx.fillStyle = '#7f1d1d';
-        ctx.fill();
-      }
-      if (enemy.hitFlash > 0) {
-        ctx.fillStyle = 'rgba(255,255,255,0.65)';
-        ctx.fillRect(-enemy.r, -enemy.r, enemy.r * 2, enemy.r * 2);
-      }
-      ctx.restore();
-
-      // Viền vàng/đỏ quanh Boss
-      ctx.strokeStyle = enemy.stun > 0 ? '#facc15' : '#fb7185';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(enemy.x, enemy.y, enemy.r, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Vẽ Người Chơi (Top-Down Tu Sĩ / Cổ Sư + Linh Thú/Cổ Trùng bay quanh)
-      ctx.save();
-      ctx.translate(player.x, player.y);
-      // Bóng
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.beginPath();
-      ctx.ellipse(0, 16, 16, 7, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Khiên hộ thể nếu có
-      if (player.shield > 0 || player.invuln > 0) {
-        ctx.strokeStyle = '#38bdf8';
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, player.r + 8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-
-      // Thân đạo sĩ góc nhìn từ trên xuống
-      ctx.fillStyle = player.hitFlash > 0 ? '#ffffff' : isNguThu ? '#0e7490' : '#6b21a8';
-      ctx.strokeStyle = isNguThu ? '#67e8f9' : '#e9d5ff';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, player.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Mũ / Búi tóc trung tâm (Top-Down)
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Mũi tên hướng kiếm chỉ về Boss
-      ctx.rotate(player.facing);
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.moveTo(player.r + 9, 0);
-      ctx.lineTo(player.r + 1, -5);
-      ctx.lineTo(player.r + 1, 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      // Linh Thú / Cổ Trùng bay vệ tinh quanh người chơi
-      const orbX = player.x + Math.cos(player.orbitAngle) * 30;
-      const orbY = player.y + Math.sin(player.orbitAngle) * 30;
-      ctx.fillStyle = isNguThu ? '#34d399' : '#c084fc';
-      ctx.beginPath();
-      ctx.arc(orbX, orbY, 5, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Vẽ đạn bay
-      projectiles.forEach((p) => {
-        ctx.save();
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 10;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r * 0.45, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      });
-
-      // Vẽ hạt nổ
-      particles.forEach((pt) => {
-        ctx.globalAlpha = Math.max(0, pt.life * 2);
-        ctx.fillStyle = pt.color;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.globalAlpha = 1;
-
-      // Vẽ số sát thương bay lên
-      floats.forEach((fl) => {
-        ctx.globalAlpha = Math.max(0, fl.life / fl.maxLife);
-        ctx.font = fl.big ? 'bold 16px sans-serif' : 'bold 12px sans-serif';
-        ctx.fillStyle = fl.color;
-        ctx.textAlign = 'center';
-        ctx.fillText(fl.text, fl.x, fl.y);
-      });
-      ctx.globalAlpha = 1;
-      ctx.restore();
-
-      rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [boss, playerMaxHp, playerAtk, playerDef, isNguThu, onVictory, onDefeat]);
-
-  const handlePointer = (e: React.PointerEvent<HTMLCanvasElement>, active: boolean) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const scaleX = ARENA_W / rect.width;
-    const scaleY = ARENA_H / rect.height;
-    mouseTargetRef.current = {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
-      active,
-    };
+        {/* Name & HP / Rage Bars */}
+        <div className="mt-2 w-32 text-center bg-black/75 border border-amber-500/20 rounded-lg px-2 py-1 backdrop-blur-sm">
+          <div className="text-[10px] font-extrabold text-white truncate">{unit.name}</div>
+          <div className="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden mt-1">
+            <div
+              className={`h-full transition-all duration-300 ${
+                side === 'player'
+                  ? 'bg-gradient-to-r from-emerald-500 to-cyan-400'
+                  : 'bg-gradient-to-r from-red-600 to-rose-400'
+              }`}
+              style={{ width: `${Math.max(0, (unit.hp / unit.maxHp) * 100)}%` }}
+            />
+          </div>
+          {/* Rage bar */}
+          <div className="w-full h-1 rounded-full bg-slate-900 overflow-hidden mt-0.5">
+            <div
+              className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-300"
+              style={{ width: `${Math.min(100, unit.rage)}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[9px] font-mono text-slate-300 mt-0.5">
+            <span>
+              {unit.hp}/{unit.maxHp}
+            </span>
+            <span className="text-amber-300">⚡{unit.rage}%</span>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
     <div className="rounded-2xl border border-amber-500/40 bg-[#050c0b] overflow-hidden shadow-2xl">
-      {/* Top Boss HP Bar */}
-      <div className="px-4 py-3 bg-gradient-to-r from-red-950/80 via-[#12090d] to-black border-b border-red-500/30 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      {/* Top Arena Header */}
+      <div className="px-4 py-2.5 bg-gradient-to-r from-red-950/75 via-[#0f1413] to-black border-b border-amber-500/25 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={onExit}
@@ -802,64 +627,62 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           </button>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] px-2 py-0.5 rounded bg-red-600/30 border border-red-400/50 text-red-200 font-bold">
-                ẢI {boss.stageNumber} • BOSS
+              <span className="text-[10px] px-2 py-0.5 rounded bg-rose-600/30 border border-rose-400/50 text-rose-200 font-bold">
+                ẢI {boss.stageNumber} • LƯỢT {turnNumber}
               </span>
-              <span className="text-sm font-extrabold text-amber-100">{boss.bossName}</span>
-              <span className="text-xs text-rose-300">({boss.bossRealm})</span>
+              <span className="text-xs font-extrabold text-amber-100">
+                {turnSide === 'player' ? '⚡ Lượt Đội Hình Của Bạn' : '🔥 Lượt Phe Boss Thủ Ải'}
+              </span>
             </div>
-            <div className="w-64 sm:w-80 h-2.5 rounded-full bg-black/80 border border-red-500/40 overflow-hidden mt-1.5">
-              <div
-                className="h-full bg-gradient-to-r from-red-600 via-rose-500 to-amber-400 transition-all duration-100"
-                style={{ width: `${Math.max(0, (hud.bossHp / boss.maxHp) * 100)}%` }}
-              />
-            </div>
+            <p className="text-[11px] text-amber-200/80 mt-0.5">{battleLog}</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-xs font-bold text-rose-300">
-            HP {hud.bossHp} / {boss.maxHp}
-          </span>
-          <button
-            type="button"
-            onClick={() => setAutoMode(!autoMode)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 transition ${
-              autoMode
-                ? 'bg-emerald-950/80 border-emerald-400 text-emerald-200'
-                : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-amber-400/50'
-            }`}
-          >
-            {autoMode ? <Bot className="w-3.5 h-3.5" /> : <Hand className="w-3.5 h-3.5" />}
-            {autoMode ? 'Tự Động: BẬT' : 'Điều Khiển Tay'}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setAutoBattle(!autoBattle)}
+          className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 transition ${
+            autoBattle
+              ? 'bg-emerald-950/80 border-emerald-400 text-emerald-200'
+              : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-amber-400/50'
+          }`}
+        >
+          {autoBattle ? <Bot className="w-3.5 h-3.5" /> : <Hand className="w-3.5 h-3.5" />}
+          {autoBattle ? 'Tự Đánh: BẬT' : 'Đánh Tay'}
+        </button>
       </div>
 
-      {/* Top-Down Interactive Canvas */}
-      <div className="relative bg-black flex justify-center">
-        <canvas
-          ref={canvasRef}
-          width={ARENA_W}
-          height={ARENA_H}
-          onPointerDown={(e) => handlePointer(e, true)}
-          onPointerMove={(e) => {
-            if (mouseTargetRef.current.active) handlePointer(e, true);
-          }}
-          onPointerUp={(e) => handlePointer(e, false)}
-          onPointerLeave={(e) => handlePointer(e, false)}
-          className="w-full max-w-[760px] aspect-[760/420] cursor-crosshair touch-none block"
-        />
+      {/* ================================================================= */}
+      {/* TOP-DOWN TACTICAL BATTLEFIELD (3v3 TRẬN PHÁP BÁT QUÁI)            */}
+      {/* ================================================================= */}
+      <div className="relative px-4 py-6 min-h-[370px] flex flex-col justify-between gap-8 overflow-hidden bg-[radial-gradient(ellipse_at_center,_#102621_0%,_#071412_60%,_#040908_100%)]">
+        {/* Top-Down Bagua Court Markings */}
+        <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+          <div className="w-72 h-72 rounded-full border border-amber-500/15" />
+          <div className="absolute w-96 h-96 rounded-full border border-dashed border-amber-500/10" />
+          <div className="absolute inset-x-8 top-1/2 h-px bg-gradient-to-r from-transparent via-amber-500/25 to-transparent" />
+        </div>
 
-        {/* Controls Hint Pill */}
-        <div className="absolute top-2.5 left-3 px-2.5 py-1 rounded-lg bg-black/65 border border-amber-500/25 text-[10px] text-amber-200/90 pointer-events-none">
-          Di chuyển: <strong>WASD / Giữ Chuột</strong> • Kỹ năng: <strong>1 / Space / 3</strong> • Né vòng đỏ!
+        {/* Hàng Trên: Phe Boss Thủ Ải (Tối đa 3 vị trí) */}
+        <div className="relative z-10 flex items-center justify-center gap-4 sm:gap-10 pt-2">
+          {[0, 1, 2].map((slotIdx) => {
+            const foe = enemyTeam.find((e) => e.slotIndex === slotIdx);
+            return foe ? renderSlot(foe, 'enemy', slotIdx) : <div key={`e-pad-${slotIdx}`} className="w-24 sm:w-32" />;
+          })}
+        </div>
+
+        {/* Hàng Dưới: Đội Hình Của Bạn (Đưa tối đa 3 Cổ Trùng / Linh Thú ra sân!) */}
+        <div className="relative z-10 flex items-center justify-center gap-4 sm:gap-10 pb-1">
+          {[0, 1, 2].map((slotIdx) => {
+            const ally = playerTeam.find((p) => p.slotIndex === slotIdx);
+            return renderSlot(ally, 'player', slotIdx);
+          })}
         </div>
 
         {/* Overlay Thắng / Thua */}
-        {hud.phase === 'won' && (
-          <div className="absolute inset-0 bg-black/65 backdrop-blur-xs flex flex-col items-center justify-center text-center animate-fade-in">
-            <span className="text-3xl font-black text-amber-300 drop-shadow-lg">
+        {phase === 'won' && (
+          <div className="absolute inset-0 z-30 bg-black/70 backdrop-blur-xs flex flex-col items-center justify-center text-center">
+            <span className="text-2xl sm:text-3xl font-black text-amber-300">
               🏆 PHÁ ẢI {boss.stageNumber} THÀNH CÔNG!
             </span>
             <span className="text-xs text-emerald-300 mt-1">
@@ -867,81 +690,94 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
             </span>
           </div>
         )}
-        {hud.phase === 'lost' && (
-          <div className="absolute inset-0 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center text-center">
-            <span className="text-2xl font-black text-rose-400">💀 BẠI TRẬN TRƯỚC {boss.bossName.toUpperCase()}</span>
+        {phase === 'lost' && (
+          <div className="absolute inset-0 z-30 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center text-center px-4">
+            <span className="text-2xl font-black text-rose-400">
+              💀 ĐỘI HÌNH BẠI TRẬN TRƯỚC {boss.bossName.toUpperCase()}
+            </span>
             <span className="text-xs text-slate-300 mt-1">
-              Đạo hữu cần Bế Quan Pomodoro hoặc nâng cấp Linh Thú/Cổ Trùng để tăng chiến lực!
+              Hãy Bế Quan Pomodoro, quay thêm {isNguThu ? 'Linh Thú' : 'Cổ Trùng'} (đủ 3 con ra sân) hoặc Tẩy Tủy!
             </span>
           </div>
         )}
       </div>
 
-      {/* Bottom Player HP + 3 Active Skills Bar */}
-      <div className="px-4 py-3 bg-[#07110f] border-t border-amber-500/25 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-[180px]">
-          <div className="flex items-center justify-between text-[11px] mb-1">
-            <span className="font-bold text-cyan-200">
-              {isNguThu ? '☯️ Tu Sĩ' : '🦗 Cổ Sư'} ({profile.username})
-            </span>
-            <span className="font-mono text-emerald-300 font-bold">
-              {hud.playerHp}/{playerMaxHp}
-              {hud.playerShield > 0 && <span className="text-cyan-300"> (+{hud.playerShield})</span>}
-            </span>
-          </div>
-          <div className="w-52 h-2.5 rounded-full bg-black border border-cyan-500/35 overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-100"
-              style={{ width: `${Math.max(0, (hud.playerHp / playerMaxHp) * 100)}%` }}
-            />
-          </div>
+      {/* ================================================================= */}
+      {/* BẢNG 4 CHIÊU THỨC KIỂU POKÉMON CHO ĐƠN VỊ ĐANG TỚI LƯỢT           */}
+      {/* ================================================================= */}
+      <div className="px-4 py-3 bg-[#07110f] border-t border-amber-500/25 space-y-2.5">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="font-bold text-amber-200">
+            {currentActor
+              ? `Đang điều khiển: ${currentActor.name} (${currentActor.subtitle}) • ⚡ Nộ ${currentActor.rage}%`
+              : 'Đang chờ lượt...'}
+          </span>
+          <span className="text-slate-400">
+            Đội hình ra sân: <strong className="text-cyan-300">{playerTeam.length}/3</strong>{' '}
+            {isNguThu ? 'Linh Thú' : 'Cổ Trùng'} • Bấm vào địch để đổi mục tiêu
+          </span>
         </div>
 
-        {/* 3 Active Skill Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <button
             type="button"
-            disabled={hud.cd1 > 0 || hud.phase !== 'fighting'}
-            onClick={() => (skillTriggerRef.current = 1)}
-            className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
-              hud.cd1 > 0
-                ? 'bg-slate-900/70 border-slate-800 text-slate-500'
-                : 'bg-cyan-950/70 hover:bg-cyan-900/80 border-cyan-400/60 text-cyan-100'
-            }`}
+            disabled={turnSide !== 'player' || isAnimating || phase !== 'fighting' || !currentActor}
+            onClick={() => executePlayerSkill('basic')}
+            className="p-2.5 rounded-xl border border-cyan-500/50 bg-cyan-950/60 hover:bg-cyan-900/70 disabled:opacity-40 text-left transition"
           >
-            <Swords className="w-3.5 h-3.5 text-cyan-300" />
-            <span>[1] Tam Trảm</span>
-            {hud.cd1 > 0 && <span className="font-mono text-[10px]">({hud.cd1.toFixed(1)}s)</span>}
+            <div className="text-xs font-extrabold text-cyan-200 flex items-center gap-1.5">
+              <Swords className="w-3.5 h-3.5" /> Công Kích
+            </div>
+            <div className="text-[10px] text-cyan-300/80 mt-0.5">100% ATK • +35 Nộ</div>
           </button>
 
           <button
             type="button"
-            disabled={hud.cd2 > 0 || hud.phase !== 'fighting'}
-            onClick={() => (skillTriggerRef.current = 2)}
-            className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
-              hud.cd2 > 0
-                ? 'bg-slate-900/70 border-slate-800 text-slate-500'
-                : 'bg-emerald-950/70 hover:bg-emerald-900/80 border-emerald-400/60 text-emerald-100'
-            }`}
+            disabled={
+              turnSide !== 'player' ||
+              isAnimating ||
+              phase !== 'fighting' ||
+              !currentActor ||
+              currentActor.rage < 35
+            }
+            onClick={() => executePlayerSkill('skill')}
+            className="p-2.5 rounded-xl border border-purple-500/50 bg-purple-950/60 hover:bg-purple-900/70 disabled:opacity-40 text-left transition"
           >
-            <Shield className="w-3.5 h-3.5 text-emerald-300" />
-            <span>[Space] Né + Khiên</span>
-            {hud.cd2 > 0 && <span className="font-mono text-[10px]">({hud.cd2.toFixed(1)}s)</span>}
+            <div className="text-xs font-extrabold text-purple-200 flex items-center gap-1.5 truncate">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" /> {currentActor?.skillName || 'Tuyệt Kỹ'}
+            </div>
+            <div className="text-[10px] text-purple-300/80 mt-0.5">155% ATK • Tốn 35 Nộ</div>
           </button>
 
           <button
             type="button"
-            disabled={hud.cd3 > 0 || hud.phase !== 'fighting'}
-            onClick={() => (skillTriggerRef.current = 3)}
-            className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
-              hud.cd3 > 0
-                ? 'bg-slate-900/70 border-slate-800 text-slate-500'
-                : 'bg-amber-950/80 hover:bg-amber-900/90 border-amber-400/70 text-amber-100'
-            }`}
+            disabled={turnSide !== 'player' || isAnimating || phase !== 'fighting' || !currentActor}
+            onClick={() => executePlayerSkill('guard')}
+            className="p-2.5 rounded-xl border border-emerald-500/50 bg-emerald-950/60 hover:bg-emerald-900/70 disabled:opacity-40 text-left transition"
           >
-            <Zap className="w-3.5 h-3.5 text-amber-300" />
-            <span>[3] Thiên Lôi</span>
-            {hud.cd3 > 0 && <span className="font-mono text-[10px]">({hud.cd3.toFixed(1)}s)</span>}
+            <div className="text-xs font-extrabold text-emerald-200 flex items-center gap-1.5">
+              <Shield className="w-3.5 h-3.5" /> Hộ Thuẫn
+            </div>
+            <div className="text-[10px] text-emerald-300/80 mt-0.5">+Khiên & Hồi HP • +30 Nộ</div>
+          </button>
+
+          <button
+            type="button"
+            disabled={
+              turnSide !== 'player' ||
+              isAnimating ||
+              phase !== 'fighting' ||
+              !currentActor ||
+              currentActor.rage < 100
+            }
+            onClick={() => executePlayerSkill('ult')}
+            className="p-2.5 rounded-xl border border-amber-400/70 bg-gradient-to-r from-amber-950/80 to-rose-950/80 hover:brightness-115 disabled:opacity-40 text-left transition"
+          >
+            <div className="text-xs font-extrabold text-amber-200 flex items-center gap-1.5 truncate">
+              <Zap className="w-3.5 h-3.5 text-amber-300 shrink-0" />{' '}
+              {currentActor?.ultName || 'Đại Chiêu'}
+            </div>
+            <div className="text-[10px] text-amber-300/85 mt-0.5">215% AoE Toàn Sân • 100 Nộ</div>
           </button>
         </div>
       </div>

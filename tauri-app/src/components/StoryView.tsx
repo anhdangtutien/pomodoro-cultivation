@@ -612,7 +612,9 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                 <span>{duelState === 'lost' ? 'TÁI CHIẾN TOP-DOWN' : `KHIÊU CHIẾN ẢI ${currentStage}`}</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
-              <span className="text-[10px] text-slate-400">Góc nhìn Top-Down • WASD / Chuột</span>
+              <span className="text-[10px] text-slate-400">
+                Đánh Theo Lượt Top-Down • Tối đa 3 {isNguThu ? 'Linh Thú' : 'Cổ Trùng'} ra sân
+              </span>
             </div>
           </div>
         </div>
