@@ -8,10 +8,10 @@ const AUTHENTIK_CLIENT_ID = (
   (import.meta.env.VITE_AUTHENTIK_CLIENT_ID as string | undefined) || ''
 ).trim();
 
-const AUTHENTIK_REDIRECT_URI = (
-  (import.meta.env.VITE_AUTHENTIK_REDIRECT_URI as string | undefined) ||
-  `${window.location.origin}/auth/callback`
-).trim();
+function getRedirectUri(): string {
+  // Tự động khớp cả http://localhost:1420/auth/callback (dev) và http://tauri.localhost/auth/callback (exe)
+  return `${window.location.origin}/auth/callback`;
+}
 
 const PKCE_VERIFIER_KEY = 'authentik_pkce_verifier';
 const OAUTH_STATE_KEY = 'authentik_oauth_state';
@@ -72,7 +72,7 @@ export async function startAuthentikLogin(): Promise<void> {
 
   const params = new URLSearchParams({
     client_id: AUTHENTIK_CLIENT_ID,
-    redirect_uri: AUTHENTIK_REDIRECT_URI,
+    redirect_uri: getRedirectUri(),
     response_type: 'code',
     scope: 'openid profile email',
     state,
@@ -117,7 +117,7 @@ export async function handleAuthentikCallbackIfPresent(): Promise<AuthentikUserI
     body: new URLSearchParams({
       grant_type: 'authorization_code',
       client_id: AUTHENTIK_CLIENT_ID,
-      redirect_uri: AUTHENTIK_REDIRECT_URI,
+      redirect_uri: getRedirectUri(),
       code,
       code_verifier: verifier,
     }),

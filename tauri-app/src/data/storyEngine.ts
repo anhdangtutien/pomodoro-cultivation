@@ -119,11 +119,112 @@ export interface StoryChoice {
   };
 }
 
+export interface StoryBoss {
+  stageNumber: number;
+  bossName: string;
+  bossRealm: string;
+  unitName: string;
+  faction: Faction;
+  recommendedCp: number;
+  maxHp: number;
+  atk: number;
+  def: number;
+  skillName: string;
+  ultimateName: string;
+  taunt: string;
+}
+
 export interface ProceduralChapter {
   stageName: string;
   title: string;
   narrative: string;
+  boss: StoryBoss;
   choices: StoryChoice[];
+}
+
+function buildEscalatingBoss(stageNumber: number, playerFaction: Faction): StoryBoss {
+  const enemyFaction: Faction = stageNumber % 2 === 0 ? 'CoSu' : 'NguThu';
+  const extra = Math.max(0, stageNumber - 5);
+
+  if (stageNumber === 1) {
+    return {
+      stageNumber: 1,
+      bossName: 'Ngoại Môn Ác Bá • Vương Hổ',
+      bossRealm: 'Luyện Khí Tầng 3 / Nhất Chuyển',
+      unitName: enemyFaction === 'NguThu' ? 'Thiết Giáp Sơn Hùng' : 'Cường Lực Hắc Trư Cổ',
+      faction: enemyFaction,
+      recommendedCp: 1050,
+      maxHp: 280,
+      atk: 42,
+      def: 14,
+      skillName: 'Nham Thạch Trọng Kích',
+      ultimateName: 'Bạo Hùng Phá Sơn',
+      taunt: 'Kẻ tư chất phàm phu như ngươi cũng đòi tranh tài nguyên với ta sao?',
+    };
+  }
+  if (stageNumber === 2) {
+    return {
+      stageNumber: 2,
+      bossName: 'Tàn Niệm Tâm Ma Hộ Động',
+      bossRealm: 'Luyện Khí Tầng 7 / Nhị Chuyển',
+      unitName: enemyFaction === 'NguThu' ? 'U Minh Thương Lang' : 'Bích Độc Xà Cổ',
+      faction: enemyFaction,
+      recommendedCp: 1450,
+      maxHp: 440,
+      atk: 64,
+      def: 22,
+      skillName: 'Tâm Ma Huyễn Ảnh',
+      ultimateName: 'Vạn Độc Thực Tâm',
+      taunt: 'Bỏ học đi... mở điện thoại lướt ngắn một chút thôi mà...',
+    };
+  }
+  if (stageNumber === 3) {
+    return {
+      stageNumber: 3,
+      bossName: 'Hắc Sát Trưởng Lão (Phục Kích)',
+      bossRealm: 'Trúc Cơ Sơ Kỳ / Tam Chuyển',
+      unitName: enemyFaction === 'NguThu' ? 'Xích Giao Huyết Long' : 'Bạch Cốt Thuẫn Cổ',
+      faction: enemyFaction,
+      recommendedCp: 2050,
+      maxHp: 660,
+      atk: 90,
+      def: 34,
+      skillName: 'Hắc Sát Phá Giáp',
+      ultimateName: 'SÁT CHIÊU: Cốt Hải Đao Sơn',
+      taunt: 'Muốn bước qua ải này? Hãy để lại toàn bộ linh thạch và bảo vật!',
+    };
+  }
+  if (stageNumber === 4) {
+    return {
+      stageNumber: 4,
+      bossName: 'Huyết Ma Tử (Ngũ Vực Cự Phách)',
+      bossRealm: 'Trúc Cơ Hậu Kỳ / Tứ Chuyển',
+      unitName: enemyFaction === 'NguThu' ? 'Kim Sí Đại Bằng Vương' : 'Hồng Liên Huyết Lệ Cổ',
+      faction: enemyFaction,
+      recommendedCp: 2800,
+      maxHp: 940,
+      atk: 122,
+      def: 48,
+      skillName: 'Huyết Hải Thôn Phệ',
+      ultimateName: 'MA ĐẠO: Huyết Lệ Diệt Thế',
+      taunt: 'Tu vi nông cạn mà dám tranh Thiên Mệnh? Quay về bế quan thêm trăm năm đi!',
+    };
+  }
+
+  return {
+    stageNumber,
+    bossName: 'Vấn Tâm Thiên Kiếp • Tâm Ma Vương',
+    bossRealm: 'Kim Đan / Ngũ Chuyển Đỉnh Phong',
+    unitName: playerFaction === 'NguThu' ? 'Thái Huyền Ứng Long' : 'Xuân Thu Thiền (Tàn Ảnh)',
+    faction: enemyFaction,
+    recommendedCp: 3600 + extra * 700,
+    maxHp: 1300 + extra * 320,
+    atk: 160 + extra * 35,
+    def: 65 + extra * 15,
+    skillName: 'Tử Tiêu Lôi Kiếp',
+    ultimateName: 'THIÊN ĐẠO: Vạn Kiếp Vấn Tâm',
+    taunt: 'Vượt qua được bản thân ngươi trong kiếp nạn này, Đại Kết Cục mới mở ra!',
+  };
 }
 
 export function generateNextChapter(profile: PlayerProfile): ProceduralChapter {
@@ -133,12 +234,14 @@ export function generateNextChapter(profile: PlayerProfile): ProceduralChapter {
   const name = profile.username;
   const dp = story.destiny_points;
   const ch = story.chapters_completed + 1;
+  const boss = buildEscalatingBoss(ch, profile.faction);
 
   // Nhánh đặc biệt nếu Linh Căn / Tư Chất đang là Phế Phẩm hoặc Hạ Phẩm
   if ((tier === 'PhePham' || tier === 'HaPham') && ch % 2 === 1 && dp < 75) {
     return {
-      stageName: 'Nghịch Cảnh Tư Chất',
+      stageName: `Ải ${ch} • Nghịch Cảnh Tư Chất`,
       title: `Chương ${ch}: Khinh Khi Của Đồng Môn & Ngã Rẽ Cải Mệnh`,
+      boss,
       narrative: isNguThu
         ? `Trong ngoại môn đại hội, trưởng lão nhìn thấy ${name} chỉ mang ${getAptitudeDisplayName(
             'NguThu',
@@ -180,8 +283,9 @@ export function generateNextChapter(profile: PlayerProfile): ProceduralChapter {
   // Các giai đoạn hội tụ theo Destiny Points (0-25, 25-50, 50-75, 75-99)
   if (dp < 25) {
     return {
-      stageName: 'Hồi I • Sơ Nhập Tiên Đồ',
+      stageName: `Ải ${ch} • Sơ Nhập Tiên Đồ`,
       title: `Chương ${ch}: Bí Tịch Tàn Khuyết Trong Sơn Động`,
+      boss,
       narrative: `Sau chuỗi giờ bế quan tập trung, thần thức của ${name} cảm ứng được một tòa cổ động phủ ẩn mình sau màn sương. Trên thạch đài đặt một cuộn ngọc giản phát sáng, nhưng xung quanh lại bị bao vây bởi tàn niệm Tâm Ma chuyên mê hoặc kẻ thiếu định lực.`,
       choices: [
         {
@@ -206,8 +310,9 @@ export function generateNextChapter(profile: PlayerProfile): ProceduralChapter {
 
   if (dp < 55) {
     return {
-      stageName: 'Hồi II • Phong Ba Ngũ Vực',
+      stageName: `Ải ${ch} • Phong Ba Ngũ Vực`,
       title: `Chương ${ch}: Đấu Giá Hội Vạn Bảo & Mưu Đồ Ngầm`,
+      boss,
       narrative: `Tại phường thị lớn nhất vùng, một bảo vật thượng cổ có khả năng dẫn động Thiên Mệnh xuất hiện. Các đại thế lực Chính – Ma đều đổ dồn ánh mắt. ${name} nhận ra một trưởng lão danh môn đang âm thầm bày sát cục phục kích ngoài thành.`,
       choices: [
         {
@@ -239,8 +344,9 @@ export function generateNextChapter(profile: PlayerProfile): ProceduralChapter {
   }
 
   return {
-    stageName: 'Hồi III • Thiên Kiếp Hội Tụ',
+    stageName: `Ải ${ch} • Thiên Kiếp Hội Tụ`,
     title: `Chương ${ch}: Cửa Ải Tâm Ma & Lôi Kiếp Vấn Đạo`,
+    boss,
     narrative: `Mây đen vần vũ phủ kín đỉnh Động Phủ! Mọi nhân quả mà ${name} gieo trồng từ ngày sơ nhập tiên đồ đến nay đều hội tụ thành một đạo **Vấn Tâm Thiên Kiếp**. Trước mắt hiện ra ảo ảnh vinh hoa phàm tục và tiếng thì thầm mời gọi bỏ học, buông xuôi...`,
     choices: [
       {

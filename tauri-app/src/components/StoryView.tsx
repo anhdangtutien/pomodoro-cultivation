@@ -9,8 +9,10 @@ import {
   resolveFinalEnding,
   StoryChoice,
 } from '../data/storyEngine';
-import { BookOpen, Sparkles, Flame, Compass, RefreshCw, Crown } from 'lucide-react';
+import { BookOpen, Sparkles, Flame, Compass, RefreshCw, Crown, Swords, Lock, CheckCircle2, Skull } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { StoryBossDuel } from './StoryBossDuel';
+import { getPetArt, getGuArt } from '../utils/petAssets';
 
 interface StoryViewProps {
   profile: PlayerProfile;
@@ -22,8 +24,21 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
   const story = profile.story || createInitialStoryState();
   const [chapter, setChapter] = useState(() => generateNextChapter(profile));
   const [lastOutcome, setLastOutcome] = useState<string | null>(null);
+  const [duelState, setDuelState] = useState<'locked' | 'fighting' | 'won' | 'lost'>('locked');
 
   const isNguThu = profile.faction === 'NguThu';
+  const playerCp =
+    850 +
+    (isNguThu
+      ? profile.active_pets.reduce(
+          (s, p) => s + Math.floor(p.hp / 2 + p.atk * 3 + p.def * 2 + p.spd * 2),
+          0
+        )
+      : profile.active_gus.reduce(
+          (s, g) => s + Math.floor(g.hp_bonus / 2 + g.atk_bonus * 3 + g.def_bonus * 2 + g.chuyen * 50),
+          0
+        )) +
+    profile.current_streak_days * 20;
   const currency = isNguThu ? profile.inventory.linh_thach : profile.inventory.nguyen_thach;
   const currencyLabel = isNguThu ? 'Linh Thạch' : 'Nguyên Thạch';
 
@@ -135,8 +150,9 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
         story: nextStory,
       };
 
-      // Sinh ngay chương tiếp theo dựa trên profile mới
+      // Sinh ngay chương tiếp theo dựa trên profile mới & khóa lại bằng Boss ải tiếp theo
       setChapter(generateNextChapter(nextProfile));
+      setDuelState('locked');
       return nextProfile;
     });
 
@@ -154,6 +170,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
       const resetStory = createInitialStoryState();
       const next = { ...prev, story: resetStory };
       setChapter(generateNextChapter(next));
+      setDuelState('locked');
       return next;
     });
     setLastOutcome(null);
@@ -297,24 +314,117 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
             {chapter.narrative}
           </p>
 
-          <div className="grid grid-cols-1 gap-2.5 pt-1">
-            {chapter.choices.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => handleSelectChoice(c)}
-                className={`w-full text-left p-3.5 rounded-xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                  c.alignment === 'ma'
-                    ? 'border-rose-600/50 bg-rose-950/25 hover:bg-rose-950/55 text-rose-100'
-                    : c.alignment === 'chinh'
-                    ? 'border-cyan-600/50 bg-cyan-950/25 hover:bg-cyan-950/55 text-cyan-100'
-                    : 'border-amber-600/50 bg-amber-950/25 hover:bg-amber-950/55 text-amber-100'
-                }`}
-              >
-                <span className="text-xs font-bold">{c.label}</span>
-                <span className="text-[11px] font-mono opacity-85 shrink-0">{c.hint}</span>
-              </button>
-            ))}
-          </div>
+          {/* GIAI ĐOẠN 1: THÁCH ĐẤU SOLO THỦ ẢI (ĐỘ KHÓ TĂNG DẦN) */}
+          {duelState === 'fighting' ? (
+            <StoryBossDuel
+              profile={profile}
+              boss={chapter.boss}
+              onVictory={() => {
+                setDuelState('won');
+                addToast(
+                  `🏆 Đã đánh bại Thủ Ải [${chapter.boss.bossName}]! Các lựa chọn cốt truyện đã được mở khóa!`
+                );
+              }}
+              onDefeat={() => {
+                setDuelState('lost');
+                addToast(
+                  `💀 Bạn đã bị [${chapter.boss.bossName}] đánh bại! Hãy Bế Quan (Pomodoro), Tẩy Tủy hoặc nâng cấp Pet/Cổ để mạnh hơn!`
+                );
+              }}
+            />
+          ) : duelState !== 'won' ? (
+            <div className="rounded-xl border border-rose-500/40 bg-gradient-to-r from-[#1c0c12] to-[#0e090c] p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-16 h-16 rounded-xl overflow-hidden border-2 border-rose-500/70 bg-black shrink-0">
+                    <img
+                      src={
+                        chapter.boss.faction === 'NguThu'
+                          ? getPetArt(chapter.boss.unitName).src
+                          : getGuArt(chapter.boss.unitName).src
+                      }
+                      alt={chapter.boss.bossName}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-rose-950 border border-rose-700 text-rose-300">
+                      Thủ Ải {chapter.boss.stageNumber} • {chapter.boss.bossRealm}
+                    </span>
+                    <h4 className="text-sm font-extrabold text-white mt-1">
+                      {chapter.boss.bossName}
+                    </h4>
+                    <p className="text-[11px] text-slate-300">
+                      HP {chapter.boss.maxHp} • Công {chapter.boss.atk} • Đề xuất:{' '}
+                      <strong
+                        className={
+                          playerCp >= chapter.boss.recommendedCp
+                            ? 'text-emerald-300'
+                            : 'text-rose-400'
+                        }
+                      >
+                        {chapter.boss.recommendedCp.toLocaleString()} CP
+                      </strong>{' '}
+                      (Bạn: {playerCp.toLocaleString()} CP)
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setDuelState('fighting')}
+                  className="px-5 py-3 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 hover:brightness-110 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg shadow-rose-950/60 shrink-0 transition"
+                >
+                  <Swords className="w-4 h-4" />
+                  {duelState === 'lost' ? 'Phục Thù Thủ Ải Ngay' : 'Thách Đấu Solo Thủ Ải'}
+                </button>
+              </div>
+
+              {duelState === 'lost' && (
+                <div className="p-2.5 rounded-lg bg-red-950/70 border border-red-700 text-xs text-red-200 flex items-center gap-2">
+                  <Skull className="w-4 h-4 text-red-400 shrink-0" />
+                  <span>
+                    Tu vi hiện tại chưa đủ để vượt ải này! Hãy quay về <strong>Bế Quan (Pomodoro)</strong>, nâng cấp Linh Thú / Cổ Trùng hoặc Tẩy Tủy cải mệnh rồi khiêu chiến lại!
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 text-[11px] text-amber-300/80 pt-1 border-t border-white/10">
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Lựa chọn nhân quả đang bị khóa — phải chiến thắng Solo Thủ Ải mới được quyết định số mệnh!
+                </span>
+              </div>
+            </div>
+          ) : (
+            /* GIAI ĐOẠN 2: ĐÃ THẮNG THỦ ẢI -> MỞ KHÓA LỰA CHỌN NHÂN QUẢ */
+            <div className="space-y-2.5 pt-1">
+              <div className="p-2.5 rounded-lg bg-emerald-950/50 border border-emerald-700/60 text-xs text-emerald-300 font-semibold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>
+                  Đã đánh bại Thủ Ải [{chapter.boss.bossName}]! Hãy đưa ra lựa chọn nhân quả của bạn:
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5">
+                {chapter.choices.map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => handleSelectChoice(c)}
+                    className={`w-full text-left p-3.5 rounded-xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                      c.alignment === 'ma'
+                        ? 'border-rose-600/50 bg-rose-950/25 hover:bg-rose-950/55 text-rose-100'
+                        : c.alignment === 'chinh'
+                        ? 'border-cyan-600/50 bg-cyan-950/25 hover:bg-cyan-950/55 text-cyan-100'
+                        : 'border-amber-600/50 bg-amber-950/25 hover:bg-amber-950/55 text-amber-100'
+                    }`}
+                  >
+                    <span className="text-xs font-bold">{c.label}</span>
+                    <span className="text-[11px] font-mono opacity-85 shrink-0">{c.hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

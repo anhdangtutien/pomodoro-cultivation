@@ -54,7 +54,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   onStartGame,
   onLogout,
 }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(() =>
+    Object.keys(loadAllAccounts()).length === 0 ? 'register' : 'login'
+  );
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -147,6 +149,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         : loginAccount(username, password);
 
     if (!res.ok) {
+      // Nếu đăng nhập không thấy trên máy local, thử tìm bản save trên Supabase Cloud!
+      if (mode === 'login' && supabaseReady && username.trim().length >= 3) {
+        setLoadingMsg('Đang tìm tài khoản trên Cloud...');
+        const sub = `local:${username.trim().toLowerCase()}`;
+        const cloudAcc = await loadAccountFromSupabase(sub);
+        setLoadingMsg(null);
+        if (cloudAcc) {
+          const restored: UserAccount = { ...cloudAcc, password };
+          saveUserAccount(restored);
+          setActiveSessionUsername(restored.username);
+          onLoginSuccess(restored);
+          return;
+        }
+      }
       setError(res.error);
       return;
     }
