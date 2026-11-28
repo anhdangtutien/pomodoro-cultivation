@@ -38,16 +38,19 @@ import {
   createInitialStoryState,
 } from './data/storyEngine';
 import {
-  Clock,
-  Swords,
-  Trophy,
-  Package,
-  Sparkles,
-  Dices,
   LogOut,
   X,
-  BookOpen,
 } from 'lucide-react';
+import {
+  BeQuanIcon,
+  LinhThuIcon,
+  CoTrungIcon,
+  CotTruyenIcon,
+  TuBaoBonIcon,
+  LoiDaiIcon,
+  PhongThanIcon,
+  TuiDoIcon,
+} from './components/XianxiaIcons';
 import confetti from 'canvas-confetti';
 
 const baseLeaderboard: LeaderboardEntry[] = [
@@ -399,50 +402,50 @@ export function App() {
   const sideDockItems: Array<{
     id: Exclude<ModalId, null | 'NhanVat'>;
     label: string;
-    icon: any;
+    icon: React.FC<{ className?: string }>;
     accent: string;
   }> = [
     {
       id: 'TuLuyen',
       label: 'Bế Quan',
-      icon: Clock,
-      accent: 'border-cyan-400/50 text-cyan-300 hover:border-cyan-300',
+      icon: BeQuanIcon,
+      accent: 'border-cyan-400/45 text-cyan-200 hover:border-cyan-300 hover:shadow-cyan-500/25',
     },
     {
       id: 'DongHanh',
       label: profile.faction === 'NguThu' ? 'Linh Thú' : 'Cổ Trùng',
-      icon: Sparkles,
-      accent: 'border-emerald-400/50 text-emerald-300 hover:border-emerald-300',
+      icon: profile.faction === 'NguThu' ? LinhThuIcon : CoTrungIcon,
+      accent: 'border-emerald-400/45 text-emerald-200 hover:border-emerald-300 hover:shadow-emerald-500/25',
     },
     {
       id: 'CotTruyen',
       label: 'Cốt Truyện',
-      icon: BookOpen,
-      accent: 'border-orange-400/55 text-orange-300 hover:border-orange-300',
+      icon: CotTruyenIcon,
+      accent: 'border-orange-400/50 text-amber-200 hover:border-amber-300 hover:shadow-orange-500/25',
     },
     {
       id: 'Gacha',
       label: 'Tụ Bảo Bồn',
-      icon: Dices,
-      accent: 'border-amber-400/60 text-amber-300 hover:border-amber-300',
+      icon: TuBaoBonIcon,
+      accent: 'border-amber-400/55 text-amber-200 hover:border-yellow-300 hover:shadow-amber-500/30',
     },
     {
       id: 'LoiDai',
       label: 'Lôi Đài',
-      icon: Swords,
-      accent: 'border-rose-400/50 text-rose-300 hover:border-rose-300',
+      icon: LoiDaiIcon,
+      accent: 'border-rose-400/50 text-rose-200 hover:border-rose-300 hover:shadow-rose-500/25',
     },
     {
       id: 'BangPhongThan',
       label: 'Phong Thần',
-      icon: Trophy,
-      accent: 'border-yellow-400/50 text-yellow-300 hover:border-yellow-300',
+      icon: PhongThanIcon,
+      accent: 'border-yellow-400/50 text-yellow-200 hover:border-yellow-300 hover:shadow-yellow-500/30',
     },
     {
       id: 'KhoDo',
       label: 'Túi Đồ',
-      icon: Package,
-      accent: 'border-purple-400/50 text-purple-300 hover:border-purple-300',
+      icon: TuiDoIcon,
+      accent: 'border-purple-400/50 text-purple-200 hover:border-purple-300 hover:shadow-purple-500/25',
     },
   ];
 
@@ -573,9 +576,9 @@ export function App() {
       </div>
 
       {/* ================================================================= */}
-      {/* 4. CẠNH PHẢI: THANH ICON NỔI KIỂU GAME NUÔI PET                   */}
+      {/* 4. CẠNH PHẢI: THANH ICON NỔI NGHỆ THUẬT TU TIÊN                   */}
       {/* ================================================================= */}
-      <aside className="fixed right-4 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-2.5">
+      <aside className="fixed right-3.5 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-2">
         {sideDockItems.map((item) => {
           const Icon = item.icon;
           const isOpen = activeModal === item.id;
@@ -584,14 +587,14 @@ export function App() {
               key={item.id}
               type="button"
               onClick={() => setActiveModal(isOpen ? null : item.id)}
-              className={`group flex flex-col items-center justify-center w-16 py-2 rounded-2xl border backdrop-blur-xl shadow-xl transition-all transform hover:scale-105 ${
+              className={`group relative flex flex-col items-center justify-center w-[74px] py-2 px-1 rounded-2xl border backdrop-blur-xl shadow-xl transition-all duration-200 transform hover:scale-105 ${
                 isOpen
-                  ? 'xianxia-tab-active scale-105'
-                  : `bg-[#07110f]/80 ${item.accent}`
+                  ? 'xianxia-tab-active scale-105 ring-1 ring-amber-300/60'
+                  : `bg-gradient-to-b from-[#0b1815]/90 to-[#050c0a]/95 ${item.accent}`
               }`}
             >
-              <Icon className="w-5 h-5 mb-1 transition-transform group-hover:-translate-y-0.5" />
-              <span className="text-[10px] font-bold leading-tight text-center px-1">
+              <Icon className="w-9 h-9 mb-0.5 drop-shadow-[0_2px_6px_rgba(0,0,0,0.75)] transition-transform duration-200 group-hover:scale-110 group-hover:-translate-y-0.5" />
+              <span className="text-[10px] font-extrabold tracking-tight leading-none whitespace-nowrap drop-shadow">
                 {item.label}
               </span>
             </button>

@@ -1,0 +1,290 @@
+import React from 'react';
+
+interface IconProps {
+  className?: string;
+}
+
+/**
+ * 1. BẾ QUAN — Liên Hoa Thái Cực Tụ Linh Ấn (Lotus + Golden Taiji)
+ */
+export const BeQuanIcon: React.FC<IconProps> = ({ className = 'w-9 h-9' }) => (
+  <svg viewBox="0 0 48 48" fill="none" className={className} xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="bqGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.45" />
+        <stop offset="100%" stopColor="#083344" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="bqGold" x1="8" y1="6" x2="40" y2="42" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#fef08a" />
+        <stop offset="50%" stopColor="#f59e0b" />
+        <stop offset="100%" stopColor="#b45309" />
+      </linearGradient>
+      <linearGradient id="bqLotus" x1="24" y1="24" x2="24" y2="44" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#67e8f9" />
+        <stop offset="100%" stopColor="#0e7490" />
+      </linearGradient>
+    </defs>
+    {/* Aura */}
+    <circle cx="24" cy="24" r="22" fill="url(#bqGlow)" />
+    {/* Outer Bagua Dashed Halo */}
+    <circle cx="24" cy="21" r="16.5" stroke="url(#bqGold)" strokeWidth="1.2" strokeDasharray="3 3" opacity="0.7" />
+    {/* Lotus Petals Base */}
+    <path d="M10 34C13 28 19 29 24 35C29 29 35 28 38 34C33 38 28 40 24 41C20 40 15 38 10 34Z" fill="url(#bqLotus)" stroke="#a5f3fc" strokeWidth="1" />
+    <path d="M15 36C18 32 21 33 24 37C27 33 30 32 33 36C30 39 27 41 24 42C21 41 18 39 15 36Z" fill="#22d3ee" opacity="0.85" />
+    {/* Taiji Core */}
+    <circle cx="24" cy="20" r="11" fill="#082f49" stroke="url(#bqGold)" strokeWidth="2" />
+    <path d="M24 9A11 11 0 0 1 24 31A5.5 5.5 0 0 1 24 20A5.5 5.5 0 0 0 24 9Z" fill="url(#bqGold)" />
+    <circle cx="24" cy="14.5" r="2" fill="#082f49" />
+    <circle cx="24" cy="25.5" r="2" fill="#fef08a" />
+    {/* Floating Qi Sparks */}
+    <circle cx="9" cy="14" r="1.5" fill="#67e8f9" />
+    <circle cx="39" cy="14" r="1.5" fill="#fde047" />
+  </svg>
+);
+
+/**
+ * 2A. LINH THÚ — Thanh Long / Cửu Vĩ Linh Ấn (Spirit Beast Jade-Gold Crest)
+ */
+export const LinhThuIcon: React.FC<IconProps> = ({ className = 'w-9 h-9' }) => (
+  <svg viewBox="0 0 48 48" fill="none" className={className} xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="ltGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#34d399" stopOpacity="0.45" />
+        <stop offset="100%" stopColor="#064e3b" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="ltBody" x1="12" y1="8" x2="36" y2="40" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#a7f3d0" />
+        <stop offset="50%" stopColor="#10b981" />
+        <stop offset="100%" stopColor="#065f46" />
+      </linearGradient>
+      <linearGradient id="ltGold" x1="10" y1="8" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#fef08a" />
+        <stop offset="100%" stopColor="#d97706" />
+      </linearGradient>
+    </defs>
+    <circle cx="24" cy="24" r="22" fill="url(#ltGlow)" />
+    {/* Spirit Flame Tail Swirl */}
+    <path d="M11 33C8 24 12 13 24 10C36 13 40 24 37 33" stroke="url(#ltGold)" strokeWidth="1.6" strokeLinecap="round" opacity="0.75" />
+    {/* Fox / Spirit Beast Ears & Head */}
+    <path d="M13 12L20 18H28L35 12L34 25C34 32 29 37 24 39C19 37 14 32 14 25L13 12Z" fill="url(#ltBody)" stroke="url(#ltGold)" strokeWidth="1.8" strokeLinejoin="round" />
+    {/* Forehead Spirit Mark */}
+    <path d="M24 16L26 20L24 23L22 20L24 16Z" fill="#fef08a" />
+    {/* Glowing Eyes */}
+    <path d="M17.5 24.5L21.5 26L18.5 27.5Z" fill="#fef08a" />
+    <path d="M30.5 24.5L26.5 26L29.5 27.5Z" fill="#fef08a" />
+    {/* Whisker / Cheek Markings */}
+    <path d="M16 30L20 31.5M32 30L28 31.5" stroke="#a7f3d0" strokeWidth="1.3" strokeLinecap="round" />
+    <circle cx="24" cy="32" r="1.4" fill="#fde047" />
+  </svg>
+);
+
+/**
+ * 2B. CỔ TRÙNG — Xuân Thu Thiền Ngọc Ấn (Mystical Cicada Gu Crest)
+ */
+export const CoTrungIcon: React.FC<IconProps> = ({ className = 'w-9 h-9' }) => (
+  <svg viewBox="0 0 48 48" fill="none" className={className} xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="ctGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#10b981" stopOpacity="0.45" />
+        <stop offset="65%" stopColor="#7c3aed" stopOpacity="0.2" />
+        <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="ctWing" x1="8" y1="12" x2="40" y2="36" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#6ee7b7" />
+        <stop offset="55%" stopColor="#10b981" />
+        <stop offset="100%" stopColor="#6d28d9" />
+      </linearGradient>
+      <linearGradient id="ctGold" x1="20" y1="8" x2="28" y2="40" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#fef08a" />
+        <stop offset="50%" stopColor="#f59e0b" />
+        <stop offset="100%" stopColor="#92400e" />
+      </linearGradient>
+    </defs>
+    <circle cx="24" cy="24" r="22" fill="url(#ctGlow)" />
+    {/* Arcane Halo */}
+    <circle cx="24" cy="24" r="18" stroke="#34d399" strokeWidth="1" strokeDasharray="2 4" opacity="0.6" />
+    {/* Left & Right Translucent Cicada Wings */}
+    <path d="M22 18C14 14 7 19 9 28C11 34 17 34 22 28Z" fill="url(#ctWing)" fillOpacity="0.82" stroke="#a7f3d0" strokeWidth="1.3" />
+    <path d="M26 18C34 14 41 19 39 28C37 34 31 34 26 28Z" fill="url(#ctWing)" fillOpacity="0.82" stroke="#a7f3d0" strokeWidth="1.3" />
+    {/* Wing Veins */}
+    <path d="M21 21L13 24M21 24L14 29M27 21L35 24M27 24L34 29" stroke="#fef08a" strokeWidth="0.9" opacity="0.7" />
+    {/* Antennae */}
+    <path d="M21 12C19 9 16 8 14 9M27 12C29 9 32 8 34 9" stroke="#fde047" strokeWidth="1.4" strokeLinecap="round" />
+    {/* Central Golden-Jade Body */}
+    <ellipse cx="24" cy="25" rx="4.5" ry="12.5" fill="url(#ctGold)" stroke="#fef9c3" strokeWidth="1.3" />
+    <path d="M20.5 22H27.5M20.2 26H27.8M21 30H27" stroke="#064e3b" strokeWidth="1.3" strokeLinecap="round" />
+    {/* Glowing Eyes */}
+    <circle cx="21.5" cy="14.5" r="1.5" fill="#ef4444" />
+    <circle cx="26.5" cy="14.5" r="1.5" fill="#ef4444" />
+  </svg>
+);
+
+/**
+ * 3. CỐT TRUYỆN — Thiên Thư Quyển Trục (Imperial Golden Scroll)
+ */
+export const CotTruyenIcon: React.FC<IconProps> = ({ className = 'w-9 h-9' }) => (
+  <svg viewBox="0 0 48 48" fill="none" className={className} xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="stGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#fb923c" stopOpacity="0.4" />
+        <stop offset="100%" stopColor="#431407" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="stPaper" x1="12" y1="10" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#fef3c7" />
+        <stop offset="55%" stopColor="#fcd34d" />
+        <stop offset="100%" stopColor="#d97706" />
+      </linearGradient>
+      <linearGradient id="stWood" x1="8" y1="10" x2="40" y2="14" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#b45309" />
+        <stop offset="50%" stopColor="#fef08a" />
+        <stop offset="100%" stopColor="#92400e" />
+      </linearGradient>
+    </defs>
+    <circle cx="24" cy="24" r="22" fill="url(#stGlow)" />
+    {/* Scroll Body */}
+    <rect x="12" y="11" width="24" height="26" rx="2" fill="url(#stPaper)" stroke="#78350f" strokeWidth="1.5" />
+    {/* Top & Bottom Scroll Rollers */}
+    <rect x="8" y="9" width="32" height="5" rx="2.5" fill="url(#stWood)" stroke="#451a03" strokeWidth="1.2" />
+    <rect x="8" y="34" width="32" height="5" rx="2.5" fill="url(#stWood)" stroke="#451a03" strokeWidth="1.2" />
+    {/* Calligraphy Strokes */}
+    <path d="M17 19H31M17 24H28M17 29H24" stroke="#7c2d12" strokeWidth="1.8" strokeLinecap="round" />
+    {/* Red Imperial Daoist Seal */}
+    <rect x="26.5" y="25.5" width="6.5" height="6.5" rx="1.2" fill="#dc2626" stroke="#fef08a" strokeWidth="0.9" />
+    <path d="M28.5 28.8H31M29.8 27.5V30" stroke="#fef08a" strokeWidth="1" strokeLinecap="round" />
+  </svg>
+);
+
+/**
+ * 4. TỤ BẢO BỒN — Tụ Bảo Đỉnh (Golden Treasure Cauldron)
+ */
+export const TuBaoBonIcon: React.FC<IconProps> = ({ className = 'w-9 h-9' }) => (
+  <svg viewBox="0 0 48 48" fill="none" className={className} xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="tbGlow" cx="50%" cy="40%" r="55%">
+        <stop offset="0%" stopColor="#fde047" stopOpacity="0.55" />
+        <stop offset="100%" stopColor="#451a03" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="tbPot" x1="12" y1="18" x2="36" y2="40" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#fef08a" />
+        <stop offset="45%" stopColor="#f59e0b" />
+        <stop offset="100%" stopColor="#92400e" />
+      </linearGradient>
+    </defs>
+    <circle cx="24" cy="22" r="22" fill="url(#tbGlow)" />
+    {/* Floating Treasure Orbs */}
+    <circle cx="24" cy="12" r="4.5" fill="#fef08a" stroke="#f59e0b" strokeWidth="1.3" />
+    <circle cx="17" cy="17" r="3" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="1" />
+    <circle cx="31" cy="17" r="3" fill="#34d399" stroke="#d1fae5" strokeWidth="1" />
+    {/* Cauldron Handles */}
+    <path d="M11 23C8 23 8 29 12 29M37 23C40 23 40 29 36 29" stroke="#fbbf24" strokeWidth="2.2" strokeLinecap="round" />
+    {/* Cauldron Body */}
+    <path d="M12 21H36C37 30 33 37 24 38C15 37 11 30 12 21Z" fill="url(#tbPot)" stroke="#fef3c7" strokeWidth="1.4" />
+    {/* Rim */}
+    <rect x="10" y="19" width="28" height="3.5" rx="1.75" fill="#fde047" stroke="#92400e" strokeWidth="1" />
+    {/* Tripod Legs */}
+    <path d="M16 36L14 41M32 36L34 41M24 38V42" stroke="#d97706" strokeWidth="2.5" strokeLinecap="round" />
+    {/* Rune on Cauldron */}
+    <path d="M24 25L27 29L24 33L21 29L24 25Z" fill="#78350f" stroke="#fef08a" strokeWidth="1" />
+  </svg>
+);
+
+/**
+ * 5. LÔI ĐÀI — Song Kiếm Phá Không (Crossed Immortal Spirit Swords)
+ */
+export const LoiDaiIcon: React.FC<IconProps> = ({ className = 'w-9 h-9' }) => (
+  <svg viewBox="0 0 48 48" fill="none" className={className} xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="ldGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.45" />
+        <stop offset="100%" stopColor="#4c0519" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="ldBlade" x1="10" y1="8" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#ffffff" />
+        <stop offset="50%" stopColor="#fda4af" />
+        <stop offset="100%" stopColor="#e11d48" />
+      </linearGradient>
+      <linearGradient id="ldGold" x1="12" y1="30" x2="36" y2="40" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#fef08a" />
+        <stop offset="100%" stopColor="#d97706" />
+      </linearGradient>
+    </defs>
+    <circle cx="24" cy="24" r="22" fill="url(#ldGlow)" />
+    {/* Sword Qi Arc */}
+    <path d="M10 16C16 8 32 8 38 16" stroke="#fda4af" strokeWidth="1.4" strokeLinecap="round" opacity="0.65" />
+    {/* Sword 1 (Top-Left to Bottom-Right) */}
+    <path d="M11 10L16 11L34 29L30 33L12 15L11 10Z" fill="url(#ldBlade)" stroke="#fff1f2" strokeWidth="1" />
+    <path d="M27 35L35 27" stroke="url(#ldGold)" strokeWidth="3.2" strokeLinecap="round" />
+    <path d="M32 32L37 37" stroke="#b45309" strokeWidth="3" strokeLinecap="round" />
+    {/* Sword 2 (Top-Right to Bottom-Left) */}
+    <path d="M37 10L32 11L14 29L18 33L36 15L37 10Z" fill="url(#ldBlade)" stroke="#fff1f2" strokeWidth="1" />
+    <path d="M21 35L13 27" stroke="url(#ldGold)" strokeWidth="3.2" strokeLinecap="round" />
+    <path d="M16 32L11 37" stroke="#b45309" strokeWidth="3" strokeLinecap="round" />
+    {/* Center Clash Spark */}
+    <path d="M24 17L25.8 21.2L30 23L25.8 24.8L24 29L22.2 24.8L18 23L22.2 21.2L24 17Z" fill="#fef08a" />
+  </svg>
+);
+
+/**
+ * 6. PHONG THẦN — Phong Thần Kim Bảng (Imperial Dragon-Crowned Stele)
+ */
+export const PhongThanIcon: React.FC<IconProps> = ({ className = 'w-9 h-9' }) => (
+  <svg viewBox="0 0 48 48" fill="none" className={className} xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="ptGlow" cx="50%" cy="45%" r="52%">
+        <stop offset="0%" stopColor="#facc15" stopOpacity="0.5" />
+        <stop offset="100%" stopColor="#422006" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="ptGold" x1="14" y1="8" x2="34" y2="42" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#fef9c3" />
+        <stop offset="45%" stopColor="#eab308" />
+        <stop offset="100%" stopColor="#a16207" />
+      </linearGradient>
+    </defs>
+    <circle cx="24" cy="24" r="22" fill="url(#ptGlow)" />
+    {/* Celestial Rays */}
+    <path d="M24 5V9M11 10L14 13M37 10L34 13" stroke="#fde047" strokeWidth="1.6" strokeLinecap="round" />
+    {/* Imperial Tablet / Stele */}
+    <path d="M15 14L24 9L33 14V35L24 39L15 35V14Z" fill="url(#ptGold)" stroke="#fef9c3" strokeWidth="1.5" strokeLinejoin="round" />
+    {/* Inner Jade Plaque */}
+    <path d="M18.5 16.5L24 13.5L29.5 16.5V32.5L24 35L18.5 32.5V16.5Z" fill="#422006" stroke="#fde047" strokeWidth="1" />
+    {/* Crown / Star Emblem */}
+    <path d="M24 17.5L26 22L30.5 22.5L27 25.5L28 30L24 27.5L20 30L21 25.5L17.5 22.5L22 22L24 17.5Z" fill="#fde047" />
+    {/* Base Pedestal */}
+    <rect x="13" y="38.5" width="22" height="3.5" rx="1.5" fill="#ca8a04" stroke="#fef08a" strokeWidth="0.9" />
+  </svg>
+);
+
+/**
+ * 7. TÚI ĐỒ — Túi Càn Khôn Trữ Vật (Spatial Cultivation Pouch)
+ */
+export const TuiDoIcon: React.FC<IconProps> = ({ className = 'w-9 h-9' }) => (
+  <svg viewBox="0 0 48 48" fill="none" className={className} xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="tdGlow" cx="50%" cy="55%" r="50%">
+        <stop offset="0%" stopColor="#c084fc" stopOpacity="0.45" />
+        <stop offset="100%" stopColor="#3b0764" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="tdPouch" x1="12" y1="16" x2="36" y2="41" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#d8b4fe" />
+        <stop offset="45%" stopColor="#9333ea" />
+        <stop offset="100%" stopColor="#4c1d95" />
+      </linearGradient>
+      <linearGradient id="tdGold" x1="14" y1="14" x2="34" y2="24" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#fef08a" />
+        <stop offset="100%" stopColor="#d97706" />
+      </linearGradient>
+    </defs>
+    <circle cx="24" cy="25" r="22" fill="url(#tdGlow)" />
+    {/* Top Ruffled Opening */}
+    <path d="M17 10L21 15H27L31 10L28 16H20L17 10Z" fill="#c084fc" stroke="#fef08a" strokeWidth="1.2" strokeLinejoin="round" />
+    {/* Pouch Body */}
+    <path d="M18 17H30C36 21 38 30 34 36C31 40 17 40 14 36C10 30 12 21 18 17Z" fill="url(#tdPouch)" stroke="#e9d5ff" strokeWidth="1.4" />
+    {/* Golden Drawstring Cord & Tassels */}
+    <rect x="16" y="15.5" width="16" height="3.2" rx="1.6" fill="url(#tdGold)" />
+    <path d="M29 18.5C32 20 34 22 33 25" stroke="#fde047" strokeWidth="1.6" strokeLinecap="round" />
+    <circle cx="33" cy="26" r="1.6" fill="#fde047" />
+    {/* Spatial Seal Emblem */}
+    <circle cx="24" cy="29" r="5" fill="#2e1065" stroke="#fde047" strokeWidth="1.3" />
+    <path d="M24 25.5V32.5M20.5 29H27.5" stroke="#e9d5ff" strokeWidth="1.3" strokeLinecap="round" />
+  </svg>
+);
