@@ -605,16 +605,27 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
     const slotLabels = ['Tiền Phong', 'Trung Quân', 'Hậu Vệ'];
     const slotPopups = popups.filter((p) => p.side === side && p.slotIndex === slotIdx);
 
+    // Tạo chiều sâu đội hình chữ V theo góc nhìn 3/4 (con giữa tiến nhẹ lên trước)
+    const arcOffset =
+      slotIdx === 1
+        ? side === 'player'
+          ? '-translate-y-2'
+          : 'translate-y-2'
+        : '';
+
     if (!unit) {
       return (
         <div
           key={`${side}-empty-${slotIdx}`}
-          className="flex flex-col items-center justify-center w-32 h-32 rounded-full border border-dashed border-amber-500/20 bg-black/25 text-center p-2"
+          className={`relative flex flex-col items-center justify-end w-28 sm:w-32 h-28 ${arcOffset}`}
         >
-          <span className="text-[10px] text-slate-500 font-semibold">{slotLabels[slotIdx]}</span>
-          {side === 'player' && (
-            <span className="text-[9px] text-slate-600 mt-0.5">Trống (Quay Tụ Bảo Bồn)</span>
-          )}
+          {/* Đế trận vị hình elip góc nhìn 3/4 */}
+          <div className="w-24 h-10 rounded-full border border-dashed border-amber-500/25 bg-black/35 flex flex-col items-center justify-center text-center shadow-inner">
+            <span className="text-[9px] text-slate-500 font-semibold">{slotLabels[slotIdx]}</span>
+            {side === 'player' && (
+              <span className="text-[8px] text-slate-600">Trống (3/3)</span>
+            )}
+          </div>
         </div>
       );
     }
@@ -627,6 +638,9 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
     const isActed = side === 'player' && actedPlayerIds.includes(unit.id);
     const isSelectedTarget = side === 'enemy' && selectedTargetId === unit.id && !isDead;
 
+    // Hàng địch xa hơn hơi thu nhỏ (0.90), hàng ta gần hơn phóng lớn hơn (1.04) tạo chiều sâu 3/4
+    const depthScale = side === 'enemy' ? 'scale-90 sm:scale-95' : 'scale-100 sm:scale-105';
+
     return (
       <div
         key={unit.id}
@@ -637,20 +651,20 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
             if (idx >= 0) setActivePlayerIdx(idx);
           }
         }}
-        className={`relative flex flex-col items-center transition-all duration-300 select-none ${
-          isDead ? 'opacity-25 grayscale scale-90' : 'cursor-pointer'
+        className={`relative flex flex-col items-center transition-all duration-300 select-none ${arcOffset} ${depthScale} ${
+          isDead ? 'opacity-25 grayscale scale-75' : 'cursor-pointer'
         } ${
           isAttacking
             ? side === 'player'
-              ? '-translate-y-7 scale-110 z-20'
-              : 'translate-y-7 scale-110 z-20'
+              ? '-translate-y-12 scale-95 z-20'
+              : 'translate-y-12 scale-110 z-20'
             : ''
         } ${isHit ? 'animate-pulse brightness-150' : ''}`}
       >
         {slotPopups.map((pop) => (
           <div
             key={pop.id}
-            className="absolute -top-6 left-1/2 -translate-x-1/2 z-30 font-black text-sm whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] animate-bounce pointer-events-none"
+            className="absolute -top-7 left-1/2 -translate-x-1/2 z-30 font-black text-sm whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] animate-bounce pointer-events-none"
             style={{ color: pop.color }}
           >
             {pop.text}
@@ -658,49 +672,67 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         ))}
 
         {isSelectedTarget && (
-          <div className="absolute -top-5 flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600/90 text-white text-[9px] font-extrabold shadow animate-bounce">
+          <div className="absolute -top-6 flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600/95 text-white text-[9px] font-extrabold shadow animate-bounce z-20">
             <Crosshair className="w-2.5 h-2.5" /> MỤC TIÊU
           </div>
         )}
         {isSelectedActor && (
-          <div className="absolute -top-5 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black shadow">
+          <div className="absolute -top-6 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black shadow z-20">
             ★ TỚI LƯỢT
           </div>
         )}
 
-        <div
-          className={`relative rounded-full p-1 transition-all ${
-            unit.isBoss ? 'w-24 h-24' : 'w-20 h-20'
-          } ${
-            isSelectedActor
-              ? 'ring-3 ring-amber-300 shadow-[0_0_25px_rgba(251,191,36,0.6)]'
-              : isSelectedTarget
-              ? 'ring-3 ring-rose-400 shadow-[0_0_25px_rgba(244,63,94,0.6)]'
-              : side === 'player'
-              ? 'ring-2 ring-cyan-400/60 shadow-lg shadow-cyan-950/60'
-              : 'ring-2 ring-rose-500/60 shadow-lg shadow-rose-950/60'
-          } ${isActed && !isDead ? 'opacity-65' : ''}`}
-        >
-          <div className="absolute -bottom-2 inset-x-3 h-3 rounded-full bg-black/65 blur-xs -z-10" />
-          {unit.shield > 0 && !isDead && (
-            <div className="absolute -inset-1.5 rounded-full border-2 border-cyan-300/80 animate-pulse pointer-events-none" />
-          )}
-          {unit.poisonTurns > 0 && !isDead && (
-            <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full bg-purple-700 border border-purple-300 text-[9px] font-bold text-white shadow">
-              ☠️{unit.poisonTurns}
-            </span>
-          )}
-          <div className="w-full h-full rounded-full overflow-hidden bg-black border border-white/15">
-            <img
-              src={unit.artSrc}
-              alt={unit.name}
-              className="w-full h-full object-cover"
-              style={{ filter: unit.artFilter }}
-            />
+        {/* Nhân vật đứng thẳng trên mặt sân 3/4 */}
+        <div className="relative flex flex-col items-center">
+          {/* Đế Trận Pháp Elip phát sáng dưới chân (3/4 perspective ground pad) */}
+          <div
+            className={`absolute -bottom-2.5 w-24 h-7 rounded-full border transition-all -z-10 ${
+              isSelectedActor
+                ? 'bg-amber-400/25 border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.55)]'
+                : isSelectedTarget
+                ? 'bg-rose-500/25 border-rose-400 shadow-[0_0_20px_rgba(244,63,94,0.55)]'
+                : side === 'player'
+                ? 'bg-cyan-500/15 border-cyan-400/45'
+                : 'bg-rose-500/15 border-rose-500/45'
+            }`}
+          />
+          <div className="absolute -bottom-1.5 w-16 h-4 rounded-full bg-black/75 blur-xs -z-10" />
+
+          {/* Khung chân dung đứng kiểu 2.5D Standee */}
+          <div
+            className={`relative rounded-2xl p-1 transition-all bg-gradient-to-b from-amber-300/30 to-black/80 ${
+              unit.isBoss ? 'w-24 h-24' : 'w-20 h-20'
+            } ${
+              isSelectedActor
+                ? 'ring-2 ring-amber-300 shadow-[0_8px_24px_rgba(251,191,36,0.45)]'
+                : isSelectedTarget
+                ? 'ring-2 ring-rose-400 shadow-[0_8px_24px_rgba(244,63,94,0.45)]'
+                : side === 'player'
+                ? 'ring-1 ring-cyan-400/60 shadow-xl'
+                : 'ring-1 ring-rose-500/60 shadow-xl'
+            } ${isActed && !isDead ? 'opacity-65' : ''}`}
+          >
+            {unit.shield > 0 && !isDead && (
+              <div className="absolute -inset-1.5 rounded-2xl border-2 border-cyan-300/80 animate-pulse pointer-events-none" />
+            )}
+            {unit.poisonTurns > 0 && !isDead && (
+              <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-purple-700 border border-purple-300 text-[9px] font-bold text-white shadow z-10">
+                ☠️{unit.poisonTurns}
+              </span>
+            )}
+            <div className="w-full h-full rounded-xl overflow-hidden bg-black border border-white/15">
+              <img
+                src={unit.artSrc}
+                alt={unit.name}
+                className="w-full h-full object-cover"
+                style={{ filter: unit.artFilter }}
+              />
+            </div>
           </div>
         </div>
 
-        <div className="mt-2 w-32 text-center bg-black/75 border border-amber-500/20 rounded-lg px-2 py-1 backdrop-blur-sm">
+        {/* Bảng Tên + HP + Nộ nổi ngay dưới đế chân */}
+        <div className="mt-3 w-32 text-center bg-black/80 border border-amber-500/25 rounded-lg px-2 py-1 backdrop-blur-md shadow-lg">
           <div className="text-[10px] font-extrabold text-white truncate">{unit.name}</div>
           <div className="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden mt-1">
             <div
@@ -769,22 +801,62 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         </button>
       </div>
 
-      {/* TOP-DOWN TACTICAL BATTLEFIELD (3v3) */}
-      <div className="relative px-4 py-5 min-h-[345px] flex flex-col justify-between gap-7 overflow-hidden bg-[radial-gradient(ellipse_at_center,_#102621_0%,_#071412_60%,_#040908_100%)]">
-        <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-          <div className="w-72 h-72 rounded-full border border-amber-500/15" />
-          <div className="absolute w-96 h-96 rounded-full border border-dashed border-amber-500/10" />
-          <div className="absolute inset-x-8 top-1/2 h-px bg-gradient-to-r from-transparent via-amber-500/25 to-transparent" />
+      {/* ================================================================= */}
+      {/* SÂN ĐẤU 2.5D GÓC NHÌN TOP-DOWN 3/4 (TILTED 3D XIANXIA ARENA)      */}
+      {/* ================================================================= */}
+      <div className="relative px-4 py-6 min-h-[375px] flex flex-col justify-between gap-6 overflow-hidden bg-[#040908]">
+        {/* Nền chân trời sơn thủy huyền ảo phía sau sân đấu */}
+        <img
+          src={isNguThu ? '/assets/dong-phu-bg.jpg' : '/assets/co-quang-bg.jpg'}
+          alt="Cảnh quan đấu trường"
+          className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#040a09]/75 via-[#071613]/65 to-[#030706]/95 pointer-events-none" />
+
+        {/* Mặt sàn đá Bát Quái nghiêng góc 3/4 (CSS 3D Perspective Floor) */}
+        <div
+          className="absolute inset-x-0 bottom-0 top-10 pointer-events-none flex items-center justify-center overflow-hidden"
+          style={{ perspective: '760px' }}
+        >
+          <div
+            className="w-[115%] h-[360px] rounded-[40px] border-2 border-amber-500/35 bg-[radial-gradient(ellipse_at_center,_rgba(20,58,48,0.88)_0%,_rgba(8,24,20,0.92)_60%,_rgba(3,10,9,0.98)_100%)] shadow-[inset_0_0_60px_rgba(245,158,11,0.12)] relative"
+            style={{
+              transform: 'rotateX(55deg) translateY(18px)',
+              transformOrigin: 'center center',
+            }}
+          >
+            {/* Lưới gạch đá cổ trên mặt sân 3/4 */}
+            <div
+              className="absolute inset-0 opacity-20"
+              style={{
+                backgroundImage:
+                  'linear-gradient(to right, rgba(245,158,11,0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(245,158,11,0.28) 1px, transparent 1px)',
+                backgroundSize: '48px 48px',
+              }}
+            />
+            {/* Vòng Trận Pháp Bát Quái trung tâm sân */}
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="w-60 h-60 rounded-full border-2 border-amber-400/30" />
+              <div className="absolute w-80 h-80 rounded-full border border-dashed border-amber-400/20" />
+              <div className="absolute inset-x-10 top-1/2 h-px bg-gradient-to-r from-transparent via-amber-400/40 to-transparent" />
+            </div>
+          </div>
         </div>
 
-        <div className="relative z-10 flex items-center justify-center gap-4 sm:gap-10 pt-2">
+        {/* Hàng Xa (Phía Trên): Phe Boss Thủ Ải */}
+        <div className="relative z-10 flex items-end justify-center gap-3 sm:gap-9 pt-1">
           {[0, 1, 2].map((slotIdx) => {
             const foe = enemyTeam.find((e) => e.slotIndex === slotIdx);
-            return foe ? renderSlot(foe, 'enemy', slotIdx) : <div key={`e-pad-${slotIdx}`} className="w-24 sm:w-32" />;
+            return foe ? (
+              renderSlot(foe, 'enemy', slotIdx)
+            ) : (
+              <div key={`e-pad-${slotIdx}`} className="w-24 sm:w-28" />
+            );
           })}
         </div>
 
-        <div className="relative z-10 flex items-center justify-center gap-4 sm:gap-10 pb-1">
+        {/* Hàng Gần (Phía Dưới): Đội Hình 3 Cổ Trùng / Linh Thú Của Bạn */}
+        <div className="relative z-10 flex items-end justify-center gap-3 sm:gap-10 pb-1">
           {[0, 1, 2].map((slotIdx) => {
             const ally = playerTeam.find((p) => p.slotIndex === slotIdx);
             return renderSlot(ally, 'player', slotIdx);
