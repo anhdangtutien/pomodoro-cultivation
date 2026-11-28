@@ -1,0 +1,81 @@
+name: Build & Release (Windows & macOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Tên phiên bản Release (VD: v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: 'windows-latest'
+            args: ''
+            label: 'Windows (x64)'
+          - platform: 'macos-latest'
+            args: '--target aarch64-apple-darwin'
+            label: 'macOS (Apple Silicon M1/M2/M3/M4)'
+          - platform: 'macos-latest'
+            args: '--target x86_64-apple-darwin'
+            label: 'macOS (Intel x64)'
+
+    name: Build ${{ matrix.label }}
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: 'tauri-app/package-lock.json'
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'tauri-app/src-tauri -> target'
+
+      - name: Install frontend dependencies
+        working-directory: tauri-app
+        run: npm ci
+
+      - name: Build & Publish Tauri App
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_AUTHENTIK_BASE_URL: ${{ secrets.VITE_AUTHENTIK_BASE_URL }}
+          VITE_AUTHENTIK_CLIENT_ID: ${{ secrets.VITE_AUTHENTIK_CLIENT_ID }}
+        with:
+          projectPath: tauri-app
+          tagName: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
+          releaseName: "Pomodoro Tu Tiên — Pomodoro Cultivation (${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }})"
+          releaseBody: |
+            ## ☯️ Pomodoro Tu Tiên (Pomodoro Cultivation)
+            Chọn bộ cài đặt phù hợp với máy của bạn ở mục **Assets** bên dưới:
+            - **Windows:** file `*_x64-setup.exe` hoặc `*.msi`
+            - **macOS (Chip Apple M1/M2/M3/M4):** file `*_aarch64.dmg`
+            - **macOS (Chip Intel):** file `*_x64.dmg`
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
