@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { PlayerProfile, LinhThu, GuFavoriteFood } from '../types';
-import { Utensils, Shield, Sword, Heart, Wind, Zap, Lock, PlusCircle, Sparkles, Home } from 'lucide-react';
+import { Utensils, Shield, Sword, Heart, Wind, Lock, PlusCircle, Sparkles, Home } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { getSanctuaryBg, getPetArt, getGuArt, getCompanionDialogue } from '../utils/petAssets';
+import { getUnitSkillKit } from '../data/combatSkills';
 
 interface CompanionViewProps {
   profile: PlayerProfile;
@@ -494,14 +495,26 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                   </div>
                 </div>
 
-                {/* Pet Skill Box */}
-                <div className="p-2.5 rounded-xl bg-black/40 border border-slate-800/80 text-xs mb-4">
-                  <div className="flex items-center gap-1 text-cyan-300 font-semibold text-[11px]">
-                    <Zap className="w-3 h-3 text-cyan-400" />
-                    Tuyệt Kỹ: {pet.skill_name}
-                  </div>
-                  <p className="text-slate-400 text-[10px] mt-0.5">{pet.skill_description}</p>
-                </div>
+                {/* Pet Skill & Passive Box */}
+                {(() => {
+                  const kit = getUnitSkillKit(pet.species || pet.name, 'NguThu', pet.skill_name);
+                  return (
+                    <div className="p-2.5 rounded-xl bg-black/45 border border-slate-800/90 text-[10px] mb-4 space-y-1.5">
+                      <div>
+                        <span className="text-purple-300 font-bold">✨ Tuyệt Kỹ ({kit.skillName}): </span>
+                        <span className="text-slate-300">{kit.skillDesc}</span>
+                      </div>
+                      <div>
+                        <span className="text-amber-300 font-bold">⚡ Đại Chiêu ({kit.ultName}): </span>
+                        <span className="text-slate-300">{kit.ultDesc}</span>
+                      </div>
+                      <div className="pt-1 border-t border-slate-800/80">
+                        <span className="text-emerald-300 font-bold">🌟 Nội Tại ({kit.passiveName}): </span>
+                        <span className="text-slate-300">{kit.passiveDesc}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* EXP Bar & Feed Action */}
@@ -580,6 +593,27 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                     +{gu.atk_bonus * 3 + gu.def_bonus * 2 + gu.hp_bonus / 2} CP
                   </span>
                 </div>
+
+                {/* Gu Skill & Passive Box */}
+                {(() => {
+                  const kit = getUnitSkillKit(gu.name, 'CoSu', gu.skill_name);
+                  return (
+                    <div className="p-2.5 rounded-xl bg-black/45 border border-purple-900/50 text-[10px] space-y-1.5">
+                      <div>
+                        <span className="text-purple-300 font-bold">✨ Tuyệt Kỹ ({kit.skillName}): </span>
+                        <span className="text-slate-300">{kit.skillDesc}</span>
+                      </div>
+                      <div>
+                        <span className="text-amber-300 font-bold">⚡ Đại Chiêu ({kit.ultName}): </span>
+                        <span className="text-slate-300">{kit.ultDesc}</span>
+                      </div>
+                      <div className="pt-1 border-t border-purple-950/80">
+                        <span className="text-emerald-300 font-bold">🌟 Nội Tại ({kit.passiveName}): </span>
+                        <span className="text-slate-300">{kit.passiveDesc}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Food Progress */}
                 <div className="p-3 rounded-xl bg-black/40 border border-slate-800 space-y-2">
