@@ -13,7 +13,7 @@ pub enum Faction {
 impl Faction {
     pub fn display_name(&self) -> &'static str {
         match self {
-            Faction::NguThu => "Ngự Thú Tu Tiên",
+            Faction::NguThu => "Tu Sĩ Tu Tiên",
             Faction::CoSu => "Cổ Sư Luyện Cổ",
         }
     }

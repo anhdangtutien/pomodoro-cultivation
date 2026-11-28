@@ -137,7 +137,7 @@ export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
             <div className="p-3 rounded-xl bg-black/40 border border-slate-800/90">
               <span className="text-[10px] text-slate-400 uppercase block">Đạo Lộ Tu Hành</span>
               <span className="text-sm font-bold text-white mt-0.5 block">
-                {isNguThu ? '🦁 Chính Đạo • Ngự Thú' : '🦗 Kỳ Đạo • Cổ Sư'}
+                {isNguThu ? '✨ Chính Đạo • Tu Sĩ' : '🦗 Kỳ Đạo • Cổ Sư'}
               </span>
             </div>
             <div className="p-3 rounded-xl bg-black/40 border border-slate-800/90">

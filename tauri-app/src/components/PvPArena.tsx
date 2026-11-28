@@ -578,7 +578,7 @@ export const PvPArena: React.FC<PvPArenaProps> = ({ profile, setProfile, addToas
                             : 'text-purple-300 bg-purple-950/80 border-purple-700'
                         }`}
                       >
-                        {rival.faction === 'NguThu' ? '🦁 Ngự Thú' : '🦗 Cổ Sư'} • {rival.realm}
+                        {rival.faction === 'NguThu' ? '✨ Tu Sĩ' : '🦗 Cổ Sư'} • {rival.realm}
                       </span>
                       <h4 className="text-sm font-bold text-white mt-1">{rival.ownerName}</h4>
                       <p className="text-[11px] text-amber-300">Xuất chiến: {rival.unitName}</p>

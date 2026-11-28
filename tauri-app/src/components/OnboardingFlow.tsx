@@ -67,7 +67,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
           {/* 2 Faction Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* Role 1: Ngự Thú Tu Tiên */}
+            {/* Role 1: Tu Sĩ Tu Tiên */}
             <button
               type="button"
               onClick={() => setChosen('NguThu')}
@@ -79,7 +79,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             >
               <div className="flex items-start justify-between mb-4">
                 <div className="w-14 h-14 rounded-2xl bg-cyan-950/90 border border-cyan-700/60 flex items-center justify-center text-3xl">
-                  🦁
+                  ☯️
                 </div>
                 {chosen === 'NguThu' && (
                   <span className="flex items-center gap-1 text-xs font-semibold text-cyan-300 bg-cyan-950 px-2.5 py-1 rounded-full border border-cyan-700">
@@ -91,7 +91,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               <span className="text-[10px] uppercase tracking-wider font-bold text-cyan-400">
                 Chính Đạo • Bền Bỉ & Đồng Hành
               </span>
-              <h2 className="text-lg font-extrabold text-white mt-1">Ngự Thú Tu Tiên</h2>
+              <h2 className="text-lg font-extrabold text-white mt-1">Tu Sĩ Tu Tiên</h2>
               <p className="text-xs text-slate-400 mt-2 leading-relaxed">
                 Tu luyện từ Luyện Khí 10 tầng ➔ Trúc Cơ ➔ Kết Đan ➔ Nguyên Anh. Nuôi dưỡng Linh Thú tiến hóa qua 4 giai đoạn thành Thần Thú cổ đại.
               </p>

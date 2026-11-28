@@ -17,7 +17,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ entries, curre
             🏆 Bảng Phong Thần <span className="text-xs text-yellow-400 bg-yellow-950/80 px-2 py-0.5 rounded border border-yellow-800">Liên Server</span>
           </h2>
           <p className="text-xs text-slate-400">
-            Hợp nhất cả hai phái Ngự Thú Tu Tiên và Cổ Sư Luyện Cổ, xếp hạng theo TỔNG CHIẾN LỰC.
+            Hợp nhất cả hai phái Tu Sĩ Tu Tiên và Cổ Sư Luyện Cổ, xếp hạng theo TỔNG CHIẾN LỰC.
           </p>
         </div>
       </div>
@@ -82,7 +82,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({ entries, curre
                           : 'text-rose-300 bg-rose-950/80 border-rose-800'
                       }`}
                     >
-                      {item.faction === 'NguThu' ? '🦁 Ngự Thú' : '🦗 Cổ Sư'}
+                      {item.faction === 'NguThu' ? '✨ Tu Sĩ' : '🦗 Cổ Sư'}
                     </span>
                   </td>
 

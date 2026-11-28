@@ -61,7 +61,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ inventory }) => {
             <Diamond className="w-6 h-6" />
           </div>
           <div>
-            <span className="text-xs text-slate-400 font-medium">Linh Thạch (Ngự Thú Phái)</span>
+            <span className="text-xs text-slate-400 font-medium">Linh Thạch (Tu Sĩ)</span>
             <h3 className="text-xl font-bold font-mono text-cyan-300">{inventory.linh_thach}</h3>
           </div>
         </div>

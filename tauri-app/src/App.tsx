@@ -545,7 +545,7 @@ export function App() {
               : 'border-purple-500/40 bg-[#12091a]/85 text-purple-200'
           }`}
         >
-          {profile.faction === 'NguThu' ? '🦁 Tu Sĩ Ngự Thú' : '🦗 Cổ Sư Luyện Cổ'}
+          {profile.faction === 'NguThu' ? '✨ Tu Sĩ Tu Tiên' : '🦗 Cổ Sư Luyện Cổ'}
         </div>
 
         <div className="px-3 py-1.5 rounded-xl bg-black/70 border border-amber-500/35 text-amber-300 font-mono font-bold backdrop-blur-xl shadow-lg">
