@@ -1,8 +1,17 @@
 import { getVersion } from '@tauri-apps/api/app';
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
 const GITHUB_REPO = 'anhdangtutien/pomodoro-cultivation';
-const FALLBACK_VERSION = '1.0.2';
+const FALLBACK_VERSION = '1.0.3';
+
+export interface UpdateProgress {
+  downloaded: number;
+  total: number;
+  percent: number;
+  stage: 'downloading' | 'installing';
+}
 
 export interface UpdateInfo {
   currentVersion: string;
@@ -122,5 +131,28 @@ export async function openUpdateDownload(url: string): Promise<void> {
     await openUrl(url);
   } else {
     window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}
+
+export function canAutoInstallInApp(): boolean {
+  return isTauriRuntime() && detectPlatformHint() === 'windows';
+}
+
+export async function installUpdateInApp(
+  update: UpdateInfo,
+  onProgress?: (p: UpdateProgress) => void
+): Promise<void> {
+  const unlisten = await listen<UpdateProgress>('update-download-progress', (ev) => {
+    if (onProgress && ev.payload) {
+      onProgress(ev.payload);
+    }
+  });
+  try {
+    await invoke('download_and_install_update', {
+      downloadUrl: update.downloadUrl,
+      assetName: update.assetName || 'PomodoroCultivation-setup.exe',
+    });
+  } finally {
+    unlisten();
   }
 }

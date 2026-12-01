@@ -176,7 +176,7 @@ export function App() {
   const [cameraReady, setCameraReady] = useState<boolean>(false);
   const [showPatchNotes, setShowPatchNotes] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('dao_tam_seen_patch_1_0_2') !== '1';
+      return localStorage.getItem('dao_tam_seen_patch_1_0_3') !== '1';
     } catch {
       return false;
     }
@@ -986,51 +986,39 @@ export function App() {
         </div>
       )}
 
-      {/* THÔNG BÁO CẬP NHẬT TOÀN SERVER — PHIÊN BẢN v1.0.2 (1 LẦN DUY NHẤT) */}
+      {/* THÔNG BÁO CẬP NHẬT TOÀN SERVER — PHIÊN BẢN v1.0.3 (1 LẦN DUY NHẤT) */}
       {!needsForcedRename && showPatchNotes && (
         <div className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
           <div className="xianxia-panel rounded-2xl w-full max-w-lg p-6 space-y-4 border border-amber-400/60 shadow-2xl">
             <div className="text-center space-y-1.5 border-b border-amber-500/25 pb-3">
               <span className="inline-block text-[10px] font-black uppercase tracking-widest px-3 py-0.5 rounded-full badge-ur-crimson">
-                Thông Báo Toàn Server • v1.0.2
+                Thông Báo Toàn Server • v1.0.3
               </span>
               <h2 className="text-lg font-black text-amber-200 font-xianxia">
-                📢 CẬP NHẬT ĐẠI PHIÊN BẢN v1.0.2
+                📢 CẬP NHẬT PHIÊN BẢN v1.0.3
               </h2>
               <p className="text-xs text-slate-300">
-                Toàn bộ dữ liệu Cổ Trùng &amp; Linh Thú đã được tự động chuẩn hóa cân bằng giữa 2 phái!
+                Bổ sung Bách Khoa Linh Thú đầy đủ &amp; nâng cấp Tự Động Cập Nhật 1-Chạm ngay trong app!
               </p>
             </div>
 
             <ul className="space-y-2 text-xs text-slate-200 leading-relaxed max-h-[55vh] overflow-y-auto pr-1">
               <li className="flex items-start gap-2">
+                <span className="text-amber-300 shrink-0">⚡</span>
+                <span>
+                  <strong>Tự Động Cập Nhật Ngay Trên App (1-Chạm):</strong> Khi có phiên bản mới, chỉ cần bấm <strong>Tự Động Cập Nhật Ngay</strong> để tải và tự cài đè + mở lại game — bỏ qua hoàn toàn bước setup thủ công, nhấn xác nhận hay gỡ bản cũ!
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-emerald-300 shrink-0">📜</span>
+                <span>
+                  <strong>Bách Khoa Liên Kết &amp; Trận Pháp Linh Thú:</strong> Bổ sung đầy đủ <strong>9 Trận Pháp Hợp Kích</strong> (<code>UR×UR×UR</code>, <code>UR×UR</code>, <code>UR×SSR</code>, <code>SSR×SSR</code>, <code>SR/R</code>) cùng <strong>12 Liên Kết Hộ Mệnh</strong>, bộ lọc Tư Chất <code>UR/SSR/SR/R</code> &amp; nút <strong>⚡ Xếp Nhanh</strong>!
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
                 <span className="text-red-400 shrink-0">🔴</span>
                 <span>
-                  <strong>Tư chất UR (Đỏ) &amp; LR (Đa Sắc):</strong> Thêm <strong>3 Cổ Trùng UR</strong> &amp; <strong>3 Linh Thú UR</strong> Chí Tôn với artwork riêng, truyền thuyết, siêu kỹ năng &amp; 6 hiệu ứng 2D 60fps độc quyền (tỉ lệ hiếm 0.5%).
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-amber-300 shrink-0">📖</span>
-                <span>
-                  <strong>Bể Triệu Hồi 29 Đơn Vị (12R • 8SR • 6SSR • 3UR) &amp; Đồ Giám:</strong> Mở khóa lần đầu nhận thưởng Thạch + Vé Quay + 4 mốc sưu tầm; màu viền Kho phân biệt theo tư chất gốc; Hợp Nhất cân bằng 8 phần.
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-emerald-300 shrink-0">⚔️</span>
-                <span>
-                  <strong>Đội Hình &amp; Combo Liên Bậc:</strong> Thêm hàng loạt Sát Chiêu <code>UR×UR×SSR</code>, <code>UR×SSR</code>, <code>SSR×SR/R</code>, lọc Bách Khoa Combo 2/3, <strong>Đề Xuất Đội Hình Tự Động</strong>, nút <strong>⚡ Xếp Nhanh</strong> &amp; lưu sẵn <strong>3 Bộ Đội Hình</strong>.
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-cyan-300 shrink-0">🍵</span>
-                <span>
-                  <strong>Nuôi Cổ EXP 3 Bậc &amp; Bế Quan 25p/5p:</strong> Thức ăn Sơ/Trung/Cao Cấp, đội hình hưởng ké EXP khi Bế Quan, Chuông Thiền &amp; 5p nghỉ miễn phạt, bắt buộc bật Thiên Nhãn AI (lọc bỏ lon nước/remote).
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-purple-300 shrink-0">☯️</span>
-                <span>
-                  <strong>Cốt Truyện &amp; Lôi Đài:</strong> Ngũ Giác Ngũ Hành, chọn đội hình trực tiếp, thua ải chỉ trừ 40% thể lực, 3 nhánh Chính/Trung/Ma ảnh hưởng chương sau, AI chọn mục tiêu thông minh &amp; biết tung Combo!
+                  <strong>Gồm trọn nội dung v1.0.2:</strong> Tư chất <strong>UR/LR</strong> (3 Cổ + 3 Thú UR), Đồ Giám 29 đơn vị, Pomodoro 25p/5p + Chuông Thiền &amp; Thiên Nhãn AI lọc chính xác hơn, thua ải trừ 40% thể lực &amp; 3 nhánh Cốt Truyện.
                 </span>
               </li>
             </ul>
@@ -1039,7 +1027,7 @@ export function App() {
               type="button"
               onClick={() => {
                 try {
-                  localStorage.setItem('dao_tam_seen_patch_1_0_2', '1');
+                  localStorage.setItem('dao_tam_seen_patch_1_0_3', '1');
                 } catch {
                   // ignore
                 }

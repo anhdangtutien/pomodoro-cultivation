@@ -9,6 +9,8 @@ import {
   getUnitSkillKit,
   resolveAllTeamCombos,
   GU_COMBO_RECIPES,
+  PET_COMBO_RECIPES,
+  PET_GUARDIAN_BOND_CATALOG,
   resolvePetGuardianBonds,
   getUnitFiveElement,
   FIVE_ELEMENT_META,
@@ -1308,14 +1310,83 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
         for (let j = i + 1; j < unique.length; j++) {
           for (let k = j + 1; k < unique.length; k++) {
             const joined = `${unique[i].name} ${unique[j].name} ${unique[k].name}`.toLowerCase();
-            if (recipe.matches(joined)) {
-              return [unique[i].id, unique[j].id, unique[k].id];
-            }
+          if (recipe.matches(joined)) {
+            return [unique[i].id, unique[j].id, unique[k].id];
+          }
+        }
+      }
+    }
+    return null;
+  }
+};
+
+  const getUniqueOwnedPetsSorted = (): LinhThu[] => {
+    const allPets = [...profile.active_pets, ...(profile.pet_storage || [])];
+    const bestByBase = new Map<string, LinhThu>();
+    const petCp = (p: LinhThu) => p.max_hp / 2 + p.atk * 3 + p.def * 2 + p.spd * 2;
+    for (const p of allPets) {
+      const k = normalizeBaseUnitName(p.name || p.species);
+      const prev = bestByBase.get(k);
+      if (!prev || petCp(p) > petCp(prev)) bestByBase.set(k, p);
+    }
+    return Array.from(bestByBase.values()).sort((a, b) => petCp(b) - petCp(a));
+  };
+
+  const findOwnedSquadForPetCombo = (recipe: (typeof PET_COMBO_RECIPES)[number]): string[] | null => {
+    const unique = getUniqueOwnedPetsSorted();
+    const label = (p: LinhThu) => p.name || p.species;
+    if (recipe.tier === '2 Cổ') {
+      for (let i = 0; i < unique.length; i++) {
+        for (let j = i + 1; j < unique.length; j++) {
+          const joined = `${label(unique[i])} ${label(unique[j])}`.toLowerCase();
+          if (recipe.matches(joined)) {
+            const filler = unique.find((_, idx) => idx !== i && idx !== j);
+            const picked = filler ? [unique[i], unique[j], filler] : [unique[i], unique[j]];
+            return picked.map((u) => u.id);
           }
         }
       }
       return null;
     }
+    for (let i = 0; i < unique.length; i++) {
+      for (let j = i + 1; j < unique.length; j++) {
+        for (let k = j + 1; k < unique.length; k++) {
+          const joined = `${label(unique[i])} ${label(unique[j])} ${label(unique[k])}`.toLowerCase();
+          if (recipe.matches(joined)) {
+            return [unique[i].id, unique[j].id, unique[k].id];
+          }
+        }
+      }
+    }
+    return null;
+  };
+
+  const findOwnedSquadForPetBond = (bondId: string): string[] | null => {
+    const unique = getUniqueOwnedPetsSorted();
+    const label = (p: LinhThu) => p.name || p.species;
+    for (let i = 0; i < unique.length; i++) {
+      for (let j = i + 1; j < unique.length; j++) {
+        if (resolvePetGuardianBonds([label(unique[i]), label(unique[j])]).some((b) => b.id === bondId)) {
+          const filler = unique.find((_, idx) => idx !== i && idx !== j);
+          const picked = filler ? [unique[i], unique[j], filler] : [unique[i], unique[j]];
+          return picked.map((u) => u.id);
+        }
+      }
+    }
+    for (let i = 0; i < unique.length; i++) {
+      for (let j = i + 1; j < unique.length; j++) {
+        for (let k = j + 1; k < unique.length; k++) {
+          if (
+            resolvePetGuardianBonds([label(unique[i]), label(unique[j]), label(unique[k])]).some(
+              (b) => b.id === bondId
+            )
+          ) {
+            return [unique[i].id, unique[j].id, unique[k].id];
+          }
+        }
+      }
+    }
+    return null;
   };
 
   const handleMoveSlot = (idx: number, dir: -1 | 1) => {
@@ -1982,15 +2053,23 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                 {c.name}
               </div>
             ))}
-            {!isNguThu && (
-              <button
-                type="button"
-                onClick={() => setShowComboCodex((v) => !v)}
-                className="px-2.5 py-1 rounded-xl bg-purple-950/70 hover:bg-purple-900 border border-purple-400/50 text-[11px] text-purple-200 font-bold transition"
-              >
-                📜 {showComboCodex ? 'Ẩn Bách Khoa Sát Chiêu ▲' : `Xem Toàn Bộ ${GU_COMBO_RECIPES.length} Sát Chiêu Cổ Trùng ▼`}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowComboCodex((v) => !v)}
+              className="px-2.5 py-1 rounded-xl bg-purple-950/70 hover:bg-purple-900 border border-purple-400/50 text-[11px] text-purple-200 font-bold transition"
+            >
+              {isNguThu
+                ? `📜 ${
+                    showComboCodex
+                      ? 'Ẩn Bách Khoa Linh Thú ▲'
+                      : `Bách Khoa ${PET_COMBO_RECIPES.length} Trận Pháp & ${PET_GUARDIAN_BOND_CATALOG.length} Liên Kết ▼`
+                  }`
+                : `📜 ${
+                    showComboCodex
+                      ? 'Ẩn Bách Khoa Sát Chiêu ▲'
+                      : `Xem Toàn Bộ ${GU_COMBO_RECIPES.length} Sát Chiêu Cổ Trùng ▼`
+                  }`}
+            </button>
           </div>
 
         {/* Bảng Đề Xuất Đội Hình Combo Tự Động (Top 3 từ các con đang sở hữu) */}
@@ -2207,6 +2286,171 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                     );
                   })
                 )}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Bách Khoa Liên Kết & Trận Pháp Linh Thú (Có bộ lọc Tư Chất UR/SSR/SR/R & Xếp Nhanh) */}
+        {isNguThu && showComboCodex && (() => {
+          const matchesPetComboRarity = (r: (typeof PET_COMBO_RECIPES)[number], rf: typeof codexRarityFilter): boolean => {
+            if (rf === 'ALL') return true;
+            const hay = `${r.id} ${r.requires} ${r.move.subtitle}`.toLowerCase();
+            if (rf === 'UR') return hay.includes('[ur') || hay.includes('tổ long') || hay.includes('niết bàn phượng') || hay.includes('bạch trạch');
+            if (rf === 'SSR') return hay.includes('ssr');
+            if (rf === 'SR') return hay.includes('sr');
+            return hay.includes('×r') || hay.includes('r×r');
+          };
+
+          const filteredPetCombos = PET_COMBO_RECIPES.filter((r) => matchesPetComboRarity(r, codexRarityFilter));
+          const filteredPetBonds = PET_GUARDIAN_BOND_CATALOG.filter(
+            (b) => codexRarityFilter === 'ALL' || b.rarityTags.includes(codexRarityFilter)
+          );
+
+          return (
+            <div className="rounded-xl border border-emerald-500/35 bg-black/55 p-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-black text-emerald-200">
+                  📜 Bách Khoa Liên Kết &amp; Trận Pháp Linh Thú ({filteredPetCombos.length} Trận Pháp • {filteredPetBonds.length} Liên Kết)
+                </div>
+
+                {/* Bộ lọc theo Tư Chất UR / SSR / SR / R */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['ALL', 'UR', 'SSR', 'SR', 'R'] as const).map((rf) => (
+                    <button
+                      key={rf}
+                      type="button"
+                      onClick={() => setCodexRarityFilter(rf)}
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-black border transition ${
+                        codexRarityFilter === rf
+                          ? rf === 'UR'
+                            ? 'badge-ur-crimson'
+                            : 'bg-amber-400 text-slate-950 border-amber-200'
+                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-amber-500/50'
+                      }`}
+                    >
+                      {rf === 'ALL' ? 'Mọi Tư Chất' : rf}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Phần 1: Trận Pháp Hợp Kích Linh Thú */}
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-black text-amber-300 uppercase tracking-wider">
+                  🔥 Trận Pháp Hợp Kích Toàn Sân ({filteredPetCombos.length}/{PET_COMBO_RECIPES.length})
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                  {filteredPetCombos.length === 0 ? (
+                    <div className="col-span-full text-center text-[11px] text-slate-400 py-3">
+                      Không có Trận Pháp nào khớp bộ lọc tư chất hiện tại.
+                    </div>
+                  ) : (
+                    filteredPetCombos.map((r) => {
+                      const isUnlocked = activeCombos.some((ac) => ac.name === r.move.name);
+                      const quickSquadIds = !isUnlocked ? findOwnedSquadForPetCombo(r) : null;
+                      const tierLabel = r.tier === '3 Cổ' ? '3 Thú' : '2 Thú';
+                      return (
+                        <div
+                          key={r.id}
+                          className={`p-2 rounded-lg border text-[10px] ${
+                            isUnlocked
+                              ? 'border-amber-400/70 bg-amber-950/35 text-amber-100'
+                              : quickSquadIds
+                              ? 'border-emerald-500/45 bg-emerald-950/20 text-slate-200'
+                              : 'border-slate-800 bg-slate-950/60 text-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5 font-bold">
+                            <span className={isUnlocked ? 'text-amber-300' : 'text-purple-200'}>
+                              [{tierLabel}] {r.move.name}
+                            </span>
+                            {isUnlocked ? (
+                              <span className="text-emerald-400 shrink-0">✅ Đang bật</span>
+                            ) : quickSquadIds ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleApplySuggestedSquad(quickSquadIds, 1);
+                                  addToast(`⚡ Đã xếp nhanh đội hình kích hoạt [${r.move.name}]!`);
+                                }}
+                                className="px-2 py-0.5 rounded-md bg-gradient-to-r from-emerald-500 to-cyan-400 hover:brightness-110 text-slate-950 text-[9px] font-black shrink-0 shadow transition"
+                                title="Click để thay ngay đội hình hiện tại theo Trận Pháp này"
+                              >
+                                ⚡ Xếp Nhanh
+                              </button>
+                            ) : (
+                              <span className="text-[9px] text-slate-500 shrink-0">🔒 Thiếu Thú</span>
+                            )}
+                          </div>
+                          <div className="text-[9px] text-cyan-300 mt-0.5">Cần: {r.requires}</div>
+                          <div className="text-[9px] text-slate-400 mt-0.5">{r.move.desc}</div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Phần 2: 12 Liên Kết Hộ Mệnh Linh Thú */}
+              <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
+                <div className="text-[10px] font-black text-emerald-300 uppercase tracking-wider">
+                  🛡️ Liên Kết Hộ Mệnh Nội Tại ({filteredPetBonds.length}/{PET_GUARDIAN_BOND_CATALOG.length})
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+                  {filteredPetBonds.length === 0 ? (
+                    <div className="col-span-full text-center text-[11px] text-slate-400 py-3">
+                      Không có Liên Kết Hộ Mệnh nào khớp bộ lọc tư chất hiện tại.
+                    </div>
+                  ) : (
+                    filteredPetBonds.map((bond) => {
+                      const isActive = activePetBonds.some((b) => b.id === bond.id);
+                      const quickSquadIds = !isActive ? findOwnedSquadForPetBond(bond.id) : null;
+                      return (
+                        <div
+                          key={bond.id}
+                          className={`p-2 rounded-lg border text-[10px] ${
+                            isActive
+                              ? 'border-emerald-400/70 bg-emerald-950/35 text-emerald-100'
+                              : quickSquadIds
+                              ? 'border-cyan-500/45 bg-cyan-950/20 text-slate-200'
+                              : 'border-slate-800 bg-slate-950/60 text-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5 font-bold">
+                            <span className={isActive ? 'text-emerald-200' : 'text-amber-200'}>
+                              {bond.icon} {bond.name}
+                            </span>
+                            {isActive ? (
+                              <span className="text-emerald-400 shrink-0">✅ Đang bật</span>
+                            ) : quickSquadIds ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleApplySuggestedSquad(quickSquadIds, 1);
+                                  addToast(`⚡ Đã xếp nhanh đội hình kích hoạt [${bond.name}]!`);
+                                }}
+                                className="px-2 py-0.5 rounded-md bg-gradient-to-r from-emerald-500 to-cyan-400 hover:brightness-110 text-slate-950 text-[9px] font-black shrink-0 shadow transition"
+                                title="Click để thay ngay đội hình hiện tại kích hoạt Liên Kết này"
+                              >
+                                ⚡ Xếp Nhanh
+                              </button>
+                            ) : (
+                              <span className="text-[9px] text-slate-500 shrink-0">🔒 Thiếu Thú</span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-black/50 text-amber-300">
+                              {bond.statSummary}
+                            </span>
+                            <span className="text-[9px] text-cyan-300">Cần: {bond.requirementText}</span>
+                          </div>
+                          <div className="text-[9px] text-slate-400 mt-0.5">{bond.skillUpgradeText}</div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             </div>
           );

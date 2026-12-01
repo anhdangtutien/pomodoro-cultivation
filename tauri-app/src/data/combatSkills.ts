@@ -1423,6 +1423,157 @@ export const GU_COMBO_RECIPES: GuComboRecipe[] = [
 /**
  * Trả về TẤT CẢ các Sát Chiêu Hợp Kích mà đội hình hiện tại kích hoạt được (cho phép chọn nhiều chiêu cùng lúc trong trận!)
  */
+export const PET_COMBO_RECIPES: GuComboRecipe[] = [
+  {
+    id: 'pet-tam-dai-thai-co',
+    tier: '3 Cổ',
+    requires: '[UR] Tổ Long + Niết Bàn Phượng + Hỗn Độn Bạch Trạch',
+    matches: (j) => j.includes('tổ long') && j.includes('niết bàn phượng') && j.includes('bạch trạch'),
+    move: {
+      name: 'Thái Cổ Hồng Hoang Diệt Thế Trận',
+      subtitle: 'Hồng Hoang Thần Thú • Tam Tôn Hợp Kích (Cần 3 Thú)',
+      desc: 'Tam Đại Thái Cổ Thần Thú mở Hỗn Độn giới, giáng 410% ATK xuyên thủ toàn sân + Tối thượng bạo sát!',
+      mult: 4.1,
+      vfxTheme: 'time',
+      bonusEffect: 'massive_nuke',
+      participantKeywords: ['tổ long', 'niết bàn phượng', 'bạch trạch'],
+      maxParticipants: 3,
+    },
+  },
+  {
+    id: 'pet-to-long-niet-ban',
+    tier: '2 Cổ',
+    requires: '[UR×UR] Tổ Long + Bất Tử Niết Bàn Phượng',
+    matches: (j) => j.includes('tổ long') && j.includes('niết bàn phượng'),
+    move: {
+      name: 'Tổ Long Phần Thiên Niết Bàn Trận',
+      subtitle: 'Thần Thú Chí Tôn • Long Phượng Chung Cực (2 Thú)',
+      desc: 'Long Tức Thái Cổ hòa Bất Tử Chi Hỏa, thiêu rụi toàn sân 345% ATK bạo kích cực hạn!',
+      mult: 3.45,
+      vfxTheme: 'fire',
+      bonusEffect: 'massive_nuke',
+      participantKeywords: ['tổ long', 'niết bàn phượng'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'pet-bach-trach-ho-phap',
+    tier: '2 Cổ',
+    requires: '[UR×UR] Hỗn Độn Bạch Trạch + (Tổ Long / Niết Bàn Phượng)',
+    matches: (j) => j.includes('bạch trạch') && (j.includes('tổ long') || j.includes('niết bàn phượng')),
+    move: {
+      name: 'Bạch Trạch Thiên Cơ Thái Cổ Trận',
+      subtitle: 'Thần Thú Hộ Giới • Quy Tắc Bất Bại (2 Thú)',
+      desc: 'Thiên Cơ Đồ Lục khóa sát toàn sân 335% ATK + Dựng Khiên Thần Thú 35% Max HP!',
+      mult: 3.35,
+      vfxTheme: 'lightning',
+      bonusEffect: 'team_shield',
+      participantKeywords: ['bạch trạch', 'tổ long', 'niết bàn phượng'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'pet-to-long-van-long',
+    tier: '2 Cổ',
+    requires: '[UR×SSR] Thái Cổ Tổ Long + (Thanh Long / Ứng Long)',
+    matches: (j) => j.includes('tổ long') && (j.includes('thanh long') || j.includes('ứng long')),
+    move: {
+      name: 'Vạn Long Triều Tông Trận',
+      subtitle: 'Chân Long Huyết Mạch • Lôi Đình Xuyên Giáp (2 Thú)',
+      desc: 'Thái Cổ Long Uy triệu hồi vạn long giáng thế, gây 315% ATK xuyên giáp + Hồi 20 Nộ đội hình!',
+      mult: 3.15,
+      vfxTheme: 'lightning',
+      bonusEffect: 'pierce_rage',
+      participantKeywords: ['tổ long', 'thanh long', 'ứng long'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'pet-niet-ban-phuong-hoa',
+    tier: '2 Cổ',
+    requires: '[UR×SSR/SR] Niết Bàn Phượng + (Chu Tước / Huyền Điểu)',
+    matches: (j) => j.includes('niết bàn phượng') && (j.includes('chu tước') || j.includes('huyền điểu')),
+    move: {
+      name: 'Phượng Vũ Cửu Thiên Phần Trận',
+      subtitle: 'Thánh Hỏa Tái Sinh • Hồi Huyết Toàn Đội (2 Thú)',
+      desc: 'Phượng Hoàng Dực thiêu đốt bầu trời gây 310% ATK toàn sân + Hồi 25% HP toàn đội!',
+      mult: 3.1,
+      vfxTheme: 'fire',
+      bonusEffect: 'poison_lifesteal',
+      participantKeywords: ['niết bàn phượng', 'chu tước', 'huyền điểu'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'pet-long-phuong-trinh-tuong',
+    tier: '2 Cổ',
+    requires: '[SSR×SSR] Chu Tước + (Thanh Long / Ứng Long)',
+    matches: (j) => j.includes('chu tước') && (j.includes('thanh long') || j.includes('ứng long')),
+    move: {
+      name: 'Long Phượng Trình Tường Trận',
+      subtitle: 'Thánh Thú Hợp Kích • Chính Đạo (2 Thú)',
+      desc: 'Lôi đình & Niết Bàn hỏa hợp nhất gây 290% ATK toàn sân + Hồi 25% HP toàn đội!',
+      mult: 2.9,
+      vfxTheme: 'fire',
+      bonusEffect: 'poison_lifesteal',
+      participantKeywords: ['chu tước', 'thanh long', 'ứng long'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'pet-bach-ho-kim-si',
+    tier: '2 Cổ',
+    requires: '[SSR/SR] (Bạch Hổ / Cuồng Lang) + (Đại Bằng / Phong Báo / Sư Vương)',
+    matches: (j) =>
+      (j.includes('bạch hổ') || j.includes('cuồng lang')) &&
+      (j.includes('đại bằng') || j.includes('phong tốc báo') || j.includes('sư vương')),
+    move: {
+      name: 'Cương Phong Phá Giáp Sát Trận',
+      subtitle: 'Cuồng Thú Xung Phong • Phá Thủ Hồi Nộ (2 Thú)',
+      desc: 'Áp sát tốc độ ánh sáng, xé toạc phòng tuyến 285% ATK xuyên giáp + Hồi 20 Nộ!',
+      mult: 2.85,
+      vfxTheme: 'lightning',
+      bonusEffect: 'pierce_rage',
+      participantKeywords: ['bạch hổ', 'cuồng lang', 'đại bằng', 'phong tốc báo', 'sư vương'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'pet-tu-tuong-ho-phap',
+    tier: '2 Cổ',
+    requires: '[SSR/SR] (Huyền Quy / Kỳ Lân) + Bất kỳ Linh Thú',
+    matches: (j) => j.includes('huyền quy') || j.includes('kỳ lân'),
+    move: {
+      name: 'Tứ Tượng Hộ Pháp Trận',
+      subtitle: 'Linh Thú Trận Pháp • Thủ Công Toàn Diện (2 Thú)',
+      desc: 'Gây 255% ATK toàn sân + Dựng khiên hộ thể 35% Max HP cho toàn đội Linh Thú!',
+      mult: 2.55,
+      vfxTheme: 'ice',
+      bonusEffect: 'team_shield',
+      participantKeywords: ['huyền quy', 'kỳ lân'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'pet-ho-bao-son-lam',
+    tier: '2 Cổ',
+    requires: '[SR×R / R×R] (Sư Vương / Cuồng Lang / Huyền Điểu / Huyền Quy) + (Linh Lộc / Giáp Hùng / Phong Báo)',
+    matches: (j) =>
+      (j.includes('sư vương') || j.includes('cuồng lang') || j.includes('huyền điểu') || j.includes('huyền quy')) &&
+      (j.includes('linh lộc') || j.includes('giáp hùng') || j.includes('phong tốc báo')),
+    move: {
+      name: 'Sơn Lâm Bách Thú Hợp Kích',
+      subtitle: 'Tân Thủ Linh Thú • Bền Bỉ Hồi Phục (2 Thú)',
+      desc: 'Linh Thú sơn lâm đồng tâm hợp lực gây 245% ATK toàn sân + Hồi 25% HP toàn đội!',
+      mult: 2.45,
+      vfxTheme: 'blade',
+      bonusEffect: 'poison_lifesteal',
+      participantKeywords: ['sư vương', 'cuồng lang', 'huyền điểu', 'huyền quy', 'linh lộc', 'giáp hùng', 'phong tốc báo'],
+      maxParticipants: 2,
+    },
+  },
+];
+
 export function resolveAllTeamCombos(
   unitNames: string[],
   faction: 'NguThu' | 'CoSu'
@@ -1445,28 +1596,8 @@ export function resolveAllTeamCombos(
     ];
   }
 
-  const petMoves: TeamComboMove[] = [];
-  if (joined.includes('chu tước') && (joined.includes('thanh long') || joined.includes('ứng long'))) {
-    petMoves.push({
-      name: 'Long Phượng Trình Tường Trận',
-      subtitle: 'Thánh Thú Hợp Kích • Chính Đạo',
-      desc: 'Lôi đình & Niết Bàn hỏa hợp nhất gây 290% ATK toàn sân + Hồi 25% HP toàn đội!',
-      mult: 2.9,
-      vfxTheme: 'fire',
-      bonusEffect: 'poison_lifesteal',
-    });
-  }
-  if (joined.includes('huyền quy') || joined.includes('kỳ lân')) {
-    petMoves.push({
-      name: 'Tứ Tượng Hộ Pháp Trận',
-      subtitle: 'Linh Thú Trận Pháp • Thủ Công Toàn Diện',
-      desc: 'Gây 255% ATK toàn sân + Dựng khiên hộ thể 35% Max HP cho toàn đội Linh Thú!',
-      mult: 2.55,
-      vfxTheme: 'ice',
-      bonusEffect: 'team_shield',
-    });
-  }
-  if (petMoves.length > 0) return petMoves;
+  const matchedPets = PET_COMBO_RECIPES.filter((r) => r.matches(joined)).map((r) => r.move);
+  if (matchedPets.length > 0) return matchedPets;
   return [
     {
       name: 'Tam Tài Linh Thú Hợp Kích',
@@ -1584,6 +1715,127 @@ export interface PetGuardianBond {
   startRageBonus?: number;
   matchesUnit: (lowerName: string) => boolean;
 }
+
+export interface PetGuardianBondCatalogEntry {
+  id: string;
+  name: string;
+  icon: string;
+  requirementText: string;
+  statSummary: string;
+  skillUpgradeText: string;
+  rarityTags: ('UR' | 'SSR' | 'SR' | 'R')[];
+}
+
+export const PET_GUARDIAN_BOND_CATALOG: PetGuardianBondCatalogEntry[] = [
+  {
+    id: 'ur-tam-dai-thai-co',
+    name: 'Thái Cổ Chí Tôn Hộ Mệnh (UR×UR)',
+    icon: '👑🔥',
+    requirementText: '≥2 Thần Thú UR (Tổ Long / Phượng Hoàng / Bạch Trạch)',
+    statSummary: '+28% ATK • +25% HP • +20% DEF',
+    skillUpgradeText: 'Cường hóa Tuyệt Kỹ & Đại Chiêu cá nhân +32% uy lực & +30 Nộ khởi đầu!',
+    rarityTags: ['UR'],
+  },
+  {
+    id: 'ur-to-long-thong-ngu',
+    name: 'Tổ Long Thống Ngự (UR×SSR/SR)',
+    icon: '🐉⚡',
+    requirementText: 'Thái Cổ Tổ Long (UR) + Long Tộc (Thanh Long / Ứng Long / Xích Giao)',
+    statSummary: '+25% ATK • +18% HP',
+    skillUpgradeText: 'Long uy cộng hưởng +28% uy lực kỹ năng & khởi đầu +25 Nộ!',
+    rarityTags: ['UR', 'SSR', 'SR'],
+  },
+  {
+    id: 'ur-phuong-hoang-niet-ban',
+    name: 'Phượng Hoàng Niết Bàn Duyên (UR×SSR/SR/R)',
+    icon: '🔥🦅',
+    requirementText: 'Bất Tử Phượng Hoàng (UR) + Vũ Tộc / Hỏa Thú (Chu Tước / Đại Bằng / Loan / Ưng / Hỏa Hồ)',
+    statSummary: '+25% ATK • +15% HP',
+    skillUpgradeText: 'Phượng hỏa truyền thừa +28% uy lực kỹ năng & +20 Nộ khởi đầu!',
+    rarityTags: ['UR', 'SSR', 'SR', 'R'],
+  },
+  {
+    id: 'ur-bach-trach-thien-co',
+    name: 'Bạch Trạch Thiên Cơ Hộ Pháp (UR×SSR/SR/R)',
+    icon: '☯️✨',
+    requirementText: 'Hỗn Độn Bạch Trạch (UR) + Thụy Thú / Thủ Vệ (Kỳ Lân / Quy / Lộc / Hùng)',
+    statSummary: '+22% HP • +22% DEF',
+    skillUpgradeText: 'Bát Quái hộ thể: Khiên 25% HP đầu trận, +25 Nộ & +22% kỹ năng!',
+    rarityTags: ['UR', 'SSR', 'SR', 'R'],
+  },
+  {
+    id: 'sr-r-ho-bao-loi-phong',
+    name: 'Hổ Báo Lôi Phong (SR×R)',
+    icon: '🐯⚡',
+    requirementText: 'Bạch Hổ / Lôi Miêu (SR) + Lôi Báo / Huyết Nha / Phong Hồ (R)',
+    statSummary: '+16% ATK • +10% HP',
+    skillUpgradeText: 'Tốc chiến bạo phát: Kỹ năng cá nhân +18% uy lực!',
+    rarityTags: ['SSR', 'SR', 'R'],
+  },
+  {
+    id: 'sr-r-bang-hoa-song-tu',
+    name: 'Băng Hỏa Song Tu (SR×R)',
+    icon: '❄️🔥',
+    requirementText: 'Băng Loan / Huyền Quy (SR) + Tuyết Hồ / Băng Sương / Xích Hỏa (R)',
+    statSummary: '+15% HP • +15% DEF',
+    skillUpgradeText: 'Khởi đầu nhận Khiên 18% HP & kỹ năng cá nhân +15% uy lực!',
+    rarityTags: ['SR', 'R'],
+  },
+  {
+    id: 'long-phuong',
+    name: 'Long Phượng Hộ Mệnh',
+    icon: '🐉🔥',
+    requirementText: 'Long Tộc (Thanh Long / Ứng Long / Xích Giao) + Chu Tước',
+    statSummary: '+18% ATK • +12% HP',
+    skillUpgradeText: 'Cường hóa Tuyệt Kỹ & Đại Chiêu cá nhân +22% uy lực, khởi đầu +20 Nộ!',
+    rarityTags: ['SSR', 'SR'],
+  },
+  {
+    id: 'tu-thanh',
+    name: 'Tứ Thánh Hộ Pháp',
+    icon: '🛡️✨',
+    requirementText: '≥2 Tứ Thánh Thú (Thanh Long / Bạch Hổ / Chu Tước / Huyền Quy)',
+    statSummary: '+15% DEF • +15% HP',
+    skillUpgradeText: 'Kỹ năng cá nhân +15% uy lực & khởi đầu nhận Khiên Hộ Mệnh 18% HP!',
+    rarityTags: ['SSR', 'SR'],
+  },
+  {
+    id: 'hoa-duyen',
+    name: 'Hồng Trần Hỏa Duyên',
+    icon: '🦊🔥',
+    requirementText: 'Hồ Tộc + (Chu Tước / Kỳ Lân / Xích Giao)',
+    statSummary: '+16% ATK • +10% HP',
+    skillUpgradeText: 'Kỹ năng cá nhân +18% uy lực & khởi đầu +15 Nộ!',
+    rarityTags: ['SSR', 'SR', 'R'],
+  },
+  {
+    id: 'loi-phong',
+    name: 'Lôi Phong Song Tuyệt',
+    icon: '⚡🦅',
+    requirementText: '(Bạch Hổ / Lôi Miêu) + Kim Sí Đại Bằng',
+    statSummary: '+18% ATK • +10% DEF',
+    skillUpgradeText: 'Kỹ năng cá nhân +20% uy lực xuyên giáp!',
+    rarityTags: ['SSR', 'SR'],
+  },
+  {
+    id: 'son-lam',
+    name: 'Sơn Lâm Hộ Vệ',
+    icon: '🌿🐻',
+    requirementText: 'Linh Lộc + (Sơn Hùng / Huyền Quy / Kỳ Lân)',
+    statSummary: '+20% HP • +18% DEF',
+    skillUpgradeText: 'Khởi đầu nhận Khiên 20% HP & kỹ năng cá nhân +15% uy lực!',
+    rarityTags: ['SSR', 'SR', 'R'],
+  },
+  {
+    id: 'ngu-hanh-tuong-sinh',
+    name: 'Ngũ Hành Tương Sinh Hộ Mệnh',
+    icon: '☯️',
+    requirementText: '3 Linh Thú Khác Hệ Ngũ Hành (Bất kỳ phẩm chất)',
+    statSummary: '+12% ATK • +12% DEF • +12% HP',
+    skillUpgradeText: 'Toàn đội cường hóa kỹ năng cá nhân +12% uy lực & +10 Nộ khởi đầu!',
+    rarityTags: ['UR', 'SSR', 'SR', 'R'],
+  },
+];
 
 export function resolvePetGuardianBonds(petNames: string[]): PetGuardianBond[] {
   if (petNames.length < 2) return [];

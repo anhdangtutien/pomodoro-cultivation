@@ -239,6 +239,204 @@ async fn authentik_desktop_oauth(
         .map_err(|_| "Quá thời gian chờ đăng nhập Authentik (3 phút).".to_string())?
 }
 
+#[tauri::command]
+async fn download_and_install_update(
+    app: tauri::AppHandle,
+    download_url: String,
+    asset_name: String,
+) -> Result<(), String> {
+    use tauri::Emitter;
+    use tokio::io::AsyncWriteExt;
+
+    let allowed_prefix = download_url.starts_with("https://github.com/anhdangtutien/pomodoro-cultivation/")
+        || download_url.starts_with("https://objects.githubusercontent.com/")
+        || download_url.starts_with("https://release-assets.githubusercontent.com/");
+    if !allowed_prefix {
+        return Err("Nguồn tải cập nhật không hợp lệ.".to_string());
+    }
+
+    let raw_name = asset_name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("PomodoroCultivation-setup.exe");
+    let sanitized: String = raw_name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-' || *c == '_')
+        .collect();
+    let safe_name = if sanitized.is_empty() {
+        "PomodoroCultivation-setup.exe".to_string()
+    } else {
+        sanitized
+    };
+
+    let dest_path = std::env::temp_dir().join(&safe_name);
+
+    let client = reqwest::Client::builder()
+        .user_agent("PomodoroCultivation-Updater/1.0.3")
+        .build()
+        .map_err(|e| format!("Không thể khởi tạo kết nối tải bản cập nhật: {}", e))?;
+
+    let mut resp = client
+        .get(&download_url)
+        .send()
+        .await
+        .map_err(|e| format!("Không thể tải bản cập nhật: {}", e))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Máy chủ tải bản cập nhật trả về lỗi HTTP {}.", resp.status()));
+    }
+
+    let total = resp.content_length().unwrap_or(0);
+    let mut file = tokio::fs::File::create(&dest_path)
+        .await
+        .map_err(|e| format!("Không thể tạo tệp tạm để cập nhật: {}", e))?;
+
+    let mut downloaded: u64 = 0;
+    let mut last_percent: i64 = -1;
+    let mut last_emit_bytes: u64 = 0;
+
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| format!("Lỗi trong lúc tải dữ liệu cập nhật: {}", e))?
+    {
+        file.write_all(&chunk)
+            .await
+            .map_err(|e| format!("Lỗi ghi tệp cập nhật: {}", e))?;
+        downloaded += chunk.len() as u64;
+
+        let percent = if total > 0 {
+            ((downloaded.saturating_mul(100)) / total).min(100) as u64
+        } else {
+            0
+        };
+
+        if percent as i64 != last_percent || downloaded.saturating_sub(last_emit_bytes) >= 262_144 {
+            last_percent = percent as i64;
+            last_emit_bytes = downloaded;
+            let _ = app.emit(
+                "update-download-progress",
+                serde_json::json!({
+                    "downloaded": downloaded,
+                    "total": total,
+                    "percent": percent,
+                    "stage": "downloading"
+                }),
+            );
+        }
+    }
+
+    file.flush()
+        .await
+        .map_err(|e| format!("Không thể hoàn tất tệp cập nhật: {}", e))?;
+    drop(file);
+
+    let _ = app.emit(
+        "update-download-progress",
+        serde_json::json!({
+            "downloaded": downloaded,
+            "total": total.max(downloaded),
+            "percent": 100,
+            "stage": "installing"
+        }),
+    );
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        let current_exe = std::env::current_exe()
+            .map_err(|e| format!("Không xác định được đường dẫn ứng dụng hiện tại: {}", e))?;
+        let pid = std::process::id();
+        let escape_ps = |s: &str| s.replace('\'', "''");
+
+        let installer_ps = escape_ps(&dest_path.to_string_lossy());
+        let current_exe_ps = escape_ps(&current_exe.to_string_lossy());
+        let ps_path = std::env::temp_dir().join("pomodoro_silent_update.ps1");
+        let ps_self_ps = escape_ps(&ps_path.to_string_lossy());
+        let lower_name = safe_name.to_ascii_lowercase();
+
+        let install_step = if lower_name.ends_with("-setup.exe") {
+            r#"
+Start-Process -FilePath $installer -ArgumentList '/S' -Wait
+$targetExe = Join-Path $env:LOCALAPPDATA 'Pomodoro Cultivation\Pomodoro Cultivation.exe'
+if (Test-Path $targetExe) {
+  Start-Process -FilePath $targetExe
+} elseif (Test-Path $currentExe) {
+  Start-Process -FilePath $currentExe
+}
+"#
+        } else if lower_name.ends_with(".msi") {
+            r#"
+Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$installer`"", '/qn', '/norestart') -Wait
+$targetExe = Join-Path $env:LOCALAPPDATA 'Pomodoro Cultivation\Pomodoro Cultivation.exe'
+if (Test-Path $targetExe) {
+  Start-Process -FilePath $targetExe
+} elseif (Test-Path $currentExe) {
+  Start-Process -FilePath $currentExe
+}
+"#
+        } else {
+            r#"
+Copy-Item -Path $installer -Destination $currentExe -Force
+Start-Process -FilePath $currentExe
+"#
+        };
+
+        let ps_script = format!(
+            "$ErrorActionPreference = 'SilentlyContinue'\n\
+$installer = '{installer}'\n\
+$currentExe = '{current_exe}'\n\
+$selfScript = '{self_script}'\n\
+Wait-Process -Id {pid} -ErrorAction SilentlyContinue\n\
+Start-Sleep -Milliseconds 500\n\
+{install_step}\n\
+Remove-Item -Path $installer -Force -ErrorAction SilentlyContinue\n\
+Remove-Item -Path $selfScript -Force -ErrorAction SilentlyContinue\n",
+            installer = installer_ps,
+            current_exe = current_exe_ps,
+            self_script = ps_self_ps,
+            pid = pid,
+            install_step = install_step,
+        );
+
+        std::fs::write(&ps_path, ps_script)
+            .map_err(|e| format!("Không thể tạo script cập nhật tự động: {}", e))?;
+
+        std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-WindowStyle",
+                "Hidden",
+                "-File",
+                &ps_path.to_string_lossy(),
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| format!("Không thể chạy tiến trình tự động cập nhật: {}", e))?;
+
+        app.exit(0);
+        return Ok(());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&dest_path)
+            .spawn()
+            .map_err(|e| format!("Không thể mở gói cài đặt macOS: {}", e))?;
+        return Ok(());
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        Err("Hệ điều hành hiện tại chưa hỗ trợ cài đặt tự động trong app.".to_string())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -251,7 +449,8 @@ pub fn run() {
             evolve_gu_command,
             feed_pet_command,
             perform_realm_breakthrough,
-            authentik_desktop_oauth
+            authentik_desktop_oauth,
+            download_and_install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
