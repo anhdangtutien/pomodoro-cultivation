@@ -1,14 +1,23 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { PlayerProfile, Faction } from '../types';
-import { StoryBoss } from '../data/storyEngine';
+import { StoryBoss, getMaTinhPenalty } from '../data/storyEngine';
 import {
   getUnitSkillKit,
   getUnitVfxTheme,
-  resolveTeamCombo,
+  getUnitFiveElement,
+  getElementAdvantage,
+  FIVE_ELEMENT_META,
+  FiveElement,
+  resolveAllTeamCombos,
+  resolvePetGuardianBonds,
   UnitSkillKit,
   VfxTheme,
 } from '../data/combatSkills';
 import { getPetArt, getGuArt } from '../utils/petAssets';
+import { AnimatedUnitSprite } from './AnimatedUnitSprite';
+import { BattleVfxCanvas, VfxBurstEvent, resolveUnitVfxStyle } from './BattleVfxCanvas';
+import { sfx } from '../utils/soundEngine';
 import {
   Swords,
   Shield,
@@ -20,6 +29,8 @@ import {
   Crosshair,
   Star,
   Flame,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -37,6 +48,12 @@ export interface CustomEnemySpec {
   ultName?: string;
 }
 
+export interface BattleVictoryStats {
+  turnsUsed: number;
+  minHpRatio: number; // 0..1 (tỉ lệ HP thấp nhất trong toàn đội hình người chơi)
+  deaths: number;
+}
+
 interface TopDownBossArenaProps {
   profile: PlayerProfile;
   boss: StoryBoss;
@@ -44,14 +61,14 @@ interface TopDownBossArenaProps {
   arenaBadge?: string;
   victoryTitle?: string;
   victorySubtitle?: string;
-  onVictory: () => void;
+  onVictory: (stats?: BattleVictoryStats) => void;
   onDefeat: () => void;
   onExit: () => void;
 }
 
 interface BattleUnit {
   id: string;
-  slotIndex: number; // 0, 1, 2
+  slotIndex: number; // 0: Tiền Phong, 1: Trung Quân, 2: Hậu Vệ
   name: string;
   subtitle: string;
   artSrc: string;
@@ -61,11 +78,15 @@ interface BattleUnit {
   shield: number;
   atk: number;
   def: number;
-  rage: number; // 0..100
+  rage: number;
   poisonTurns: number;
+  frozenTurns: number;
+  stunTurns: number;
+  armorBreakTurns: number;
   isBoss?: boolean;
   kit: UnitSkillKit;
   vfxTheme: VfxTheme;
+  element: FiveElement;
 }
 
 interface FloatingPopup {
@@ -84,10 +105,29 @@ interface ActiveVfxBanner {
   portraits: Array<{ src: string; filter?: string; name: string }>;
 }
 
+// Tọa độ phần trăm trên sân đấu World Art Top-Down 3/4 (trái cho đội ta, phải cho đội địch — căn giữa thoáng, không khuất mép)
+const PLAYER_ISO_POS: Array<{ left: number; top: number; role: string; bonus: string }> = [
+  { left: 32, top: 62, role: 'Tiền Phong', bonus: '+15% DEF' },
+  { left: 21, top: 48, role: 'Trung Quân', bonus: '+10% ATK' },
+  { left: 21, top: 73, role: 'Hậu Vệ', bonus: '+15% Crit' },
+];
+
+const ENEMY_ISO_POS: Array<{ left: number; top: number }> = [
+  { left: 68, top: 58 },
+  { left: 79, top: 44 },
+  { left: 79, top: 70 },
+];
+
 function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
   const isNguThu = profile.faction === 'NguThu';
   const streakBonus = profile.current_streak_days * 8;
   const tuViAtkBonus = Math.floor(profile.tu_vi_exp / 45);
+
+  const maPenalty = getMaTinhPenalty(profile.story?.ma_tinh || 0);
+  const applySlotBonus = (slotIdx: number, atk: number, def: number) => ({
+    atk: Math.round((slotIdx === 1 ? atk * 1.1 : atk) * maPenalty.atkMult),
+    def: Math.round((slotIdx === 0 ? def * 1.15 : def) * maPenalty.defMult),
+  });
 
   if (!isNguThu) {
     const gus = profile.active_gus.slice(0, 3);
@@ -107,11 +147,15 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
           maxHp,
           shield: kit.passiveType === 'thorns' ? Math.round(maxHp * 0.2) : 0,
           atk: 34 + tuViAtkBonus,
-          def: 12,
+          def: 14,
           rage: kit.passiveType === 'rage_boost' ? 50 : 30,
           poisonTurns: 0,
+          frozenTurns: 0,
+          stunTurns: 0,
+          armorBreakTurns: 0,
           kit,
           vfxTheme: getUnitVfxTheme('Nguyệt Quang Cổ', 'CoSu'),
+          element: getUnitFiveElement('Nguyệt Quang Cổ', 'CoSu'),
         },
       ];
     }
@@ -119,6 +163,11 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
       const art = getGuArt(g.name);
       const kit = getUnitSkillKit(g.name, 'CoSu', g.skill_name);
       const maxHp = Math.max(150, 110 + g.hp_bonus * 2 + streakBonus);
+      const boosted = applySlotBonus(
+        idx,
+        Math.max(24, 18 + g.atk_bonus + tuViAtkBonus),
+        Math.max(10, 6 + g.def_bonus)
+      );
       return {
         id: `p-${idx}`,
         slotIndex: idx,
@@ -129,12 +178,16 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
         hp: maxHp,
         maxHp,
         shield: kit.passiveType === 'thorns' ? Math.round(maxHp * 0.2) : 0,
-        atk: Math.max(24, 18 + g.atk_bonus + tuViAtkBonus),
-        def: Math.max(10, 6 + g.def_bonus),
+        atk: boosted.atk,
+        def: boosted.def,
         rage: kit.passiveType === 'rage_boost' ? 50 : 25,
         poisonTurns: 0,
+        frozenTurns: 0,
+        stunTurns: 0,
+        armorBreakTurns: 0,
         kit,
         vfxTheme: getUnitVfxTheme(g.name, 'CoSu'),
+        element: getUnitFiveElement(g.name, 'CoSu'),
       };
     });
   } else {
@@ -155,34 +208,83 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
           maxHp,
           shield: kit.passiveType === 'thorns' ? Math.round(maxHp * 0.2) : 0,
           atk: 32 + tuViAtkBonus,
-          def: 13,
+          def: 15,
           rage: kit.passiveType === 'rage_boost' ? 50 : 30,
           poisonTurns: 0,
+          frozenTurns: 0,
+          stunTurns: 0,
+          armorBreakTurns: 0,
           kit,
           vfxTheme: getUnitVfxTheme('Hỏa Hồ', 'NguThu'),
+          element: getUnitFiveElement('Hỏa Hồ', 'NguThu'),
         },
       ];
     }
+    const petNames = pets.map((p) => p.name || p.species);
+    const activeBonds = resolvePetGuardianBonds(petNames);
+
     return pets.map((p, idx) => {
-      const art = getPetArt(p.species);
-      const kit = getUnitSkillKit(p.species || p.name, 'NguThu', p.skill_name);
-      const maxHp = Math.max(160, p.hp * 2 + streakBonus);
+      const displayName = p.name || p.species;
+      const lowerName = displayName.toLowerCase();
+      const art = getPetArt(p.name || p.species, p.evolution_stage);
+      const baseKit = getUnitSkillKit(p.species || p.name, 'NguThu', p.skill_name);
+
+      // Cộng dồn buff chỉ số cá nhân & cường hóa kỹ năng cá nhân từ Liên Kết Hộ Mệnh Linh Thú!
+      let hpMult = 1;
+      let atkMult = 1;
+      let defMult = 1;
+      let skillMultBonus = 0;
+      let startShieldPct = baseKit.passiveType === 'thorns' ? 0.2 : 0;
+      let startRage = baseKit.passiveType === 'rage_boost' ? 50 : 25;
+
+      for (const bond of activeBonds) {
+        if (bond.matchesUnit(lowerName)) {
+          hpMult += bond.hpPct;
+          atkMult += bond.atkPct;
+          defMult += bond.defPct;
+          skillMultBonus += bond.skillMultBonus;
+          if (bond.startShieldPct) startShieldPct += bond.startShieldPct;
+          if (bond.startRageBonus) startRage = Math.min(100, startRage + bond.startRageBonus);
+        }
+      }
+
+      const kit: UnitSkillKit =
+        skillMultBonus > 0
+          ? {
+              ...baseKit,
+              skillMult: Number((baseKit.skillMult + skillMultBonus).toFixed(2)),
+              ultMult: Number((baseKit.ultMult + skillMultBonus).toFixed(2)),
+              skillDesc: `${baseKit.skillDesc} (✨ Hộ Mệnh +${Math.round(skillMultBonus * 100)}%)`,
+              ultDesc: `${baseKit.ultDesc} (✨ Hộ Mệnh +${Math.round(skillMultBonus * 100)}%)`,
+            }
+          : baseKit;
+
+      const maxHp = Math.round(Math.max(160, p.hp * 2 + streakBonus) * hpMult);
+      const boosted = applySlotBonus(
+        idx,
+        Math.round(Math.max(24, p.atk + tuViAtkBonus) * atkMult),
+        Math.round(Math.max(10, p.def) * defMult)
+      );
       return {
         id: `p-${idx}`,
         slotIndex: idx,
-        name: p.name || p.species,
+        name: displayName,
         subtitle: `Lv.${p.level} • ${p.rarity}`,
         artSrc: art.src,
         artFilter: art.filter,
         hp: maxHp,
         maxHp,
-        shield: kit.passiveType === 'thorns' ? Math.round(maxHp * 0.2) : 0,
-        atk: Math.max(24, p.atk + tuViAtkBonus),
-        def: Math.max(10, p.def),
-        rage: kit.passiveType === 'rage_boost' ? 50 : 25,
+        shield: Math.round(maxHp * startShieldPct),
+        atk: boosted.atk,
+        def: boosted.def,
+        rage: startRage,
         poisonTurns: 0,
+        frozenTurns: 0,
+        stunTurns: 0,
+        armorBreakTurns: 0,
         kit,
         vfxTheme: getUnitVfxTheme(p.species || p.name, 'NguThu'),
+        element: getUnitFiveElement(p.species || p.name, 'NguThu'),
       };
     });
   }
@@ -191,8 +293,7 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
 function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): BattleUnit[] {
   if (customEnemies && customEnemies.length > 0) {
     return customEnemies.map((ce) => {
-      const art =
-        ce.faction === 'NguThu' ? getPetArt(ce.unitSpecies) : getGuArt(ce.unitSpecies);
+      const art = ce.faction === 'NguThu' ? getPetArt(ce.unitSpecies) : getGuArt(ce.unitSpecies);
       const kit = getUnitSkillKit(ce.unitSpecies, ce.faction, ce.skillName);
       return {
         id: `e-${ce.slotIndex}`,
@@ -208,6 +309,9 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
         def: ce.def,
         rage: ce.isBoss ? 25 : 10,
         poisonTurns: 0,
+        frozenTurns: 0,
+        stunTurns: 0,
+        armorBreakTurns: 0,
         isBoss: ce.isBoss,
         kit: {
           ...kit,
@@ -215,12 +319,12 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
           ultName: ce.ultName || kit.ultName,
         },
         vfxTheme: getUnitVfxTheme(ce.unitSpecies, ce.faction),
+        element: getUnitFiveElement(ce.unitSpecies, ce.faction),
       };
     });
   }
 
-  const bossArt =
-    boss.faction === 'NguThu' ? getPetArt(boss.unitName) : getGuArt(boss.unitName);
+  const bossArt = boss.faction === 'NguThu' ? getPetArt(boss.unitName) : getGuArt(boss.unitName);
   const bossKit = getUnitSkillKit(boss.unitName, boss.faction, boss.skillName);
 
   const mainBoss: BattleUnit = {
@@ -237,13 +341,13 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
     def: boss.def,
     rage: 20,
     poisonTurns: 0,
+    frozenTurns: 0,
+    stunTurns: 0,
+    armorBreakTurns: 0,
     isBoss: true,
-    kit: {
-      ...bossKit,
-      skillName: boss.skillName,
-      ultName: boss.ultimateName,
-    },
+    kit: { ...bossKit, skillName: boss.skillName, ultName: boss.ultimateName },
     vfxTheme: getUnitVfxTheme(boss.unitName, boss.faction),
+    element: getUnitFiveElement(boss.unitName, boss.faction),
   };
 
   const team: BattleUnit[] = [];
@@ -264,8 +368,12 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
       def: Math.round(boss.def * 0.8),
       rage: 0,
       poisonTurns: 0,
+      frozenTurns: 0,
+      stunTurns: 0,
+      armorBreakTurns: 0,
       kit: getUnitSkillKit('Thiết Bì Cổ', 'CoSu'),
       vfxTheme: 'ice',
+      element: 'Thuy',
     });
   }
 
@@ -288,63 +396,32 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
       def: Math.round(boss.def * 0.75),
       rage: 0,
       poisonTurns: 0,
+      frozenTurns: 0,
+      stunTurns: 0,
+      armorBreakTurns: 0,
       kit: getUnitSkillKit('Hỏa Hồ', 'NguThu'),
       vfxTheme: 'blood',
+      element: 'Hoa',
     });
   }
 
   return team;
 }
 
-function getThemeColors(theme: VfxTheme): {
-  bg: string;
-  border: string;
-  text: string;
-  glow: string;
-} {
+function getThemeColors(theme: VfxTheme) {
   switch (theme) {
     case 'fire':
-      return {
-        bg: 'from-orange-600/45 via-red-600/35 to-amber-500/20',
-        border: 'border-orange-400',
-        text: 'text-amber-200',
-        glow: 'rgba(249,115,22,0.7)',
-      };
+      return { bg: 'from-orange-600/45 via-red-600/35 to-amber-500/20', border: 'border-orange-400', text: 'text-amber-200', glow: 'rgba(249,115,22,0.8)', hex: '#fb923c' };
     case 'lightning':
-      return {
-        bg: 'from-purple-600/45 via-indigo-600/35 to-amber-400/25',
-        border: 'border-amber-300',
-        text: 'text-yellow-200',
-        glow: 'rgba(168,85,247,0.75)',
-      };
+      return { bg: 'from-purple-600/45 via-indigo-600/35 to-amber-400/25', border: 'border-amber-300', text: 'text-yellow-200', glow: 'rgba(168,85,247,0.8)', hex: '#fde047' };
     case 'ice':
-      return {
-        bg: 'from-cyan-500/45 via-sky-600/35 to-blue-900/30',
-        border: 'border-cyan-300',
-        text: 'text-cyan-100',
-        glow: 'rgba(34,211,238,0.7)',
-      };
+      return { bg: 'from-cyan-500/45 via-sky-600/35 to-blue-900/30', border: 'border-cyan-300', text: 'text-cyan-100', glow: 'rgba(34,211,238,0.8)', hex: '#38bdf8' };
     case 'blood':
-      return {
-        bg: 'from-rose-700/50 via-purple-900/40 to-red-950/30',
-        border: 'border-rose-400',
-        text: 'text-rose-200',
-        glow: 'rgba(225,29,72,0.75)',
-      };
+      return { bg: 'from-rose-700/50 via-purple-900/40 to-red-950/30', border: 'border-rose-400', text: 'text-rose-200', glow: 'rgba(225,29,72,0.8)', hex: '#fb7185' };
     case 'time':
-      return {
-        bg: 'from-emerald-500/40 via-amber-500/35 to-teal-900/30',
-        border: 'border-emerald-300',
-        text: 'text-emerald-100',
-        glow: 'rgba(16,185,129,0.7)',
-      };
+      return { bg: 'from-emerald-500/40 via-amber-500/35 to-teal-900/30', border: 'border-emerald-300', text: 'text-emerald-100', glow: 'rgba(16,185,129,0.8)', hex: '#34d399' };
     default:
-      return {
-        bg: 'from-amber-500/45 via-rose-500/30 to-slate-900/30',
-        border: 'border-amber-300',
-        text: 'text-amber-100',
-        glow: 'rgba(245,158,11,0.7)',
-      };
+      return { bg: 'from-amber-500/45 via-rose-500/30 to-slate-900/30', border: 'border-amber-300', text: 'text-amber-100', glow: 'rgba(245,158,11,0.8)', hex: '#fbbf24' };
   }
 }
 
@@ -361,9 +438,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
 }) => {
   const isNguThu = profile.faction === 'NguThu';
   const [playerTeam, setPlayerTeam] = useState<BattleUnit[]>(() => buildPlayerTeam(profile));
-  const [enemyTeam, setEnemyTeam] = useState<BattleUnit[]>(() =>
-    buildEnemyTeam(boss, customEnemies)
-  );
+  const [enemyTeam, setEnemyTeam] = useState<BattleUnit[]>(() => buildEnemyTeam(boss, customEnemies));
 
   const [turnSide, setTurnSide] = useState<'player' | 'enemy'>('player');
   const [turnNumber, setTurnNumber] = useState(1);
@@ -371,39 +446,114 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
   const [actedPlayerIds, setActedPlayerIds] = useState<string[]>([]);
   const [selectedTargetId, setSelectedTargetId] = useState<string>('e-1');
 
-  const [comboGauge, setComboGauge] = useState<number>(35);
+  const [comboGauge, setComboGauge] = useState<number>(40);
   const [isAnimating, setIsAnimating] = useState(false);
   const [attackingIds, setAttackingIds] = useState<string[]>([]);
   const [hitIds, setHitIds] = useState<string[]>([]);
   const [activeVfx, setActiveVfx] = useState<ActiveVfxBanner | null>(null);
+  const [impactFlash, setImpactFlash] = useState(false);
   const [arenaShake, setArenaShake] = useState(false);
+  const [vfxEvents, setVfxEvents] = useState<VfxBurstEvent[]>([]);
+  const [dashTargetMap, setDashTargetMap] = useState<Record<string, { left: number; top: number }>>({});
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
   const [battleLog, setBattleLog] = useState<string>(
-    `⚔️ ${arenaBadge || `Ải ${boss.stageNumber}`} khai chiến! Chọn Tuyệt Kỹ, Đại Chiêu hoặc tích Chân Nguyên Hợp Kích!`
+    `⚔️ ${arenaBadge || `Ải ${boss.stageNumber}`} khai chiến! Chú ý Ngũ Hành Tương Khắc (+30% sát thương)!`
   );
   const [phase, setPhase] = useState<'fighting' | 'won' | 'lost'>('fighting');
   const [autoBattle, setAutoBattle] = useState(false);
+  const [muted, setMuted] = useState(sfx.isMuted());
 
   const popupCounterRef = useRef(1);
 
   const alivePlayerUnits = playerTeam.filter((u) => u.hp > 0);
-  const teamCombo = resolveTeamCombo(
+  const teamCombos = resolveAllTeamCombos(
     alivePlayerUnits.map((u) => u.name),
     profile.faction
   );
+  const [selectedComboIdx, setSelectedComboIdx] = useState(0);
+  const teamCombo = teamCombos[selectedComboIdx] || teamCombos[0] || null;
 
   const addPopup = (side: 'player' | 'enemy', slotIndex: number, text: string, color: string) => {
     const id = popupCounterRef.current++;
     setPopups((prev) => [...prev, { id, side, slotIndex, text, color }]);
     setTimeout(() => {
       setPopups((prev) => prev.filter((p) => p.id !== id));
-    }, 950);
+    }, 1050);
+  };
+
+  const triggerImpactFrame = (heavy = false) => {
+    setImpactFlash(true);
+    setArenaShake(true);
+    setTimeout(() => setImpactFlash(false), heavy ? 130 : 80);
+    setTimeout(() => setArenaShake(false), 360);
+  };
+
+  const triggerBeam = (
+    _fromSide: 'player' | 'enemy',
+    _fromSlot: number,
+    _toSide: 'player' | 'enemy',
+    _toSlot: number,
+    _color: string
+  ) => {
+    // Đã bỏ đường line cứng khi tấn công — dùng 2D Dash Lunge + 60fps Canvas VFX!
+  };
+
+  const triggerCanvasVfx = (
+    unitName: string,
+    theme: VfxTheme,
+    tier: 'basic' | 'skill' | 'ult' | 'combo',
+    fromSide: 'player' | 'enemy',
+    fromSlot: number,
+    toSide: 'player' | 'enemy',
+    toSlots: number[]
+  ) => {
+    const f = fromSide === 'player' ? PLAYER_ISO_POS[fromSlot] : ENEMY_ISO_POS[fromSlot];
+    if (!f) return;
+    const style = resolveUnitVfxStyle(unitName, theme);
+    const newEvents: VfxBurstEvent[] = [];
+    for (const s of toSlots) {
+      const t = toSide === 'player' ? PLAYER_ISO_POS[s] : ENEMY_ISO_POS[s];
+      if (!t) continue;
+      newEvents.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        style,
+        tier,
+        fromX: f.left,
+        fromY: f.top,
+        toX: t.left,
+        toY: t.top,
+      });
+    }
+    if (newEvents.length === 0) return;
+    setVfxEvents((prev) => [...prev.slice(-12), ...newEvents]);
+  };
+
+  const triggerDashLunge = (
+    unitId: string,
+    fromSide: 'player' | 'enemy',
+    fromSlot: number,
+    toSide: 'player' | 'enemy',
+    toSlot: number,
+    durationMs = 460
+  ) => {
+    const f = fromSide === 'player' ? PLAYER_ISO_POS[fromSlot] : ENEMY_ISO_POS[fromSlot];
+    const t = toSide === 'player' ? PLAYER_ISO_POS[toSlot] : ENEMY_ISO_POS[toSlot];
+    if (!f || !t) return;
+    const lungeLeft = f.left + (t.left - f.left) * 0.42;
+    const lungeTop = f.top + (t.top - f.top) * 0.42;
+    setDashTargetMap((prev) => ({ ...prev, [unitId]: { left: lungeLeft, top: lungeTop } }));
+    setTimeout(() => {
+      setDashTargetMap((prev) => {
+        const next = { ...prev };
+        delete next[unitId];
+        return next;
+      });
+    }, durationMs);
   };
 
   const triggerCinematicVfx = (banner: ActiveVfxBanner, durationMs = 950) => {
     setActiveVfx(banner);
-    setArenaShake(true);
-    setTimeout(() => setArenaShake(false), 450);
+    triggerImpactFrame(true);
     setTimeout(() => setActiveVfx(null), durationMs);
   };
 
@@ -423,6 +573,13 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
       : playerTeam.find((u) => u.hp > 0 && !actedPlayerIds.includes(u.id)) ||
         playerTeam.find((u) => u.hp > 0);
 
+  const computeVictoryStats = (team: BattleUnit[]): BattleVictoryStats => {
+    const deaths = team.filter((u) => u.hp <= 0).length;
+    const minHpRatio =
+      team.length > 0 ? Math.min(...team.map((u) => Math.max(0, u.hp) / Math.max(1, u.maxHp))) : 1;
+    return { turnsUsed: turnNumber, minHpRatio, deaths };
+  };
+
   const finishPlayerUnitTurn = (
     actedId: string,
     nextPlayerTeam: BattleUnit[],
@@ -430,9 +587,10 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
   ) => {
     if (nextEnemyTeam.every((e) => e.hp <= 0)) {
       setPhase('won');
-      confetti({ particleCount: 160, spread: 95, origin: { y: 0.5 } });
+      sfx.playVictory();
+      confetti({ particleCount: 170, spread: 100, origin: { y: 0.5 } });
       setBattleLog(`🏆 Toàn thắng trước ${boss.bossName}!`);
-      setTimeout(onVictory, 1100);
+      setTimeout(() => onVictory(computeVictoryStats(nextPlayerTeam)), 1150);
       return;
     }
 
@@ -451,60 +609,82 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
     }
   };
 
-  // =========================================================================
-  // THI TRIỂN SÁT CHIÊU HỢP KÍCH (COMBO CỔ TRÙNG / TRẬN PHÁP LINH THÚ)
-  // =========================================================================
+  // SÁT CHIÊU HỢP KÍCH (COMBO MOVE)
   const executeTeamCombo = () => {
-    if (
-      isAnimating ||
-      turnSide !== 'player' ||
-      phase !== 'fighting' ||
-      !teamCombo ||
-      comboGauge < 100
-    ) {
+    if (isAnimating || turnSide !== 'player' || phase !== 'fighting' || !teamCombo || comboGauge < 100) {
       return;
     }
 
     setIsAnimating(true);
     setComboGauge(0);
+    sfx.playCombo();
 
     const nextPlayers = playerTeam.map((u) => ({ ...u }));
     const nextEnemies = enemyTeam.map((e) => ({ ...e }));
     const aliveAllies = nextPlayers.filter((u) => u.hp > 0);
     const aliveEnemies = nextEnemies.filter((e) => e.hp > 0);
 
-    setAttackingIds(aliveAllies.map((a) => a.id));
+    // Chỉ những đơn vị thuộc cặp Song Cổ (2 con) hoặc Tam Cổ (3 con) mới tham gia ra đòn!
+    let comboActors = aliveAllies;
+    if (teamCombo.participantKeywords && teamCombo.participantKeywords.length > 0) {
+      const matched = aliveAllies.filter((u) => {
+        const lower = u.name.toLowerCase();
+        return teamCombo.participantKeywords!.some((kw) => lower.includes(kw));
+      });
+      if (matched.length >= 2) {
+        comboActors = teamCombo.maxParticipants
+          ? matched.slice(0, teamCombo.maxParticipants)
+          : matched;
+      }
+    }
+
+    setAttackingIds(comboActors.map((a) => a.id));
     triggerCinematicVfx(
       {
         kind: 'combo',
         title: teamCombo.name,
-        subtitle: teamCombo.subtitle,
+        subtitle: `${teamCombo.subtitle} (${comboActors.map((a) => a.name).join(' + ')})`,
         theme: teamCombo.vfxTheme,
-        portraits: aliveAllies.map((a) => ({ src: a.artSrc, filter: a.artFilter, name: a.name })),
+        portraits: comboActors.map((a) => ({ src: a.artSrc, filter: a.artFilter, name: a.name })),
       },
       1150
     );
 
-    const avgAtk =
-      aliveAllies.reduce((sum, a) => sum + a.atk, 0) / Math.max(1, aliveAllies.length);
+    const avgAtk = comboActors.reduce((sum, a) => sum + a.atk, 0) / Math.max(1, comboActors.length);
     const hitList: string[] = [];
     let totalDealt = 0;
 
     setTimeout(() => {
-      aliveEnemies.forEach((foe) => {
-        const defFactor = teamCombo.bonusEffect === 'pierce_rage' ? 0.14 : 0.25;
-        const raw = avgAtk * teamCombo.mult * (0.96 + Math.random() * 0.12);
-        const dmg = Math.max(30, Math.round(raw - foe.def * defFactor));
-        foe.hp = Math.max(0, foe.hp - dmg);
-        if (teamCombo.bonusEffect === 'poison_lifesteal') {
-          foe.poisonTurns = Math.max(foe.poisonTurns, 3);
+      triggerImpactFrame(true);
+      const leadAlly = comboActors[0];
+      if (leadAlly) {
+        triggerCanvasVfx(
+          leadAlly.name,
+          teamCombo.vfxTheme,
+          'combo',
+          'player',
+          leadAlly.slotIndex,
+          'enemy',
+          aliveEnemies.map((e) => e.slotIndex)
+        );
+      }
+      comboActors.forEach((a) => {
+        if (aliveEnemies[0]) {
+          triggerDashLunge(a.id, 'player', a.slotIndex, 'enemy', aliveEnemies[0].slotIndex, 550);
         }
+      });
+      aliveEnemies.forEach((foe) => {
+        const defFactor = teamCombo.bonusEffect === 'pierce_rage' ? 0.12 : 0.24;
+        const raw = avgAtk * teamCombo.mult * (0.96 + Math.random() * 0.12);
+        const dmg = Math.max(32, Math.round(raw - foe.def * defFactor));
+        foe.hp = Math.max(0, foe.hp - dmg);
+        if (teamCombo.bonusEffect === 'poison_lifesteal') foe.poisonTurns = Math.max(foe.poisonTurns, 3);
+        if (teamCombo.vfxTheme === 'ice') foe.frozenTurns = Math.max(foe.frozenTurns, 1);
         totalDealt += dmg;
         hitList.push(foe.id);
         addPopup('enemy', foe.slotIndex, `🔥 COMBO -${dmg}!`, '#fde047');
       });
 
-      // Hiệu ứng phụ đặc biệt của Sát Chiêu Hợp Kích
       if (teamCombo.bonusEffect === 'poison_lifesteal') {
         const healEach = Math.max(18, Math.round((totalDealt * 0.35) / aliveAllies.length));
         aliveAllies.forEach((a) => {
@@ -527,24 +707,24 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
       setHitIds(hitList);
       setPlayerTeam(nextPlayers);
       setEnemyTeam(nextEnemies);
-      setBattleLog(`🔥 SÁT CHIÊU HỢP KÍCH [${teamCombo.name}] bùng nổ gây ${totalDealt} sát thương toàn sân!`);
+      setBattleLog(`🔥 SÁT CHIÊU HỢP KÍCH [${teamCombo.name}] gây ${totalDealt} sát thương toàn sân!`);
 
       setTimeout(() => {
         setAttackingIds([]);
         setHitIds([]);
         if (nextEnemies.every((e) => e.hp <= 0)) {
           setPhase('won');
-          confetti({ particleCount: 180, spread: 105, origin: { y: 0.5 } });
-          setTimeout(onVictory, 1000);
+          sfx.playVictory();
+          confetti({ particleCount: 190, spread: 105, origin: { y: 0.5 } });
+          setTimeout(() => onVictory(computeVictoryStats(nextPlayers)), 1250);
         } else {
-          // Hợp kích không tốn lượt đánh của đơn vị hiện tại!
           setIsAnimating(false);
         }
-      }, 650);
-    }, 380);
+      }, 950);
+    }, 450);
   };
 
-  // Thực hiện 1 chiêu thức của đơn vị đang tới lượt
+  // HÀNH ĐỘNG ĐƠN VỊ NGƯỜI CHƠI
   const executePlayerSkill = (skillType: 'basic' | 'skill' | 'guard' | 'ult') => {
     if (isAnimating || turnSide !== 'player' || phase !== 'fighting' || !currentActor) return;
     if (skillType === 'skill' && currentActor.rage < 35) return;
@@ -561,6 +741,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
     const extraRage = kit.passiveType === 'rage_boost' ? 15 : 0;
 
     if (skillType === 'guard') {
+      sfx.playShield();
       const shieldGain = Math.round(actor.maxHp * 0.28);
       const healGain = Math.round(actor.maxHp * 0.14);
       actor.shield += shieldGain;
@@ -574,12 +755,12 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
       setTimeout(() => {
         setAttackingIds([]);
         finishPlayerUnitTurn(actor.id, nextPlayers, nextEnemies);
-      }, 480);
+      }, 700);
       return;
     }
 
-    // Nếu tung ĐẠI CHIÊU (ULTI) -> Bật hiệu ứng cắt cảnh đặc biệt!
     if (skillType === 'ult') {
+      sfx.playUltimate();
       triggerCinematicVfx(
         {
           kind: 'ult',
@@ -588,31 +769,47 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           theme: actor.vfxTheme,
           portraits: [{ src: actor.artSrc, filter: actor.artFilter, name: actor.name }],
         },
-        950
+        1200
       );
+    } else {
+      sfx.playSlash();
     }
 
-    const delayHit = skillType === 'ult' ? 340 : 60;
+    const delayHit = skillType === 'ult' ? 420 : 180;
+    const themeHex = getThemeColors(actor.vfxTheme).hex;
+
+    const activeEffect =
+      skillType === 'ult' ? kit.ultEffect : skillType === 'skill' ? kit.skillEffect : 'damage';
+    const isAoe = skillType === 'ult' && kit.ultIsAoe;
+    const primaryTarget =
+      nextEnemies.find((e) => e.id === selectedTargetId && e.hp > 0) ||
+      nextEnemies.find((e) => e.hp > 0);
+    if (primaryTarget) {
+      triggerBeam('player', actor.slotIndex, 'enemy', primaryTarget.slotIndex, themeHex);
+      triggerDashLunge(actor.id, 'player', actor.slotIndex, 'enemy', primaryTarget.slotIndex, skillType === 'ult' ? 800 : 620);
+    }
 
     setTimeout(() => {
-      const activeEffect =
-        skillType === 'ult'
-          ? kit.ultEffect
-          : skillType === 'skill'
-          ? kit.skillEffect
-          : 'damage';
-
-      const isAoe = skillType === 'ult' && kit.ultIsAoe;
       const targets = isAoe
         ? nextEnemies.filter((e) => e.hp > 0)
-        : [
-            nextEnemies.find((e) => e.id === selectedTargetId && e.hp > 0) ||
-              nextEnemies.find((e) => e.hp > 0)!,
-          ].filter(Boolean);
+        : primaryTarget
+        ? [primaryTarget]
+        : [];
+
+      if (targets.length > 0) {
+        triggerCanvasVfx(
+          actor.name,
+          actor.vfxTheme,
+          skillType,
+          'player',
+          actor.slotIndex,
+          'enemy',
+          targets.map((t) => t.slotIndex)
+        );
+      }
 
       const hpRatio = actor.hp / actor.maxHp;
       const berserkMult = kit.passiveType === 'berserk' ? 1 + (1 - hpRatio) * 0.45 : 1;
-
       const mult =
         (skillType === 'ult' ? kit.ultMult : skillType === 'skill' ? kit.skillMult : 1.0) *
         berserkMult;
@@ -623,51 +820,96 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
 
       const hitList: string[] = [];
       let totalDealt = 0;
+      let anyBigHit = false;
 
       targets.forEach((t) => {
+        // Hậu vệ (slot 2) được +15% Crit!
+        const slotCritBonus = actor.slotIndex === 2 ? 0.15 : 0;
         const critChance =
-          (skillType === 'ult' ? 0.35 : 0.18) + (kit.passiveType === 'crit_master' ? 0.25 : 0);
+          (skillType === 'ult' ? 0.35 : 0.18) +
+          slotCritBonus +
+          (kit.passiveType === 'crit_master' ? 0.25 : 0);
         const isCrit = Math.random() < critChance;
         const critMult = isCrit ? (kit.passiveType === 'crit_master' ? 1.7 : 1.45) : 1.0;
 
-        let defFactor = 0.35;
+        // Ngũ Hành Tương Khắc (+30% / -15%)
+        const elAdv = getElementAdvantage(actor.element, t.element);
+
+        // Phá Giáp giảm 40% DEF
+        let defFactor = t.armorBreakTurns > 0 ? 0.2 : 0.35;
         if (activeEffect === 'pierce') defFactor *= 0.5;
         if (kit.passiveType === 'armor_pierce') defFactor *= 0.6;
 
-        const raw = actor.atk * mult * critMult * (0.94 + Math.random() * 0.12);
+        // Đánh vào địch đang Đóng Băng tăng +20% sát thương phá băng
+        const shatterMult = t.frozenTurns > 0 ? 1.2 : 1.0;
+
+        const raw = actor.atk * mult * critMult * elAdv.mult * shatterMult * (0.94 + Math.random() * 0.12);
         const dmg = Math.max(14, Math.round(raw - t.def * defFactor));
         t.hp = Math.max(0, t.hp - dmg);
         t.rage = Math.min(100, t.rage + 15);
         totalDealt += dmg;
         hitList.push(t.id);
 
+        if (isCrit || elAdv.relation === 'counter' || skillType === 'ult') anyBigHit = true;
+
+        // Trạng thái chiến đấu nâng cao
         if (activeEffect === 'poison' || kit.passiveType === 'poison_master') {
           t.poisonTurns = Math.max(t.poisonTurns, 2);
         }
+        if (activeEffect === 'pierce' && skillType !== 'basic') {
+          t.armorBreakTurns = Math.max(t.armorBreakTurns, 2);
+        }
+        if (skillType !== 'basic' && actor.element === 'Thuy' && Math.random() < 0.35) {
+          t.frozenTurns = Math.max(t.frozenTurns, 1);
+          sfx.playFreeze();
+          addPopup('enemy', t.slotIndex, '❄️ ĐÓNG BĂNG!', '#67e8f9');
+        } else if (
+          skillType !== 'basic' &&
+          (actor.element === 'Kim' || actor.element === 'Tho') &&
+          Math.random() < 0.28
+        ) {
+          t.stunTurns = Math.max(t.stunTurns, 1);
+          addPopup('enemy', t.slotIndex, '💫 CHOÁNG!', '#fde047');
+        }
+
+        const dmgLabel =
+          elAdv.relation === 'counter'
+            ? `⚡ KHẮC -${dmg}!`
+            : isCrit
+            ? `💥 BẠO -${dmg}!`
+            : `-${dmg}`;
 
         addPopup(
           'enemy',
           t.slotIndex,
-          skillType === 'ult' ? `⚡ -${dmg}!` : isCrit ? `💥 -${dmg}!` : `-${dmg}`,
-          skillType === 'ult' ? '#fde047' : isCrit ? '#fb923c' : '#a5f3fc'
+          dmgLabel,
+          elAdv.relation === 'counter' ? '#fde047' : isCrit ? '#fb923c' : '#a5f3fc'
         );
       });
+
+      if (anyBigHit) {
+        if (skillType !== 'ult') sfx.playCrit();
+        triggerImpactFrame(skillType === 'ult');
+      }
 
       const lifestealRate =
         (activeEffect === 'lifesteal' ? 0.38 : 0) + (kit.passiveType === 'lifesteal' ? 0.22 : 0);
       if (lifestealRate > 0 && totalDealt > 0) {
         const heal = Math.max(10, Math.round(totalDealt * lifestealRate));
         actor.hp = Math.min(actor.maxHp, actor.hp + heal);
+        sfx.playHeal();
         addPopup('player', actor.slotIndex, `💚 +${heal} HP`, '#4ade80');
       }
 
       if (activeEffect === 'shield_strike') {
         const sh = Math.round(actor.maxHp * (skillType === 'ult' ? 0.32 : 0.22));
         actor.shield += sh;
+        sfx.playShield();
         addPopup('player', actor.slotIndex, `🛡️ +${sh}`, '#38bdf8');
       }
 
       if (activeEffect === 'team_heal') {
+        sfx.playHeal();
         const aliveAllies = nextPlayers.filter((p) => p.hp > 0);
         if (skillType === 'ult') {
           aliveAllies.forEach((ally) => {
@@ -703,11 +945,11 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         setAttackingIds([]);
         setHitIds([]);
         finishPlayerUnitTurn(actor.id, nextPlayers, nextEnemies);
-      }, 540);
+      }, 820);
     }, delayHit);
   };
 
-  // Lượt phe địch
+  // LƯỢT PHE ĐỊCH (CÓ KIỂM TRA ĐÓNG BĂNG / CHOÁNG / PHÁ GIÁP)
   useEffect(() => {
     if (turnSide !== 'enemy' || phase !== 'fighting') return;
 
@@ -725,14 +967,16 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           foe.poisonTurns -= 1;
           addPopup('enemy', foe.slotIndex, `☠️ -${dotDmg}`, '#a855f7');
         }
+        if (foe.armorBreakTurns > 0) foe.armorBreakTurns -= 1;
       }
       setEnemyTeam([...curEnemies]);
 
       if (curEnemies.every((e) => e.hp <= 0)) {
         if (!cancelled) {
           setPhase('won');
-          confetti({ particleCount: 150, spread: 95, origin: { y: 0.5 } });
-          setBattleLog(`🏆 Độc / Hỏa diễm đã kết liễu đội hình ${boss.bossName}!`);
+          sfx.playVictory();
+          confetti({ particleCount: 160, spread: 95, origin: { y: 0.5 } });
+          setBattleLog(`🏆 Độc / Hỏa diễm đã kết liễu ${boss.bossName}!`);
           setIsAnimating(false);
           setTimeout(onVictory, 1000);
         }
@@ -745,7 +989,25 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         const alivePlayers = curPlayers.filter((p) => p.hp > 0);
         if (alivePlayers.length === 0) break;
 
-        await new Promise((r) => setTimeout(r, 420));
+        // Kiểm tra Đóng Băng hoặc Choáng -> Mất lượt!
+        if (foe.frozenTurns > 0) {
+          foe.frozenTurns -= 1;
+          addPopup('enemy', foe.slotIndex, '❄️ BỊ ĐÓNG BĂNG (MẤT LƯỢT)', '#67e8f9');
+          setBattleLog(`❄️ ${foe.name} đang bị Đóng Băng, không thể hành động!`);
+          setEnemyTeam([...curEnemies]);
+          await new Promise((r) => setTimeout(r, 500));
+          continue;
+        }
+        if (foe.stunTurns > 0) {
+          foe.stunTurns -= 1;
+          addPopup('enemy', foe.slotIndex, '💫 BỊ CHOÁNG (MẤT LƯỢT)', '#fde047');
+          setBattleLog(`💫 ${foe.name} bị Choáng, bỏ qua lượt này!`);
+          setEnemyTeam([...curEnemies]);
+          await new Promise((r) => setTimeout(r, 500));
+          continue;
+        }
+
+        await new Promise((r) => setTimeout(r, 380));
         if (cancelled) return;
 
         setAttackingIds([foe.id]);
@@ -753,6 +1015,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         const useSkill = !useUlt && foe.rage >= 50 && Math.random() < 0.55;
 
         if (useUlt) {
+          sfx.playUltimate();
           triggerCinematicVfx(
             {
               kind: 'ult',
@@ -765,11 +1028,29 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           );
           await new Promise((r) => setTimeout(r, 320));
           if (cancelled) return;
+        } else {
+          sfx.playSlash();
         }
 
-        const targets = useUlt
-          ? alivePlayers
-          : [alivePlayers[Math.floor(Math.random() * alivePlayers.length)]];
+        // Tiền Phong (slot 0) ưu tiên thu hút 55% đòn đánh đơn!
+        const vanguard = alivePlayers.find((p) => p.slotIndex === 0);
+        const chosenSingle =
+          vanguard && Math.random() < 0.55
+            ? vanguard
+            : alivePlayers[Math.floor(Math.random() * alivePlayers.length)];
+        const targets = useUlt ? alivePlayers : [chosenSingle];
+
+        triggerBeam('enemy', foe.slotIndex, 'player', targets[0].slotIndex, '#f43f5e');
+        triggerDashLunge(foe.id, 'enemy', foe.slotIndex, 'player', targets[0].slotIndex, useUlt ? 760 : 600);
+        triggerCanvasVfx(
+          foe.name,
+          foe.vfxTheme,
+          useUlt ? 'ult' : useSkill ? 'skill' : 'basic',
+          'enemy',
+          foe.slotIndex,
+          'player',
+          targets.map((t) => t.slotIndex)
+        );
 
         const mult = useUlt ? 1.45 : useSkill ? 1.25 : 1.0;
         if (useUlt) foe.rage = 0;
@@ -778,7 +1059,8 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
 
         const hitList: string[] = [];
         targets.forEach((pt) => {
-          const raw = foe.atk * mult * (0.92 + Math.random() * 0.14);
+          const elAdv = getElementAdvantage(foe.element, pt.element);
+          const raw = foe.atk * mult * elAdv.mult * (0.92 + Math.random() * 0.14);
           const dmgBeforeShield = Math.max(10, Math.round(raw - pt.def * 0.35));
           let dmg = dmgBeforeShield;
           if (pt.shield > 0) {
@@ -810,16 +1092,18 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           `🔥 ${foe.name} tung [${useUlt ? foe.kit.ultName : useSkill ? foe.kit.skillName : 'Ma Kích'}]!`
         );
 
-        await new Promise((r) => setTimeout(r, 500));
+        await new Promise((r) => setTimeout(r, 820));
         if (cancelled) return;
         setAttackingIds([]);
         setHitIds([]);
+        await new Promise((r) => setTimeout(r, 240));
       }
 
       if (cancelled) return;
 
       if (curEnemies.every((e) => e.hp <= 0)) {
         setPhase('won');
+        sfx.playVictory();
         confetti({ particleCount: 150, spread: 95, origin: { y: 0.5 } });
         setBattleLog(`🏆 Đòn phản thương đã hạ gục ${boss.bossName}!`);
         setIsAnimating(false);
@@ -829,17 +1113,25 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
 
       if (curPlayers.every((p) => p.hp <= 0)) {
         setPhase('lost');
+        sfx.playDefeat();
         setBattleLog(`💀 Toàn đội đã bại trận trước ${boss.bossName}!`);
         setIsAnimating(false);
-        setTimeout(onDefeat, 1100);
+        setTimeout(onDefeat, 1150);
         return;
       }
 
+      const maPenalty = getMaTinhPenalty(profile.story?.ma_tinh || 0);
       curPlayers.forEach((p) => {
         if (p.hp > 0 && p.kit.passiveType === 'regen' && p.hp < p.maxHp) {
           const heal = Math.max(10, Math.round(p.maxHp * 0.08));
           p.hp = Math.min(p.maxHp, p.hp + heal);
           addPopup('player', p.slotIndex, `🌿 +${heal}`, '#4ade80');
+        }
+        // Hình phạt Ma Tính cao: Ma Khí Phản Phệ đốt sinh lực mỗi lượt!
+        if (p.hp > 1 && maPenalty.turnDrainPct > 0) {
+          const drain = Math.max(6, Math.round(p.maxHp * maPenalty.turnDrainPct));
+          p.hp = Math.max(1, p.hp - drain);
+          addPopup('player', p.slotIndex, `💀 Phản Phệ -${drain}`, '#f43f5e');
         }
       });
       setPlayerTeam([...curPlayers]);
@@ -857,7 +1149,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
     };
   }, [turnSide, phase]);
 
-  // Auto-Battle (ưu tiên tung Sát Chiêu Hợp Kích khi đầy 100%)
+  // Auto-Battle
   useEffect(() => {
     if (!autoBattle || turnSide !== 'player' || isAnimating || phase !== 'fighting' || !currentActor) {
       return;
@@ -869,34 +1161,28 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         executePlayerSkill('guard');
       else if (currentActor.rage >= 35) executePlayerSkill('skill');
       else executePlayerSkill('basic');
-    }, 480);
+    }, 880);
     return () => clearTimeout(timer);
   }, [autoBattle, turnSide, isAnimating, phase, currentActor, actedPlayerIds, comboGauge]);
 
-  const renderSlot = (unit: BattleUnit | undefined, side: 'player' | 'enemy', slotIdx: number) => {
-    const slotLabels = ['Tiền Phong', 'Trung Quân', 'Hậu Vệ'];
-    const slotPopups = popups.filter((p) => p.side === side && p.slotIndex === slotIdx);
-
-    const arcOffset =
-      slotIdx === 1
-        ? side === 'player'
-          ? '-translate-y-2'
-          : 'translate-y-2'
-        : '';
-
-    if (!unit) {
-      return (
-        <div
-          key={`${side}-empty-${slotIdx}`}
-          className={`relative flex flex-col items-center justify-end w-28 sm:w-32 h-28 ${arcOffset}`}
-        >
-          <div className="w-24 h-10 rounded-full border border-dashed border-amber-500/25 bg-black/35 flex flex-col items-center justify-center text-center shadow-inner">
-            <span className="text-[9px] text-slate-500 font-semibold">{slotLabels[slotIdx]}</span>
-            {side === 'player' && <span className="text-[8px] text-slate-600">Trống (3/3)</span>}
-          </div>
-        </div>
-      );
+  // Chọn bản đồ World Art Tu Tiên theo Ải / Lôi Đài
+  const arenaMap = (() => {
+    if (arenaBadge?.includes('LÔI ĐÀI')) {
+      return { src: '/assets/arena-thanh-van.jpg', label: '☁️ Thanh Vân Đỉnh • Tiên Giới Lôi Đài' };
     }
+    const mod = (boss.stageNumber || 1) % 3;
+    if (mod === 2) {
+      return { src: '/assets/arena-hac-phong.jpg', label: '🔮 Cửu U Cổ Điện • Bí Cảnh Luyện Cổ' };
+    }
+    if (mod === 0) {
+      return { src: '/assets/arena-thien-loi.jpg', label: '⚡ Vạn Kiếm Trũng • Thiên Lôi Cấm Địa' };
+    }
+    return { src: '/assets/arena-thanh-van.jpg', label: '☁️ Thanh Vân Đỉnh • Tiên Giới Lôi Đài' };
+  })();
+
+  const renderIsoUnit = (unit: BattleUnit, side: 'player' | 'enemy') => {
+    const pos = side === 'player' ? PLAYER_ISO_POS[unit.slotIndex] : ENEMY_ISO_POS[unit.slotIndex];
+    if (!pos) return null;
 
     const isDead = unit.hp <= 0;
     const isAttacking = attackingIds.includes(unit.id);
@@ -905,11 +1191,37 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
       side === 'player' && currentActor?.id === unit.id && turnSide === 'player' && !isDead;
     const isActed = side === 'player' && actedPlayerIds.includes(unit.id);
     const isSelectedTarget = side === 'enemy' && selectedTargetId === unit.id && !isDead;
-    const depthScale = side === 'enemy' ? 'scale-90 sm:scale-95' : 'scale-100 sm:scale-105';
+    const slotPopups = popups.filter((p) => p.side === side && p.slotIndex === unit.slotIndex);
+
+    const dashOverride = dashTargetMap[unit.id];
+    const renderLeft = dashOverride ? dashOverride.left : pos.left;
+    const renderTop = dashOverride ? dashOverride.top : pos.top;
 
     return (
+      <React.Fragment key={unit.id}>
+        {/* Tàn Ảnh (Afterimage Trail) khi lao vút tấn công! */}
+        {dashOverride && !isDead && (
+          <div
+            style={{
+              left: `${(pos.left + renderLeft) / 2}%`,
+              top: `${(pos.top + renderTop) / 2}%`,
+              transform: 'translate(-50%, -65%) scale(1.04)',
+            }}
+            className="absolute pointer-events-none z-15 opacity-35 blur-[1px] transition-all duration-200"
+          >
+            <AnimatedUnitSprite
+              name={unit.name}
+              artSrc={unit.artSrc}
+              artFilter={unit.artFilter}
+              element={unit.element}
+              size="md"
+              isBoss={unit.isBoss}
+              state="attack"
+            />
+          </div>
+        )}
+
       <div
-        key={unit.id}
         onClick={() => {
           if (side === 'enemy' && !isDead) setSelectedTargetId(unit.id);
           if (side === 'player' && !isDead && !isActed && turnSide === 'player' && !isAnimating) {
@@ -917,20 +1229,23 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
             if (idx >= 0) setActivePlayerIdx(idx);
           }
         }}
-        className={`relative flex flex-col items-center transition-all duration-300 select-none ${arcOffset} ${depthScale} ${
-          isDead ? 'opacity-25 grayscale scale-75' : 'cursor-pointer'
-        } ${
-          isAttacking
-            ? side === 'player'
-              ? '-translate-y-12 scale-95 z-20'
-              : 'translate-y-12 scale-110 z-20'
-            : ''
-        } ${isHit ? 'animate-pulse brightness-150' : ''}`}
+        style={{
+          left: `${renderLeft}%`,
+          top: `${renderTop}%`,
+          transform: `translate(-50%, -65%) ${
+            isAttacking ? 'scale(1.16)' : ''
+          }`,
+          transitionTimingFunction: dashOverride ? 'cubic-bezier(0.16, 1, 0.3, 1)' : 'ease-out',
+        }}
+        className={`absolute transition-all duration-300 flex flex-col items-center select-none ${
+          isDead ? 'pointer-events-none z-10' : 'cursor-pointer z-20'
+        } ${isSelectedActor || isSelectedTarget || isAttacking ? 'z-30' : ''}`}
       >
+        {/* Floating popups */}
         {slotPopups.map((pop) => (
           <div
             key={pop.id}
-            className="absolute -top-7 left-1/2 -translate-x-1/2 z-30 font-black text-sm whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] animate-bounce pointer-events-none"
+            className="absolute -top-9 left-1/2 -translate-x-1/2 z-40 font-black text-base whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] animate-bounce pointer-events-none"
             style={{ color: pop.color }}
           >
             {pop.text}
@@ -938,64 +1253,39 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         ))}
 
         {isSelectedTarget && (
-          <div className="absolute -top-6 flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600/95 text-white text-[9px] font-extrabold shadow animate-bounce z-20">
-            <Crosshair className="w-2.5 h-2.5" /> MỤC TIÊU
+          <div className="mb-1 flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black shadow animate-bounce">
+            <Crosshair className="w-3 h-3" /> MỤC TIÊU
           </div>
         )}
         {isSelectedActor && (
-          <div className="absolute -top-6 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black shadow z-20">
-            ★ TỚI LƯỢT
+          <div className="mb-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shadow">
+            ★ TỚI LƯỢT ({PLAYER_ISO_POS[unit.slotIndex]?.role})
           </div>
         )}
 
-        <div className="relative flex flex-col items-center">
-          <div
-            className={`absolute -bottom-2.5 w-24 h-7 rounded-full border transition-all -z-10 ${
-              isSelectedActor
-                ? 'bg-amber-400/25 border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.55)]'
-                : isSelectedTarget
-                ? 'bg-rose-500/25 border-rose-400 shadow-[0_0_20px_rgba(244,63,94,0.55)]'
-                : side === 'player'
-                ? 'bg-cyan-500/15 border-cyan-400/45'
-                : 'bg-rose-500/15 border-rose-500/45'
-            }`}
+        {/* Animated 2.5D Creature Sprite */}
+        <div className={isActed && !isDead ? 'opacity-65' : ''}>
+          <AnimatedUnitSprite
+            name={unit.name}
+            artSrc={unit.artSrc}
+            artFilter={unit.artFilter}
+            element={unit.element}
+            size="md"
+            isBoss={unit.isBoss}
+            state={isDead ? 'dead' : isHit ? 'hit' : isAttacking ? 'attack' : 'idle'}
+            hasShield={unit.shield > 0}
+            isFrozen={unit.frozenTurns > 0}
+            isStunned={unit.stunTurns > 0}
           />
-          <div className="absolute -bottom-1.5 w-16 h-4 rounded-full bg-black/75 blur-xs -z-10" />
-
-          <div
-            className={`relative rounded-2xl p-1 transition-all bg-gradient-to-b from-amber-300/30 to-black/80 ${
-              unit.isBoss ? 'w-24 h-24' : 'w-20 h-20'
-            } ${
-              isSelectedActor
-                ? 'ring-2 ring-amber-300 shadow-[0_8px_24px_rgba(251,191,36,0.45)]'
-                : isSelectedTarget
-                ? 'ring-2 ring-rose-400 shadow-[0_8px_24px_rgba(244,63,94,0.45)]'
-                : side === 'player'
-                ? 'ring-1 ring-cyan-400/60 shadow-xl'
-                : 'ring-1 ring-rose-500/60 shadow-xl'
-            } ${isActed && !isDead ? 'opacity-65' : ''}`}
-          >
-            {unit.shield > 0 && !isDead && (
-              <div className="absolute -inset-1.5 rounded-2xl border-2 border-cyan-300/80 animate-pulse pointer-events-none" />
-            )}
-            {unit.poisonTurns > 0 && !isDead && (
-              <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-purple-700 border border-purple-300 text-[9px] font-bold text-white shadow z-10">
-                ☠️{unit.poisonTurns}
-              </span>
-            )}
-            <div className="w-full h-full rounded-xl overflow-hidden bg-black border border-white/15">
-              <img
-                src={unit.artSrc}
-                alt={unit.name}
-                className="w-full h-full object-cover"
-                style={{ filter: unit.artFilter }}
-              />
-            </div>
-          </div>
         </div>
 
-        <div className="mt-3 w-32 text-center bg-black/80 border border-amber-500/25 rounded-lg px-2 py-1 backdrop-blur-md shadow-lg">
-          <div className="text-[10px] font-extrabold text-white truncate">{unit.name}</div>
+        {/* Isometric Ground Shadow & Compact Nameplate */}
+        <div className="w-20 h-3 rounded-full bg-black/70 blur-xs -mt-1" />
+        <div className="mt-1 w-36 text-center bg-[#060d14]/90 border border-amber-500/35 rounded-lg px-2 py-1 backdrop-blur-md shadow-xl">
+          <div className="flex items-center justify-between gap-1 text-[10px] font-extrabold text-white">
+            <span className="truncate">{unit.name}</span>
+            <span className="text-[9px] shrink-0">{FIVE_ELEMENT_META[unit.element].icon}</span>
+          </div>
           <div className="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden mt-1">
             <div
               className={`h-full transition-all duration-300 ${
@@ -1016,200 +1306,145 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
             <span>
               {unit.hp}/{unit.maxHp}
             </span>
-            <span className="text-amber-300">⚡{unit.rage}%</span>
+            <span className="flex items-center gap-1">
+              {unit.armorBreakTurns > 0 && <span title="Phá Giáp">💔</span>}
+              {unit.poisonTurns > 0 && <span title="Độc/Thiêu đốt">☠️{unit.poisonTurns}</span>}
+              <span className="text-amber-300">⚡{unit.rage}%</span>
+            </span>
           </div>
         </div>
       </div>
+      </React.Fragment>
     );
   };
 
   const vfxStyle = activeVfx ? getThemeColors(activeVfx.theme) : null;
 
-  return (
+  return createPortal(
+    /* FULL-WINDOW IMMERSIVE ISOMETRIC ARENA (Portal trực tiếp lên document.body để thoát khỏi modal!) */
     <div
-      className={`rounded-2xl border border-amber-500/40 bg-[#050c0b] overflow-hidden shadow-2xl transition-transform ${
-        arenaShake ? 'translate-x-1 -translate-y-0.5' : ''
+      className={`fixed inset-0 z-[100] w-screen h-screen flex flex-col overflow-hidden bg-[#050b14] text-slate-100 select-none ${
+        arenaShake ? 'animate-arena-shake' : ''
       }`}
     >
-      {/* Top Arena Header */}
-      <div className="px-4 py-2.5 bg-gradient-to-r from-red-950/75 via-[#0f1413] to-black border-b border-amber-500/25 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
+      {/* IMPACT FRAME THỦY MẶC (Đen-trắng tương phản cao trong 90-130ms!) */}
+      {impactFlash && (
+        <div className="fixed inset-0 z-[70] pointer-events-none bg-white mix-blend-difference animate-impact-ink" />
+      )}
+
+      {/* Top HUD Bar */}
+      <div className="px-5 py-3 bg-gradient-to-r from-[#0b1320] via-[#131120] to-[#0b1320] border-b border-amber-500/30 flex flex-wrap items-center justify-between gap-3 shrink-0 z-30">
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onExit}
-            className="p-1.5 rounded-lg bg-black/50 hover:bg-slate-800 border border-slate-700 text-slate-300"
-            title="Rút lui"
+            className="px-3 py-1.5 rounded-xl bg-black/60 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" /> Rút Lui
           </button>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] px-2 py-0.5 rounded bg-rose-600/30 border border-rose-400/50 text-rose-200 font-bold">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-rose-600/30 border border-rose-400/50 text-rose-200 font-black">
                 {arenaBadge || `ẢI ${boss.stageNumber}`} • LƯỢT {turnNumber}
               </span>
-              <span className="text-xs font-extrabold text-amber-100">
-                {turnSide === 'player' ? '⚡ Lượt Đội Hình Của Bạn' : '🔥 Lượt Đối Thủ'}
+              <span className="text-xs font-extrabold text-amber-200">
+                {turnSide === 'player' ? '⚡ Lượt Đội Hình Của Bạn' : '🔥 Lượt Phe Đối Thủ'}
+              </span>
+              <span className="hidden md:inline text-[10px] text-slate-400">
+                (⚔️Kim ➔ 🌿Mộc ➔ 🪨Thổ ➔ ❄️Thủy ➔ 🔥Hỏa ➔ ⚔️Kim)
               </span>
             </div>
-            <p className="text-[11px] text-amber-200/80 mt-0.5">{battleLog}</p>
+            <p className="text-xs text-amber-100/85 mt-0.5">{battleLog}</p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setAutoBattle(!autoBattle)}
-          className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 transition ${
-            autoBattle
-              ? 'bg-emerald-950/80 border-emerald-400 text-emerald-200'
-              : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-amber-400/50'
-          }`}
-        >
-          {autoBattle ? <Bot className="w-3.5 h-3.5" /> : <Hand className="w-3.5 h-3.5" />}
-          {autoBattle ? 'Tự Đánh: BẬT' : 'Đánh Tay'}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMuted(sfx.toggleMute())}
+            className="p-2 rounded-xl border border-slate-700 bg-black/60 hover:bg-slate-800 text-amber-300 transition"
+            title={muted ? 'Bật âm thanh SFX' : 'Tắt âm thanh SFX'}
+          >
+            {muted ? <VolumeX className="w-4 h-4 text-slate-500" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAutoBattle(!autoBattle)}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition ${
+              autoBattle
+                ? 'bg-emerald-950/85 border-emerald-400 text-emerald-200'
+                : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-amber-400/50'
+            }`}
+          >
+            {autoBattle ? <Bot className="w-4 h-4" /> : <Hand className="w-4 h-4" />}
+            {autoBattle ? 'Tự Đánh: BẬT' : 'Đánh Tay'}
+          </button>
+        </div>
       </div>
 
-      {/* SÂN ĐẤU 2.5D GÓC NHÌN TOP-DOWN 3/4 */}
-      <div className="relative px-4 py-6 min-h-[370px] flex flex-col justify-between gap-6 overflow-hidden bg-[#040908]">
+      {/* ================================================================= */}
+      {/* FULL-SCREEN XIANXIA WORLD ART TOP-DOWN 3/4 BATTLEFIELD            */}
+      {/* ================================================================= */}
+      <div className="relative flex-1 min-h-0 overflow-hidden bg-[#050b14]">
+        {/* Bản đồ World Art Tu Tiên sắc nét toàn màn hình */}
         <img
-          src={isNguThu ? '/assets/dong-phu-bg.jpg' : '/assets/co-quang-bg.jpg'}
-          alt="Cảnh quan đấu trường"
-          className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
+          src={arenaMap.src}
+          alt={arenaMap.label}
+          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#040a09]/75 via-[#071613]/65 to-[#030706]/95 pointer-events-none" />
+        {/* Vignette nhẹ tạo chiều sâu điện ảnh & làm nổi bật nhân vật */}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/50 pointer-events-none" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_transparent_48%,_rgba(3,7,14,0.58)_100%)] pointer-events-none" />
 
-        {/* Mặt sàn đá Bát Quái nghiêng góc 3/4 */}
-        <div
-          className="absolute inset-x-0 bottom-0 top-10 pointer-events-none flex items-center justify-center overflow-hidden"
-          style={{ perspective: '760px' }}
-        >
-          <div
-            className="w-[115%] h-[360px] rounded-[40px] border-2 border-amber-500/35 bg-[radial-gradient(ellipse_at_center,_rgba(20,58,48,0.88)_0%,_rgba(8,24,20,0.92)_60%,_rgba(3,10,9,0.98)_100%)] shadow-[inset_0_0_60px_rgba(245,158,11,0.12)] relative"
-            style={{
-              transform: 'rotateX(55deg) translateY(18px)',
-              transformOrigin: 'center center',
-            }}
-          >
-            <div
-              className="absolute inset-0 opacity-20"
-              style={{
-                backgroundImage:
-                  'linear-gradient(to right, rgba(245,158,11,0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(245,158,11,0.28) 1px, transparent 1px)',
-                backgroundSize: '48px 48px',
-              }}
-            />
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="w-60 h-60 rounded-full border-2 border-amber-400/30" />
-              <div className="absolute w-80 h-80 rounded-full border border-dashed border-amber-400/20" />
-              <div className="absolute inset-x-10 top-1/2 h-px bg-gradient-to-r from-transparent via-amber-400/40 to-transparent" />
-            </div>
+        {/* Nhãn địa danh Tu Tiên & Liên Kết Hộ Mệnh Linh Thú đang kích hoạt */}
+        <div className="absolute top-3 left-4 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
+          <div className="px-3 py-1 rounded-full bg-black/55 border border-amber-400/35 backdrop-blur-md text-[11px] font-bold text-amber-200 shadow-lg">
+            {arenaMap.label}
           </div>
-        </div>
-
-        {/* Hàng Xa: Đội Hình Đối Thủ */}
-        <div className="relative z-10 flex items-end justify-center gap-3 sm:gap-9 pt-1">
-          {[0, 1, 2].map((slotIdx) => {
-            const foe = enemyTeam.find((e) => e.slotIndex === slotIdx);
-            return foe ? (
-              renderSlot(foe, 'enemy', slotIdx)
-            ) : (
-              <div key={`e-pad-${slotIdx}`} className="w-24 sm:w-28" />
+          {isNguThu &&
+            resolvePetGuardianBonds(playerTeam.map((u) => u.name)).map((b) => (
+              <div
+                key={b.id}
+                className="px-2.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-400/50 backdrop-blur-md text-[10px] font-extrabold text-emerald-200 shadow-lg"
+              >
+                {b.icon} {b.name} ({b.statSummary})
+              </div>
+            ))}
+          {(() => {
+            const mp = getMaTinhPenalty(profile.story?.ma_tinh || 0);
+            if (mp.level === 0) return null;
+            return (
+              <div className="px-2.5 py-1 rounded-full bg-rose-950/85 border border-rose-500/70 backdrop-blur-md text-[10px] font-black text-rose-200 shadow-lg animate-pulse">
+                {mp.badge} • -{Math.round((1 - mp.defMult) * 100)}% DEF • -{Math.round(mp.turnDrainPct * 100)}% HP/lượt
+              </div>
             );
-          })}
+          })()}
         </div>
 
-        {/* Hàng Gần: Đội Hình Của Bạn */}
-        <div className="relative z-10 flex items-end justify-center gap-3 sm:gap-10 pb-1">
-          {[0, 1, 2].map((slotIdx) => {
-            const ally = playerTeam.find((p) => p.slotIndex === slotIdx);
-            return renderSlot(ally, 'player', slotIdx);
-          })}
-        </div>
+        {/* BattleVfxCanvas 60fps — Hiệu ứng 2D độc quyền cho Tấn công / Ulti / Sát chiêu SSR (không dùng đường line cứng) */}
+        <BattleVfxCanvas events={vfxEvents} />
 
-        {/* =============================================================== */}
-        {/* HIỆU ỨNG ĐẶC BIỆT ĐẠI CHIÊU (ULTI) & SÁT CHIÊU HỢP KÍCH (COMBO) */}
-        {/* =============================================================== */}
+        {/* Đội hình Đối thủ (Phía Trên-Phải) */}
+        {enemyTeam.map((foe) => renderIsoUnit(foe, 'enemy'))}
+
+        {/* Đội hình Người chơi (Phía Dưới-Trái — tối đa 3 đơn vị) */}
+        {playerTeam.map((ally) => renderIsoUnit(ally, 'player'))}
+
+        {/* Cắt cảnh Đại Chiêu / Sát Chiêu Hợp Kích */}
         {activeVfx && vfxStyle && (
           <div
-            className={`absolute inset-0 z-30 pointer-events-none flex flex-col items-center justify-center bg-gradient-to-r ${vfxStyle.bg} backdrop-blur-[2px] animate-pulse`}
+            className={`absolute inset-0 z-40 pointer-events-none flex flex-col items-center justify-center bg-gradient-to-r ${vfxStyle.bg} backdrop-blur-[2px]`}
           >
-            {/* Hiệu ứng tia sét / vòng sáng nguyên tố */}
-            <svg
-              viewBox="0 0 600 320"
-              className="absolute inset-0 w-full h-full opacity-80"
-              preserveAspectRatio="none"
-            >
-              {activeVfx.theme === 'lightning' && (
-                <>
-                  <polyline
-                    points="160,0 130,90 175,110 120,240"
-                    fill="none"
-                    stroke="#fef08a"
-                    strokeWidth="5"
-                  />
-                  <polyline
-                    points="440,0 470,85 425,115 480,250"
-                    fill="none"
-                    stroke="#c084fc"
-                    strokeWidth="5"
-                  />
-                </>
-              )}
-              {activeVfx.theme === 'blade' && (
-                <>
-                  <path
-                    d="M40 260 Q300 40 560 70"
-                    fill="none"
-                    stroke="#fef08a"
-                    strokeWidth="6"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M60 70 Q300 260 540 250"
-                    fill="none"
-                    stroke="#fda4af"
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                  />
-                </>
-              )}
-              {(activeVfx.theme === 'fire' ||
-                activeVfx.theme === 'blood' ||
-                activeVfx.theme === 'ice' ||
-                activeVfx.theme === 'time') && (
-                <>
-                  <circle
-                    cx="300"
-                    cy="160"
-                    r="115"
-                    fill="none"
-                    stroke={vfxStyle.glow}
-                    strokeWidth="6"
-                    strokeDasharray="16 10"
-                  />
-                  <circle
-                    cx="300"
-                    cy="160"
-                    r="155"
-                    fill="none"
-                    stroke="#ffffff"
-                    strokeWidth="2"
-                    opacity="0.45"
-                  />
-                </>
-              )}
-            </svg>
-
-            {/* Cắt cảnh Chân Dung + Tên Chiêu */}
             <div
-              className={`relative z-10 px-6 py-3.5 rounded-2xl bg-black/80 border-2 ${vfxStyle.border} shadow-2xl flex flex-col items-center text-center max-w-lg`}
-              style={{ boxShadow: `0 0 40px ${vfxStyle.glow}` }}
+              className={`relative z-10 px-8 py-5 rounded-3xl bg-black/85 border-2 ${vfxStyle.border} shadow-2xl flex flex-col items-center text-center max-w-xl`}
+              style={{ boxShadow: `0 0 55px ${vfxStyle.glow}` }}
             >
-              <div className="flex items-center justify-center -space-x-3 mb-2">
+              <div className="flex items-center justify-center -space-x-3 mb-2.5">
                 {activeVfx.portraits.map((p, idx) => (
                   <div
                     key={idx}
-                    className={`w-14 h-14 rounded-full overflow-hidden border-2 ${vfxStyle.border} bg-black shadow-lg`}
+                    className={`w-16 h-16 rounded-full overflow-hidden border-2 ${vfxStyle.border} bg-black shadow-lg`}
                   >
                     <img
                       src={p.src}
@@ -1220,10 +1455,10 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
                   </div>
                 ))}
               </div>
-              <span className="text-[10px] uppercase tracking-[0.22em] font-extrabold text-amber-300">
+              <span className="text-xs uppercase tracking-[0.25em] font-extrabold text-amber-300">
                 {activeVfx.subtitle}
               </span>
-              <span className={`text-xl sm:text-2xl font-black tracking-wide mt-0.5 ${vfxStyle.text}`}>
+              <span className={`text-2xl sm:text-3xl font-black tracking-wide mt-1 ${vfxStyle.text}`}>
                 {activeVfx.kind === 'combo' ? '🔥 ' : '⚡ '}
                 {activeVfx.title.toUpperCase()}
               </span>
@@ -1231,79 +1466,101 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           </div>
         )}
 
+        {/* Overlay Thắng / Thua */}
         {phase === 'won' && (
-          <div className="absolute inset-0 z-30 bg-black/70 backdrop-blur-xs flex flex-col items-center justify-center text-center">
-            <span className="text-2xl sm:text-3xl font-black text-amber-300">
+          <div className="absolute inset-0 z-40 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center text-center">
+            <span className="text-3xl sm:text-4xl font-black text-amber-300 drop-shadow-lg">
               {victoryTitle || `🏆 PHÁ ẢI ${boss.stageNumber} THÀNH CÔNG!`}
             </span>
-            <span className="text-xs text-emerald-300 mt-1">
+            <span className="text-sm text-emerald-300 mt-2">
               {victorySubtitle || 'Đang mở khóa Quyển Trục Cốt Truyện...'}
             </span>
           </div>
         )}
         {phase === 'lost' && (
-          <div className="absolute inset-0 z-30 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center text-center px-4">
-            <span className="text-2xl font-black text-rose-400">
+          <div className="absolute inset-0 z-40 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center text-center px-4">
+            <span className="text-3xl font-black text-rose-400">
               💀 ĐỘI HÌNH BẠI TRẬN TRƯỚC {boss.bossName.toUpperCase()}
             </span>
-            <span className="text-xs text-slate-300 mt-1">
-              Hãy Bế Quan Pomodoro, quay thêm {isNguThu ? 'Linh Thú' : 'Cổ Trùng'} hoặc Tẩy Tủy để mạnh hơn!
+            <span className="text-sm text-slate-300 mt-2">
+              Hãy Bế Quan Pomodoro, sắp xếp lại đội hình khắc hệ hoặc Tẩy Tủy để mạnh hơn!
             </span>
           </div>
         )}
       </div>
 
-      {/* BẢNG CHI TIẾT NỘI TẠI + THANH SÁT CHIÊU HỢP KÍCH + 4 CHIÊU THỨC */}
-      <div className="px-4 py-3 bg-[#07110f] border-t border-amber-500/25 space-y-2.5">
-        {/* Thanh Sát Chiêu Hợp Kích (Combo Move) khi có >= 2 đơn vị ra sân */}
+      {/* ================================================================= */}
+      {/* BẢNG ĐIỀU KHIỂN CHIẾN THUẬT DƯỚI ĐÁY                              */}
+      {/* ================================================================= */}
+      <div className="px-5 py-3.5 bg-[#060e18] border-t border-amber-500/30 space-y-2.5 shrink-0 z-30">
         {teamCombo && (
-          <div className="rounded-xl bg-gradient-to-r from-rose-950/60 via-amber-950/45 to-purple-950/60 border border-amber-400/45 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-amber-200">
-                <Flame className="w-4 h-4 text-orange-400 shrink-0" />
-                <span className="truncate">
-                  {isNguThu ? 'Trận Pháp Hợp Kích' : 'Sát Chiêu Hợp Kích'}: {teamCombo.name}
+          <div className="rounded-xl bg-gradient-to-r from-rose-950/60 via-amber-950/45 to-purple-950/60 border border-amber-400/45 px-3.5 py-2 space-y-1.5">
+            {teamCombos.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5 pb-1 border-b border-amber-500/20">
+                <span className="text-[10px] font-bold text-amber-300/90">
+                  Chọn Sát Chiêu ({teamCombos.length} chiêu khả dụng):
                 </span>
+                {teamCombos.map((c, idx) => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    onClick={() => setSelectedComboIdx(idx)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
+                      (selectedComboIdx === idx || (selectedComboIdx >= teamCombos.length && idx === 0))
+                        ? 'border-amber-300 bg-amber-500/30 text-amber-100'
+                        : 'border-slate-700 bg-black/50 text-slate-400 hover:text-amber-200'
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
               </div>
-              <p className="text-[10px] text-amber-100/80 mt-0.5">{teamCombo.desc}</p>
-            </div>
-
-            <div className="flex items-center gap-2.5 shrink-0">
-              <div className="w-24">
-                <div className="flex justify-between text-[9px] font-mono text-amber-300 mb-0.5">
-                  <span>Hợp Kích</span>
-                  <span>{comboGauge}%</span>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-amber-200">
+                  <Flame className="w-4 h-4 text-orange-400 shrink-0" />
+                  <span className="truncate">
+                    {isNguThu ? 'Trận Pháp Hợp Kích' : 'Sát Chiêu Hợp Kích'}: {teamCombo.name}
+                  </span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-black border border-amber-500/40 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-yellow-200 transition-all duration-300"
-                    style={{ width: `${comboGauge}%` }}
-                  />
-                </div>
+                <p className="text-[10px] text-amber-100/80 mt-0.5">{teamCombo.desc}</p>
               </div>
 
-              <button
-                type="button"
-                disabled={
-                  comboGauge < 100 || turnSide !== 'player' || isAnimating || phase !== 'fighting'
-                }
-                onClick={executeTeamCombo}
-                className={`px-3 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1 ${
-                  comboGauge >= 100
-                    ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-yellow-300 text-slate-950 shadow-lg shadow-amber-500/40 animate-pulse cursor-pointer'
-                    : 'bg-slate-900 border border-slate-700 text-slate-500 cursor-not-allowed'
-                }`}
-              >
-                <Zap className="w-3.5 h-3.5" />
-                THI TRIỂN
-              </button>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <div className="w-24">
+                  <div className="flex justify-between text-[9px] font-mono text-amber-300 mb-0.5">
+                    <span>Hợp Kích</span>
+                    <span>{comboGauge}%</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-black border border-amber-500/40 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-yellow-200 transition-all duration-300"
+                      style={{ width: `${comboGauge}%` }}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={comboGauge < 100 || turnSide !== 'player' || isAnimating || phase !== 'fighting'}
+                  onClick={executeTeamCombo}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1 ${
+                    comboGauge >= 100
+                      ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-yellow-300 text-slate-950 shadow-lg shadow-amber-500/40 animate-pulse cursor-pointer'
+                      : 'bg-slate-900 border border-slate-700 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  THI TRIỂN
+                </button>
+              </div>
             </div>
           </div>
         )}
 
-        {/* Thanh Nội Tại của đơn vị đang tới lượt */}
         {currentActor && (
-          <div className="rounded-xl bg-amber-950/25 border border-amber-500/30 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="rounded-xl bg-amber-950/25 border border-amber-500/30 px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <div className="flex items-center gap-2">
               <Star className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span className="font-extrabold text-amber-200">
@@ -1312,13 +1569,12 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
               <span className="text-amber-100/85">{currentActor.kit.passiveDesc}</span>
             </div>
             <span className="font-mono text-[10px] text-cyan-300">
-              {currentActor.name} • ATK {currentActor.atk} • DEF {currentActor.def}
+              {FIVE_ELEMENT_META[currentActor.element].icon} Hệ {FIVE_ELEMENT_META[currentActor.element].label} • {currentActor.name} • ATK {currentActor.atk} • DEF {currentActor.def}
             </span>
           </div>
         )}
 
-        {/* 4 Nút Chiêu Thức chuẩn Pokémon */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <button
             type="button"
             disabled={turnSide !== 'player' || isAnimating || phase !== 'fighting' || !currentActor}
@@ -1337,11 +1593,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           <button
             type="button"
             disabled={
-              turnSide !== 'player' ||
-              isAnimating ||
-              phase !== 'fighting' ||
-              !currentActor ||
-              currentActor.rage < 35
+              turnSide !== 'player' || isAnimating || phase !== 'fighting' || !currentActor || currentActor.rage < 35
             }
             onClick={() => executePlayerSkill('skill')}
             className="p-2.5 rounded-xl border border-purple-500/50 bg-purple-950/55 hover:bg-purple-900/70 disabled:opacity-40 text-left transition"
@@ -1378,11 +1630,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           <button
             type="button"
             disabled={
-              turnSide !== 'player' ||
-              isAnimating ||
-              phase !== 'fighting' ||
-              !currentActor ||
-              currentActor.rage < 100
+              turnSide !== 'player' || isAnimating || phase !== 'fighting' || !currentActor || currentActor.rage < 100
             }
             onClick={() => executePlayerSkill('ult')}
             className={`p-2.5 rounded-xl border text-left transition ${
@@ -1404,6 +1652,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

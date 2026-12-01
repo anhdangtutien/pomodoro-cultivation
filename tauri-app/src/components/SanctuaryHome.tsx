@@ -6,6 +6,8 @@ import {
   getGuArt,
   getCompanionDialogue,
 } from '../utils/petAssets';
+import { getUnitFiveElement } from '../data/combatSkills';
+import { AnimatedUnitSprite } from './AnimatedUnitSprite';
 import { Sparkles, Clock, Utensils, AlertTriangle, UserX } from 'lucide-react';
 
 interface SanctuaryHomeProps {
@@ -70,7 +72,7 @@ export const SanctuaryHome: React.FC<SanctuaryHomeProps> = ({
         <div className="flex flex-wrap items-end justify-center gap-10">
           {isNguThu ? (
             profile.active_pets.length > 0 ? (
-              profile.active_pets.map((pet, idx) => {
+              profile.active_pets.map((pet) => {
                 const art = getPetArt(pet.name);
                 const isHopping = hoppingId === pet.id;
                 const showBubble = activeBubble?.id === pet.id;
@@ -90,27 +92,22 @@ export const SanctuaryHome: React.FC<SanctuaryHomeProps> = ({
                       </div>
                     )}
 
-                    {/* Clickable Pet Medallion */}
+                    {/* Clickable Pet Animated Sprite */}
                     <button
                       type="button"
                       onClick={() => handleInteract(pet.id, pet.name)}
-                      className={`relative cursor-pointer focus:outline-none ${
-                        isHopping
-                          ? 'animate-pet-hop'
-                          : idx % 2 === 0
-                          ? 'animate-pet-idle'
-                          : 'animate-float-delayed'
+                      className={`relative cursor-pointer focus:outline-none transition-transform duration-300 group-hover:scale-105 ${
+                        isHopping ? 'animate-pet-hop' : ''
                       }`}
                       title="Bấm để vuốt ve linh thú!"
                     >
-                      <div
-                        className={`w-36 h-36 rounded-full overflow-hidden ring-3 ${ringClass} transition-transform duration-300 group-hover:scale-105 bg-black`}
-                      >
-                        <img
-                          src={art.src}
-                          style={art.filter ? { filter: art.filter } : undefined}
-                          alt={pet.name}
-                          className="w-full h-full object-cover"
+                      <div className={`p-1.5 rounded-3xl ring-2 ${ringClass}`}>
+                        <AnimatedUnitSprite
+                          name={pet.species || pet.name}
+                          artSrc={art.src}
+                          artFilter={art.filter}
+                          element={getUnitFiveElement(pet.species || pet.name, 'NguThu')}
+                          size="lg"
                         />
                       </div>
 
@@ -157,7 +154,7 @@ export const SanctuaryHome: React.FC<SanctuaryHomeProps> = ({
               </button>
             )
           ) : profile.active_gus.length > 0 ? (
-            profile.active_gus.map((gu, idx) => {
+            profile.active_gus.map((gu) => {
               const art = getGuArt(gu.name);
               const isHopping = hoppingId === gu.id;
               const showBubble = activeBubble?.id === gu.id;
@@ -177,22 +174,17 @@ export const SanctuaryHome: React.FC<SanctuaryHomeProps> = ({
                   <button
                     type="button"
                     onClick={() => handleInteract(gu.id, gu.name)}
-                    className={`relative cursor-pointer focus:outline-none ${
-                      isHopping
-                        ? 'animate-pet-hop'
-                        : idx % 2 === 0
-                        ? 'animate-pet-idle'
-                        : 'animate-float-delayed'
+                    className={`relative cursor-pointer focus:outline-none transition-transform duration-300 group-hover:scale-105 ${
+                      isHopping ? 'animate-pet-hop' : ''
                     }`}
                   >
-                    <div
-                      className={`w-36 h-36 rounded-full overflow-hidden ring-3 ${ringClass} transition-transform duration-300 group-hover:scale-105 bg-black`}
-                    >
-                      <img
-                        src={art.src}
-                        style={art.filter ? { filter: art.filter } : undefined}
-                        alt={gu.name}
-                        className="w-full h-full object-cover"
+                    <div className={`p-1.5 rounded-3xl ring-2 ${ringClass}`}>
+                      <AnimatedUnitSprite
+                        name={gu.name}
+                        artSrc={art.src}
+                        artFilter={art.filter}
+                        element={getUnitFiveElement(gu.name, 'CoSu')}
+                        size="lg"
                       />
                     </div>
                   </button>

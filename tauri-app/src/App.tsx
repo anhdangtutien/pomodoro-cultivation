@@ -19,19 +19,28 @@ import { GachaView } from './components/GachaView';
 import { PvPArena } from './components/PvPArena';
 import { LeaderboardView } from './components/LeaderboardView';
 import { InventoryView } from './components/InventoryView';
+import { SanctuaryHubView, AVATAR_FRAMES } from './components/SanctuaryHubView';
+import { TribulationOverlay } from './components/TribulationOverlay';
 import {
   getActiveSessionUsername,
   loadAllAccounts,
   saveUserAccount,
   setActiveSessionUsername,
   getSelectedServer,
+  getServerCode,
+  buildServerSubject,
+  loadLocalAccountForServer,
+  validateCharacterName,
+  MAX_CHARACTER_NAME_LEN,
 } from './utils/authStorage';
 import {
   isSupabaseConfigured,
   syncAccountToSupabase,
+  loadAccountFromSupabase,
   fetchCloudLeaderboard,
   supabaseSignOut,
 } from './services/supabaseClient';
+import { createEmptyProfile } from './data/gachaPool';
 import { getCharacterAvatar } from './utils/petAssets';
 import {
   rollInitialAptitude,
@@ -39,8 +48,16 @@ import {
   createInitialStoryState,
 } from './data/storyEngine';
 import {
+  getRealmInfo,
+  computeNextRealm,
+  getBreakthroughRequirement,
+  modifyBreakthroughItem,
+  computeCurrentStamina,
+} from './data/realmSystem';
+import {
   LogOut,
   X,
+  Server,
 } from 'lucide-react';
 import {
   BeQuanIcon,
@@ -110,27 +127,16 @@ type ModalId =
   | 'Gacha'
   | 'LoiDai'
   | 'BangPhongThan'
-  | 'KhoDo';
+  | 'KhoDo'
+  | 'SuKien';
 
 function computeProfileRealm(profile: PlayerProfile): string {
-  if (profile.faction === 'NguThu') {
-    const r = profile.nguthu_realm;
-    if (r.LuyenKhi) return `Luyện Khí Tầng ${r.LuyenKhi}`;
-    if (r.TrucCo) return `Trúc Cơ (${r.TrucCo})`;
-    if (r.KetDan) return `Kim Đan (${r.KetDan})`;
-    return 'Nguyên Anh Kỳ';
-  } else {
-    const r = profile.cosu_realm;
-    if (r.NhatChuyen) return `Nhất Chuyển Cổ Sư`;
-    if (r.NhiChuyen) return `Nhị Chuyển Cổ Sư`;
-    if (r.TamChuyen) return `Tam Chuyển Cổ Sư`;
-    if (r.TuChuyen) return `Tứ Chuyển Cổ Sư`;
-    return 'Ngũ Chuyển Cổ Sư';
-  }
+  return getRealmInfo(profile).name;
 }
 
 function computeProfileCombatPower(profile: PlayerProfile): number {
-  const realmBase = 850;
+  const realmInfo = getRealmInfo(profile);
+  const realmBase = 850 + realmInfo.cpBonus;
   const compPower =
     profile.faction === 'NguThu'
       ? profile.active_pets.reduce(
@@ -146,15 +152,18 @@ function computeProfileCombatPower(profile: PlayerProfile): number {
 }
 
 export function App() {
-  // Tự khôi phục phiên đã đăng nhập (nếu có) nhưng LUÔN dừng ở Màn Hình Chờ (hasEnteredGame = false)
+  // Tự khôi phục phiên đã đăng nhập (nếu có) theo đúng Server đã chọn, nhưng LUÔN dừng ở Màn Hình Chờ
+  const [currentServer, setCurrentServer] = useState<string>(() => getSelectedServer());
   const [account, setAccount] = useState<UserAccount | null>(() => {
     const activeUser = getActiveSessionUsername();
     if (!activeUser) return null;
+    const srv = getSelectedServer();
+    const srvAcc = loadLocalAccountForServer(activeUser, srv);
+    if (srvAcc) return srvAcc;
     const all = loadAllAccounts();
     return all[activeUser] || null;
   });
   const [hasEnteredGame, setHasEnteredGame] = useState<boolean>(false);
-  const [currentServer, setCurrentServer] = useState<string>(() => getSelectedServer());
   const [cloudLeaderboard, setCloudLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'local' | 'syncing' | 'synced'>(
     isSupabaseConfigured() ? 'synced' : 'local'
@@ -163,14 +172,21 @@ export function App() {
   // null = Đang ở Động Phủ Mặc Định (Home)
   const [activeModal, setActiveModal] = useState<ModalId>(null);
   const [aiStatus, setAiStatus] = useState<AiFocusStatus>('NhapDinh');
+  const [pendingTribulation, setPendingTribulation] = useState<{
+    artifactId: string;
+    artifactName: string;
+    artifactIcon: string;
+    targetRealmLabel: string;
+    isLegendary: boolean;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(
     'Chào mừng đạo hữu trở về Động Phủ! Bấm vào Pet để vuốt ve hoặc chọn icon bên phải.'
   );
 
-  // Tự động lưu local + đồng bộ Supabase Cloud (debounce 1s)
+  // Tự động lưu local + đồng bộ Supabase Cloud (debounce 1s) — tách riêng theo từng Server!
   useEffect(() => {
     if (!account) return;
-    saveUserAccount(account);
+    saveUserAccount(account, currentServer);
 
     if (!isSupabaseConfigured()) {
       setCloudSyncStatus('local');
@@ -187,16 +203,25 @@ export function App() {
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [account]);
+  }, [account, currentServer]);
 
-  // Tải Bảng Phong Thần từ Supabase Cloud khi mở Bảng Xếp Hạng
+  // Tự động hồi Thể Lực thụ động rất chậm (1 ⚡ / 20 phút) để UI cập nhật chuẩn xác
+  const [staminaNow, setStaminaNow] = useState<number>(() => Date.now());
+  const [renameInput, setRenameInput] = useState<string>('');
+  const [renameError, setRenameError] = useState<string | null>(null);
+  useEffect(() => {
+    const id = window.setInterval(() => setStaminaNow(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Tải Bảng Phong Thần CÙNG SERVER từ Supabase Cloud khi mở Bảng Xếp Hạng
   useEffect(() => {
     if (activeModal === 'BangPhongThan' && isSupabaseConfigured()) {
-      fetchCloudLeaderboard().then((entries) => {
-        if (entries.length > 0) setCloudLeaderboard(entries);
+      fetchCloudLeaderboard(currentServer).then((entries) => {
+        setCloudLeaderboard(entries);
       });
     }
-  }, [activeModal]);
+  }, [activeModal, currentServer]);
 
   const addToast = (msg: string) => {
     setToast(msg);
@@ -218,11 +243,53 @@ export function App() {
           setAccount(acc);
           setHasEnteredGame(false); // Chuyển sang Màn Hình Chờ (Chọn Server + Bắt Đầu)
         }}
-        onStartGame={(serverName) => {
+        onStartGame={async (serverName) => {
           setCurrentServer(serverName);
+          if (account) {
+            const baseSub = account.authSubject || `local:${account.username.toLowerCase()}`;
+            const serverSubject = buildServerSubject(baseSub, serverName);
+            const serverCode = getServerCode(serverName);
+
+            // 1. Kiểm tra bản lưu riêng của Server này (Local & Supabase Cloud)
+            const localServerAcc = loadLocalAccountForServer(account.username, serverName);
+            const cloudServerAcc = isSupabaseConfigured()
+              ? await loadAccountFromSupabase(serverSubject)
+              : null;
+
+            if (cloudServerAcc) {
+              const mergedAcc: UserAccount = {
+                ...cloudServerAcc,
+                password: account.password,
+                authSubject: serverSubject,
+                profile: { ...cloudServerAcc.profile, server_id: serverCode },
+              };
+              setAccount(mergedAcc);
+            } else if (localServerAcc) {
+              setAccount({
+                ...localServerAcc,
+                authSubject: serverSubject,
+                profile: { ...localServerAcc.profile, server_id: serverCode },
+              });
+            } else {
+              // Server mới chưa có nhân vật -> tạo tài khoản/nhân vật hoàn toàn mới cho Server này!
+              const freshProfile = createEmptyProfile(account.username, 'NguThu');
+              freshProfile.server_id = serverCode;
+              const freshAcc: UserAccount = {
+                username: account.username,
+                password: account.password,
+                authSubject: serverSubject,
+                authProvider: account.authProvider,
+                onboardingStep: 'role',
+                profile: freshProfile,
+                gachaPity: 0,
+              };
+              saveUserAccount(freshAcc, serverName);
+              setAccount(freshAcc);
+            }
+          }
           setHasEnteredGame(true);
           setActiveModal(null);
-          addToast(`Chào mừng đạo hữu bước vào [${serverName}]!`);
+          addToast(`Chào mừng đạo hữu bước vào [${serverName}]! (Tài khoản độc lập theo Server)`);
         }}
         onLogout={handleLogout}
       />
@@ -236,7 +303,7 @@ export function App() {
         step={account.onboardingStep}
         selectedFaction={account.profile.faction}
         aptitudeTier={account.profile.aptitude_tier}
-        onSelectRole={(faction: Faction) => {
+        onSelectRole={(faction: Faction, characterName: string) => {
           const rolledTier = rollInitialAptitude();
           setAccount((prev) =>
             prev
@@ -245,6 +312,7 @@ export function App() {
                   onboardingStep: 'starter_gacha',
                   profile: {
                     ...prev.profile,
+                    username: characterName,
                     faction,
                     aptitude_tier: rolledTier,
                     linh_can: getAptitudeDisplayName(faction, rolledTier),
@@ -278,6 +346,8 @@ export function App() {
   }
 
   const profile = account.profile;
+  const nameValidation = validateCharacterName(profile.username);
+  const needsForcedRename = !nameValidation.valid;
   const charAvatar = getCharacterAvatar(profile.faction, profile.avatar_id);
 
   const setProfile: React.Dispatch<React.SetStateAction<PlayerProfile>> = (updater) => {
@@ -293,86 +363,86 @@ export function App() {
     setAccount((prev) => (prev ? { ...prev, gachaPity: newPity } : null));
   };
 
-  const calculateCombatPower = (): number => {
-    const realmBase = 850;
-    const compPower =
-      profile.faction === 'NguThu'
-        ? profile.active_pets.reduce(
-            (sum, p) => sum + Math.floor(p.hp / 2 + p.atk * 3 + p.def * 2 + p.spd * 2),
-            0
-          )
-        : profile.active_gus.reduce(
-            (sum, g) =>
-              sum + Math.floor(g.hp_bonus / 2 + g.atk_bonus * 3 + g.def_bonus * 2 + g.chuyen * 50),
-            0
-          );
-    return realmBase + compPower + profile.current_streak_days * 20;
-  };
-
-  const currentCp = calculateCombatPower();
-
-  const getRealmDisplay = () => {
-    if (profile.faction === 'NguThu') {
-      const r = profile.nguthu_realm;
-      if (r.LuyenKhi) return `Luyện Khí Tầng ${r.LuyenKhi}`;
-      if (r.TrucCo) return `Trúc Cơ (${r.TrucCo})`;
-      if (r.KetDan) return `Kim Đan (${r.KetDan})`;
-      return 'Nguyên Anh Kỳ';
-    } else {
-      const r = profile.cosu_realm;
-      if (r.NhatChuyen) return `Nhất Chuyển Cổ Sư`;
-      if (r.NhiChuyen) return `Nhị Chuyển Cổ Sư`;
-      if (r.TamChuyen) return `Tam Chuyển Cổ Sư`;
-      if (r.TuChuyen) return `Tứ Chuyển Cổ Sư`;
-      return 'Ngũ Chuyển Cổ Sư';
-    }
-  };
-
-  const realmDisplay = getRealmDisplay();
+  const currentCp = computeProfileCombatPower(profile);
+  const realmDisplay = computeProfileRealm(profile);
   const tuViPercent = Math.min(100, (profile.tu_vi_exp / profile.tu_vi_max) * 100);
 
+  const finalizeMajorBreakthrough = (artifactId: string, artifactName: string) => {
+    setPendingTribulation(null);
+    setProfile((prev) => {
+      let updated = modifyBreakthroughItem({ ...prev }, artifactId, -1);
+      const currentRaw = updated.faction === 'NguThu' ? updated.nguthu_realm : updated.cosu_realm;
+      const { nextRealm, label, isLegendary } = computeNextRealm(updated.faction, currentRaw);
+
+      updated.tu_vi_exp = Math.max(0, updated.tu_vi_exp - updated.tu_vi_max);
+      updated.tu_vi_max = Math.floor(updated.tu_vi_max * 1.55);
+
+      if (updated.faction === 'NguThu') {
+        updated.nguthu_realm = nextRealm;
+      } else {
+        updated.cosu_realm = nextRealm;
+      }
+
+      if (isLegendary) {
+        addToast(`👑 THÁNH TÔN GIÁNG LÂM! Vượt qua 3 đạo Thiên Lôi & tiêu hao ${artifactName}, chứng đạo TRUYỀN THUYẾT: ${label}!`);
+      } else {
+        addToast(`🔥 ĐỘ KIẾP THÀNH CÔNG! Tiêu hao 1 ${artifactName}, chính thức bước vào ${label}!`);
+      }
+
+      return updated;
+    });
+  };
+
   const handleBreakthrough = () => {
+    const curRealmInfo = getRealmInfo(profile);
+    if (curRealmInfo.isMaxRealm) {
+      addToast('👑 Bạn đã đạt tới Cảnh Giới Truyền Thuyết Đỉnh Phong (Bậc 10)!');
+      return;
+    }
     if (profile.tu_vi_exp < profile.tu_vi_max) {
       addToast('Tu vi chưa đầy, chưa thể đột phá!');
       return;
     }
 
-    confetti({ particleCount: 150, spread: 90, origin: { y: 0.4 } });
+    const req = getBreakthroughRequirement(profile);
+    if (req) {
+      if (req.owned < 1) {
+        addToast(
+          `⚠️ Đột phá lên ${req.artifact.targetRealmName} bắt buộc cần 1 ${req.artifact.icon} [${req.artifact.name}]! Hãy Bế Quan 25p/50p hoặc Luyện Chế (${req.artifact.craftCost} Thạch) trong Túi Đồ!`
+        );
+        return;
+      }
+      // Khởi động Nghi Thức Độ Kiếp 3 Đạo Thiên Lôi cho Đại Cảnh Giới!
+      const currentRaw = profile.faction === 'NguThu' ? profile.nguthu_realm : profile.cosu_realm;
+      const { label, isLegendary } = computeNextRealm(profile.faction, currentRaw);
+      setPendingTribulation({
+        artifactId: req.artifact.id,
+        artifactName: req.artifact.name,
+        artifactIcon: req.artifact.icon,
+        targetRealmLabel: label,
+        isLegendary,
+      });
+      return;
+    }
+
+    // Đột phá Tiểu Cảnh Giới (Sơ -> Trung -> Hậu/Cao -> Đỉnh)
+    confetti({ particleCount: 120, spread: 80, origin: { y: 0.4 } });
 
     setProfile((prev) => {
       const updated = { ...prev };
+      const currentRaw = updated.faction === 'NguThu' ? updated.nguthu_realm : updated.cosu_realm;
+      const { nextRealm, label } = computeNextRealm(updated.faction, currentRaw);
+
       updated.tu_vi_exp -= updated.tu_vi_max;
-      updated.tu_vi_max = Math.floor(updated.tu_vi_max * 1.35);
+      updated.tu_vi_max = Math.floor(updated.tu_vi_max * 1.28);
 
       if (updated.faction === 'NguThu') {
-        const realmStr = JSON.stringify(updated.nguthu_realm);
-        if (realmStr.includes('LuyenKhi')) {
-          const lvl = updated.nguthu_realm.LuyenKhi || 1;
-          if (lvl < 10) {
-            updated.nguthu_realm = { LuyenKhi: lvl + 1 };
-            addToast(`⚡ ĐỘT PHÁ THÀNH CÔNG! Thăng lên Luyện Khí Tầng ${lvl + 1}!`);
-          } else {
-            updated.nguthu_realm = { TrucCo: 'SoKy' };
-            addToast('🎉 ĐÚC THÀNH ĐẠO CƠ! Thăng lên TRÚC CƠ KỲ! Mở khóa Slot Linh Thú thứ 2!');
-          }
-        } else {
-          updated.nguthu_realm = { KetDan: 'HaPham' };
-          addToast('🎉 NGƯNG KẾT KIM ĐAN! Thăng lên KẾT ĐAN KỲ! Mở khóa Slot Linh Thú thứ 3!');
-        }
+        updated.nguthu_realm = nextRealm;
       } else {
-        const realmStr = JSON.stringify(updated.cosu_realm);
-        if (realmStr.includes('NhatChuyen')) {
-          updated.cosu_realm = { NhiChuyen: 'SoGiai' };
-          addToast('🔥 ĐỘT PHÁ NHỊ CHUYỂN CỔ SƯ (Xích Thiết Chân Nguyên)!');
-        } else if (realmStr.includes('NhiChuyen')) {
-          updated.cosu_realm = { TamChuyen: 'SoGiai' };
-          addToast('🔥 ĐỘT PHÁ TAM CHUYỂN CỔ SƯ (Bạch Ngân Chân Nguyên)!');
-        } else {
-          updated.cosu_realm = { TuChuyen: 'SoGiai' };
-          addToast('🔥 ĐỘT PHÁ TỨ CHUYỂN CỔ SƯ (Hoàng Kim Chân Nguyên)!');
-        }
+        updated.cosu_realm = nextRealm;
       }
 
+      addToast(`⚡ ĐỘT PHÁ TIỂU CẢNH GIỚI! Thăng lên ${label}!`);
       return updated;
     });
   };
@@ -468,9 +538,13 @@ export function App() {
       case 'LoiDai':
         return '⚔️ Vạn Thú Đài • Luận Đạo Theo Lượt';
       case 'BangPhongThan':
-        return '🏆 Bảng Phong Thần Liên Server';
+        return `🏆 Bảng Phong Thần & Đạo Hữu • ${currentServer}`;
       case 'KhoDo':
-        return '🎒 Túi Trữ Vật & Thức Ăn Cổ';
+        return profile.faction === 'NguThu'
+          ? '🎒 Túi Trữ Vật • Linh Dược & Bảo Vật Tu Tiên'
+          : '🎒 Túi Trữ Vật • Thức Ăn Cổ & Xá Lợi Cổ Sư';
+      case 'SuKien':
+        return '🎁 Nhiệm Vụ Ngày • Thống Kê Bế Quan • Boss Tâm Ma & Khung Vinh Danh';
       default:
         return '';
     }
@@ -498,7 +572,11 @@ export function App() {
           className="relative group focus:outline-none"
           title="Mở Hồ Sơ Tu Sĩ"
         >
-          <div className="w-13 h-13 rounded-full overflow-hidden ring-2 ring-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.45)] bg-black transition-transform group-hover:scale-105">
+          <div
+            className={`w-13 h-13 rounded-full overflow-hidden bg-black transition-transform group-hover:scale-105 ${
+              (AVATAR_FRAMES.find((f) => f.id === (profile.avatar_frame || 'default')) || AVATAR_FRAMES[0]).ringClass
+            }`}
+          >
             <img
               src={charAvatar.src}
               style={charAvatar.filter ? { filter: charAvatar.filter } : undefined}
@@ -511,16 +589,20 @@ export function App() {
           </span>
         </button>
 
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setActiveModal('NhanVat')}
-              className="text-sm font-extrabold tracking-wide gold-text font-xianxia hover:brightness-125 transition"
+              className="text-sm font-extrabold tracking-wide gold-text font-xianxia hover:brightness-125 transition max-w-[150px] truncate"
+              title={profile.username}
             >
               {profile.username}
             </button>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-950/75 border border-amber-500/40 text-amber-200 font-semibold">
+            <span
+              className="text-[10px] px-2 py-0.5 rounded-full bg-amber-950/75 border border-amber-500/40 text-amber-200 font-semibold max-w-[140px] truncate"
+              title={realmDisplay}
+            >
               {realmDisplay}
             </span>
           </div>
@@ -553,6 +635,20 @@ export function App() {
           {profile.faction === 'NguThu' ? '✨ Tu Sĩ Tu Tiên' : '🦗 Cổ Sư Luyện Cổ'}
         </div>
 
+        {(() => {
+          const stam = computeCurrentStamina(profile, staminaNow);
+          return (
+            <button
+              type="button"
+              onClick={() => setActiveModal('TuLuyen')}
+              className="px-3 py-1.5 rounded-xl bg-black/70 hover:bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 font-mono font-bold backdrop-blur-xl shadow-lg transition"
+              title={`Thể Lực: ${stam.current}/${stam.max} • Tự hồi rất chậm (+1 mỗi 20p${stam.minsToNext > 0 ? `, còn ${stam.minsToNext}p` : ''}). Bấm để Bế Quan Pomodoro hồi +5 ⚡ mỗi 5p!`}
+            >
+              ⚡ {stam.current}/{stam.max}
+            </button>
+          );
+        })()}
+
         <div className="px-3 py-1.5 rounded-xl bg-black/70 border border-amber-500/35 text-amber-300 font-mono font-bold backdrop-blur-xl shadow-lg">
           ⚔️ {currentCp.toLocaleString()}
         </div>
@@ -567,6 +663,29 @@ export function App() {
         <div className="px-2.5 py-1.5 rounded-xl bg-black/70 border border-orange-500/35 text-orange-300 font-mono font-semibold backdrop-blur-xl shadow-lg">
           🔥 {profile.current_streak_days}d
         </div>
+
+        <button
+          type="button"
+          onClick={() => setActiveModal(activeModal === 'SuKien' ? null : 'SuKien')}
+          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-600/85 to-rose-600/85 hover:brightness-110 border border-amber-300/60 text-white font-bold backdrop-blur-xl shadow-lg transition flex items-center gap-1.5"
+          title="Mở Điểm Danh 7/28 Ngày, Nhiệm Vụ Ngày, Thống Kê Bế Quan, World Boss & Khung Avatar"
+        >
+          <span>🎁</span>
+          <span>Điểm Danh & Quà</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setHasEnteredGame(false);
+            setActiveModal(null);
+          }}
+          className="px-2.5 py-1.5 rounded-xl border border-cyan-500/40 bg-black/70 hover:bg-cyan-950/80 hover:border-cyan-400 text-cyan-200 backdrop-blur-xl shadow-lg transition flex items-center gap-1.5 font-semibold"
+          title={`Về Màn Hình Chính đổi Server (Hiện tại: ${currentServer})`}
+        >
+          <Server className="w-3.5 h-3.5 text-cyan-300" />
+          <span className="hidden sm:inline">Đổi Server</span>
+        </button>
 
         <button
           onClick={handleLogout}
@@ -724,10 +843,107 @@ export function App() {
                 <LeaderboardView
                   entries={mergedLeaderboard}
                   currentUsername={profile.username}
+                  currentServer={currentServer}
+                  profile={profile}
+                  setProfile={setProfile}
+                  addToast={addToast}
                 />
               )}
-              {activeModal === 'KhoDo' && <InventoryView inventory={profile.inventory} />}
+              {activeModal === 'KhoDo' && (
+                <InventoryView
+                  inventory={profile.inventory}
+                  profile={profile}
+                  setProfile={setProfile}
+                  addToast={addToast}
+                />
+              )}
+              {activeModal === 'SuKien' && (
+                <SanctuaryHubView
+                  profile={profile}
+                  setProfile={setProfile}
+                  addToast={addToast}
+                />
+              )}
             </div>
+          </div>
+        </div>
+      )}
+      {pendingTribulation && (
+        <TribulationOverlay
+          targetRealmLabel={pendingTribulation.targetRealmLabel}
+          artifactName={pendingTribulation.artifactName}
+          artifactIcon={pendingTribulation.artifactIcon}
+          isLegendary={pendingTribulation.isLegendary}
+          onComplete={() =>
+            finalizeMajorBreakthrough(
+              pendingTribulation.artifactId,
+              pendingTribulation.artifactName
+            )
+          }
+        />
+      )}
+
+      {/* BẮT BUỘC ĐẶT LẠI ĐẠO HIỆU NẾU TÊN CŨ QUÁ DÀI HOẶC KHÔNG ĐÚNG QUY ĐỊNH */}
+      {needsForcedRename && (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+          <div className="xianxia-panel rounded-2xl w-full max-w-md p-6 space-y-4 border border-amber-400/60 shadow-2xl">
+            <div className="text-center space-y-1.5">
+              <span className="inline-block text-[10px] font-black uppercase tracking-widest px-3 py-0.5 rounded-full bg-rose-950/90 border border-rose-500/50 text-rose-300">
+                Quy Định Đạo Hiệu Mới
+              </span>
+              <h2 className="text-lg font-black text-amber-200 font-xianxia">
+                ✨ Đặt Lại Đạo Hiệu Nhân Vật
+              </h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Tên hiện tại <strong className="text-rose-300">"{profile.username}"</strong>{' '}
+                {nameValidation.error?.toLowerCase() || 'không đúng quy định'}. Vui lòng đặt lại Đạo Hiệu ngắn gọn (<strong>3–{MAX_CHARACTER_NAME_LEN} ký tự</strong>, không chứa ngoặc hay ký tự đặc biệt) để hiển thị đẹp trên HUD &amp; Bảng Phong Thần.
+              </p>
+              <p className="text-[11px] text-emerald-300">
+                ✅ Toàn bộ Tu Vi, Linh Thú/Cổ Trùng &amp; Vật Phẩm được giữ nguyên 100%!
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-amber-200 font-bold">
+                <span>Đạo Hiệu Mới</span>
+                <span className="font-mono text-slate-400">
+                  {renameInput.trim().length}/{MAX_CHARACTER_NAME_LEN}
+                </span>
+              </div>
+              <input
+                type="text"
+                maxLength={MAX_CHARACTER_NAME_LEN}
+                value={renameInput}
+                onChange={(e) => {
+                  setRenameInput(e.target.value);
+                  setRenameError(null);
+                }}
+                placeholder="VD: Minh Triết, Hàn Lập, Cổ Tôn..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-black/70 border border-slate-700 focus:border-amber-400 text-sm text-white font-bold outline-none transition"
+                autoFocus
+              />
+              {renameError && (
+                <p className="text-[11px] text-rose-400 font-semibold">⚠️ {renameError}</p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const check = validateCharacterName(renameInput);
+                if (!check.valid) {
+                  setRenameError(check.error || 'Đạo hiệu không hợp lệ!');
+                  return;
+                }
+                setProfile((prev) => ({ ...prev, username: check.cleaned }));
+                setRenameInput('');
+                setRenameError(null);
+                addToast(`✨ Đã cập nhật Đạo Hiệu nhân vật thành [${check.cleaned}]!`);
+              }}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:brightness-110 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/25 transition"
+            >
+              ✅ Xác Nhận Đạo Hiệu Mới
+            </button>
           </div>
         </div>
       )}

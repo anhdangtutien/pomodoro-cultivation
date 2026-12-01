@@ -27,6 +27,8 @@ export interface StoryState {
   chapters_completed: number;
   chronicle: StoryLogEntry[];
   unlocked_ending?: string | null;
+  stage_stars?: Record<number, number>;              // stageNum -> 1 | 2 | 3 sao cao nhất đạt được
+  stage_star_rewards_claimed?: Record<string, boolean>; // `${stageNum}-1`, `${stageNum}-2`, `${stageNum}-3`
 }
 
 export type GuFavoriteFood =
@@ -55,14 +57,18 @@ export interface LinhThu {
   spd: number;
   skill_name: string;
   skill_description: string;
+  evolution_stage?: 0 | 1 | 2; // 0: Nguyên Bản, 1: Bậc 2 Giác Tỉnh, 2: Bậc 3 Thần Hóa
+  quality_plus?: number;       // 0..3: "", "+", "++", "+++" (Hợp nhất bản sao tăng phẩm chất!)
 }
 
 export interface CoTrung {
   id: string;
   name: string;
   chuyen: number;
+  sub_stage?: number;          // 0: Sơ Giai, 1: Trung Giai, 2: Cao Giai, 3: Đỉnh Phong, 4: Đại Viên Mãn
   role: GuRole;
   rarity?: Rarity;
+  quality_plus?: number;       // 0..3: "", "+", "++", "+++" (Hợp nhất bản sao tăng phẩm chất!)
   hp_bonus: number;
   atk_bonus: number;
   def_bonus: number;
@@ -73,6 +79,7 @@ export interface CoTrung {
   current_food_eaten: number;
   food_needed_for_evolution: number;
   is_dormant: boolean;
+  evolution_stage?: 0 | 1 | 2; // 0: Nguyên Bản, 1: Bậc 2 Cổ Vương, 2: Bậc 3 Tiên Cổ
 }
 
 export interface Inventory {
@@ -112,6 +119,30 @@ export interface PlayerProfile {
   elo_rating: number;
   win_count: number;
   loss_count: number;
+  avatar_frame?: 'jade' | 'gold' | 'violet' | 'celestial';
+  daily_focus_log?: Record<string, number>;
+  daily_quests_date?: string;
+  daily_quests_claimed?: string[];
+  daily_sessions_today?: number;
+  daily_wins_today?: number;
+  world_boss_damage?: number;
+  world_boss_claimed_milestones?: number[];
+  free_gacha_tickets?: number;
+  newbie_checkin_days?: number;        // 0..7 (1 lần duy nhất khi lập tài khoản)
+  newbie_checkin_last_date?: string;   // YYYY-MM-DD
+  monthly_checkin_month?: string;      // YYYY-MM
+  monthly_checkin_days?: number;       // 0..28
+  monthly_checkin_last_date?: string;  // YYYY-MM-DD
+  breakthrough_items?: Record<string, number>;
+  server_id?: string;                  // e.g. 'S1', 'S2', 'S3'
+  friends?: string[];                  // Danh sách player_id / username đạo hữu cùng server
+  pet_food_bag?: {
+    linh_thu_dan: number;   // 💊 Linh Thú Đan (+65 EXP)
+    chu_qua: number;        // 🍑 Chu Quả Ngàn Năm (+120 EXP)
+    huyet_nhuc: number;     // 🍖 Yêu Vương Huyết Nhục (+200 EXP)
+  };
+  stamina?: number;                    // Thể lực hiện tại
+  stamina_updated_at?: number;         // Timestamp (ms) lần cập nhật hồi thể lực gần nhất
 }
 
 export interface GachaReward {
@@ -174,4 +205,6 @@ export interface LeaderboardEntry {
   elo_rating: number;
   win_loss: [number, number];
   streak_days: number;
+  server_id?: string;
+  profile_snapshot?: PlayerProfile;
 }

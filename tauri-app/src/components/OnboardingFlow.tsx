@@ -3,6 +3,7 @@ import { AptitudeTier, Faction, GachaReward } from '../types';
 import { rollStarterCompanion } from '../data/gachaPool';
 import { getPetImage, getGuImage } from '../utils/petAssets';
 import { getAptitudeDisplayName, getAptitudeMeta } from '../data/storyEngine';
+import { validateCharacterName, MAX_CHARACTER_NAME_LEN } from '../utils/authStorage';
 import { Sparkles, Shield, Swords, ArrowRight, CheckCircle2, Flame } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -11,7 +12,7 @@ interface OnboardingFlowProps {
   step: 'role' | 'starter_gacha';
   selectedFaction: Faction;
   aptitudeTier?: AptitudeTier;
-  onSelectRole: (faction: Faction) => void;
+  onSelectRole: (faction: Faction, characterName: string) => void;
   onCompleteStarterGacha: (reward: GachaReward) => void;
 }
 
@@ -24,6 +25,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   onCompleteStarterGacha,
 }) => {
   const [chosen, setChosen] = useState<Faction>(selectedFaction);
+  const [charName, setCharName] = useState<string>(() =>
+    validateCharacterName(username).valid ? username.trim() : ''
+  );
+  const [nameError, setNameError] = useState<string | null>(null);
   const [isSummoning, setIsSummoning] = useState(false);
   const [starterReward, setStarterReward] = useState<GachaReward | null>(null);
 
@@ -60,9 +65,31 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               Chào mừng đạo hữu <span className="text-cyan-300">{username}</span>
             </h1>
             <p className="text-xs text-slate-400 max-w-xl mx-auto">
-              Hãy chọn con đường tu luyện của bạn. Sau khi chọn phái, bạn sẽ được tặng{' '}
-              <strong className="text-amber-300">1 lượt Triệu Hồi Gacha Miễn Phí</strong> để nhận Linh Thú / Cổ Trùng bản mệnh đầu game!
+              Hãy đặt <strong className="text-cyan-300">Đạo Hiệu Nhân Vật</strong> (3–{MAX_CHARACTER_NAME_LEN} ký tự) và chọn con đường tu luyện. Sau đó bạn sẽ nhận{' '}
+              <strong className="text-amber-300">1 lượt Triệu Hồi Gacha Miễn Phí</strong>!
             </p>
+          </div>
+
+          {/* Ô Đặt Đạo Hiệu Nhân Vật */}
+          <div className="max-w-md mx-auto rounded-2xl border border-amber-500/35 bg-[#0a1412]/90 p-4 space-y-2 shadow-xl">
+            <label className="text-xs font-bold text-amber-200 flex items-center justify-between">
+              <span>✨ Đạo Hiệu Nhân Vật (Hiển thị trong game)</span>
+              <span className="font-mono text-[11px] text-slate-400">
+                {charName.trim().length}/{MAX_CHARACTER_NAME_LEN}
+              </span>
+            </label>
+            <input
+              type="text"
+              maxLength={MAX_CHARACTER_NAME_LEN}
+              value={charName}
+              onChange={(e) => {
+                setCharName(e.target.value);
+                setNameError(null);
+              }}
+              placeholder="VD: Hàn Lập, Minh Triết, Cổ Tôn..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-black/70 border border-slate-700 focus:border-amber-400 text-sm text-white font-semibold outline-none transition"
+            />
+            {nameError && <p className="text-[11px] text-rose-400 font-semibold">⚠️ {nameError}</p>}
           </div>
 
           {/* 2 Faction Cards */}
@@ -153,7 +180,14 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           {/* Confirm Button */}
           <div className="flex flex-col items-center gap-2 pt-2">
             <button
-              onClick={() => onSelectRole(chosen)}
+              onClick={() => {
+                const check = validateCharacterName(charName);
+                if (!check.valid) {
+                  setNameError(check.error || 'Đạo hiệu không hợp lệ!');
+                  return;
+                }
+                onSelectRole(chosen, check.cleaned);
+              }}
               className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-extrabold text-sm flex items-center gap-2 hover:brightness-110 shadow-lg shadow-amber-500/20 transition"
             >
               <span>Xác Nhận Đạo Lộ & Đi Triệu Hồi Đầu Game</span>

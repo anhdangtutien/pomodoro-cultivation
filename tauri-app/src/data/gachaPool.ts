@@ -725,3 +725,7 @@ export function rollBanner(
 
   return { rewards, newPity: pity };
 }
+
+export function rollGuaranteedSSR(faction: Faction): GachaReward {
+  return buildCompanionReward(faction, 'SSR');
+}

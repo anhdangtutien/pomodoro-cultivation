@@ -126,18 +126,26 @@ export const PvPArena: React.FC<PvPArenaProps> = ({ profile, setProfile, addToas
   const handleVictory = (rival: RivalPreset) => {
     const scaledStones = Math.round(rival.rewardStones * rewardScale);
     const scaledExp = Math.round(rival.rewardExp * rewardScale);
+    const todayKey = new Date().toISOString().slice(0, 10);
     confetti({ particleCount: 160, spread: 95, origin: { y: 0.5 } });
-    setProfile((prev) => ({
-      ...prev,
-      elo_rating: prev.elo_rating + rival.rewardElo,
-      win_count: prev.win_count + 1,
-      tu_vi_exp: prev.tu_vi_exp + scaledExp,
-      inventory: {
-        ...prev.inventory,
-        linh_thach: prev.inventory.linh_thach + scaledStones,
-        nguyen_thach: prev.inventory.nguyen_thach + scaledStones,
-      },
-    }));
+    setProfile((prev) => {
+      const isSameDay = prev.daily_quests_date === todayKey;
+      return {
+        ...prev,
+        elo_rating: prev.elo_rating + rival.rewardElo,
+        win_count: prev.win_count + 1,
+        tu_vi_exp: prev.tu_vi_exp + scaledExp,
+        daily_quests_date: todayKey,
+        daily_wins_today: (isSameDay ? prev.daily_wins_today || 0 : 0) + 1,
+        daily_sessions_today: isSameDay ? prev.daily_sessions_today || 0 : 0,
+        daily_quests_claimed: isSameDay ? prev.daily_quests_claimed || [] : [],
+        inventory: {
+          ...prev.inventory,
+          linh_thach: prev.inventory.linh_thach + scaledStones,
+          nguyen_thach: prev.inventory.nguyen_thach + scaledStones,
+        },
+      };
+    });
     addToast(
       `🏆 Toàn thắng ${rival.ownerName}! +${rival.rewardElo} ELO, +${scaledStones} ${currencyLabel} & +${scaledExp} Tu Vi! Sức mạnh đối thủ Lôi Đài đã tăng lên Cấp ${challengeTier + 2}!`
     );

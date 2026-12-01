@@ -6,7 +6,15 @@ import {
   getAptitudeMeta,
   getAptitudeDisplayName,
   createInitialStoryState,
+  getMaTinhPenalty,
 } from '../data/storyEngine';
+import { sfx, AmbienceMode } from '../utils/soundEngine';
+import {
+  getBreakthroughRequirement,
+  getUpcomingBreakthroughArtifact,
+  modifyBreakthroughItem,
+  computeCurrentStamina,
+} from '../data/realmSystem';
 
 interface PomodoroTimerProps {
   profile: PlayerProfile;
@@ -48,6 +56,18 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
   const [penaltyCount, setPenaltyCount] = useState<number>(0);
   const [continuousSeconds, setContinuousSeconds] = useState<number>(0);
   const [lastRewardBanner, setLastRewardBanner] = useState<string | null>(null);
+  const [ambienceMode, setAmbienceMode] = useState<AmbienceMode>(() => sfx.getAmbienceMode());
+  const [ambienceVol, setAmbienceVol] = useState<number>(0.45);
+
+  const handleSelectAmbience = (mode: AmbienceMode) => {
+    setAmbienceMode(mode);
+    sfx.setAmbience(mode, ambienceVol);
+  };
+
+  const handleAmbienceVolChange = (val: number) => {
+    setAmbienceVol(val);
+    sfx.setAmbienceVolume(val);
+  };
 
   const prevStatusRef = useRef<AiFocusStatus>(aiStatus);
   const lastRewardedSecRef = useRef<number>(0);
@@ -181,9 +201,19 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
 
     const grandBonusItem = ITEM_DROPS[Math.floor(Math.random() * 3)];
 
-    const totalExp = miniExp + grandExp;
+    const maPenalty = getMaTinhPenalty(profile.story?.ma_tinh || 0);
+    const totalExp = Math.max(10, Math.round((miniExp + grandExp) * (1 - maPenalty.tuViPenaltyPct)));
     const totalStone = miniStone + grandStone;
+    const staminaGain = 5 + (isGrandMilestone ? (grandCycle >= 3 ? 45 : grandCycle === 2 ? 30 : 15) : 0);
     const currencyLabel = profile.faction === 'NguThu' ? 'Linh Thạch' : 'Nguyên Thạch';
+    const todayKey = new Date().toISOString().slice(0, 10);
+
+    // Ở mốc Đại Thưởng 25p (50% tỉ lệ) hoặc 50p/75p+ (100% bảo đảm) rớt Vật Phẩm Đột Phá Đại Cảnh Giới!
+    const upcomingArtifact = isGrandMilestone ? getUpcomingBreakthroughArtifact(profile) : null;
+    const droppedArtifact =
+      upcomingArtifact && (grandCycle >= 2 || Math.random() < 0.5) ? upcomingArtifact : null;
+
+    sfx.playGong();
 
     setProfile((prev) => {
       const curStory = prev.story || createInitialStoryState();
@@ -199,18 +229,54 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
         nextInv.food_thien_nien_doc = (nextInv.food_thien_nien_doc || 0) + grandRareItemQty;
       }
 
-      return {
+      const prevLog = prev.daily_focus_log || {};
+      const nextLog = {
+        ...prevLog,
+        [todayKey]: (prevLog[todayKey] || 0) + 5,
+      };
+      const isSameDay = prev.daily_quests_date === todayKey;
+      const prevSessionsToday = isSameDay ? prev.daily_sessions_today || 0 : 0;
+      const prevWinsToday = isSameDay ? prev.daily_wins_today || 0 : 0;
+      const prevClaimed = isSameDay ? prev.daily_quests_claimed || [] : [];
+
+      const curPetBag = prev.pet_food_bag || { linh_thu_dan: 3, chu_qua: 1, huyet_nhuc: 0 };
+      const nowMs = Date.now();
+      const stam = computeCurrentStamina(prev, nowMs);
+      let nextProfile: PlayerProfile = {
         ...prev,
         total_focus_minutes: prev.total_focus_minutes + 5,
         focus_sessions_completed: prev.focus_sessions_completed + (isGrandMilestone ? 1 : 0),
         tu_vi_exp: prev.tu_vi_exp + totalExp,
+        stamina: stam.current + staminaGain,
+        stamina_updated_at: nowMs,
         inventory: nextInv,
+        pet_food_bag: {
+          ...curPetBag,
+          linh_thu_dan: curPetBag.linh_thu_dan + 1,
+          chu_qua: curPetBag.chu_qua + (isGrandMilestone ? 1 : 0),
+        },
+        daily_focus_log: nextLog,
+        daily_quests_date: todayKey,
+        daily_sessions_today: prevSessionsToday + (isGrandMilestone ? 1 : 0),
+        daily_wins_today: prevWinsToday,
+        daily_quests_claimed: prevClaimed,
+        world_boss_damage: (prev.world_boss_damage || 0) + (isGrandMilestone ? 500 : 100),
         story: {
           ...curStory,
           dao_tam: curStory.dao_tam + grandDaoTam,
+          ma_tinh: Math.max(0, curStory.ma_tinh - (isGrandMilestone ? 5 : 0)),
           destiny_points: Math.min(100, curStory.destiny_points + grandDestiny),
         },
       };
+
+      if (droppedArtifact) {
+        nextProfile = modifyBreakthroughItem(nextProfile, droppedArtifact.id, 1);
+      }
+      if (isGrandMilestone && grandCycle >= 2) {
+        nextProfile = modifyBreakthroughItem(nextProfile, 'tay_tuy_linh_dich', 1);
+      }
+
+      return nextProfile;
     });
 
     if (isGrandMilestone) {
@@ -219,11 +285,14 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
         spread: grandCycle >= 2 ? 105 : 85,
         origin: { y: 0.55 },
       });
-      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (${grandTierLabel})! +${totalExp} Tu Vi, +${totalStone} ${currencyLabel}, +1 ${miniItem.name}, +${grandBonusItemQty} ${grandBonusItem.name} & +${grandRareItemQty} Thiên Niên Độc Thảo!`;
+      const artifactBonusText = droppedArtifact
+        ? ` & 🎁 RỚT HIẾM +1 ${droppedArtifact.icon} ${droppedArtifact.name}!`
+        : '';
+      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (${grandTierLabel})! +${staminaGain} ⚡ Thể Lực, +${totalExp} Tu Vi, +${totalStone} ${currencyLabel}, +1 ${miniItem.name}, +${grandBonusItemQty} ${grandBonusItem.name} & +${grandRareItemQty} Thiên Niên Độc Thảo${artifactBonusText}`;
       setLastRewardBanner(msg);
       addToast(msg);
     } else {
-      const msg = `✨ Thưởng 5p (Mốc ${totalContinuousMins}p): +${totalExp} Tu Vi, +${totalStone} ${currencyLabel} & +1 ${miniItem.name}!`;
+      const msg = `✨ Thưởng 5p (Mốc ${totalContinuousMins}p): +${staminaGain} ⚡ Thể Lực, +${totalExp} Tu Vi, +${totalStone} ${currencyLabel} & +1 ${miniItem.name}!`;
       setLastRewardBanner(msg);
       addToast(msg);
     }
@@ -495,6 +564,48 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
         ))}
       </div>
 
+      {/* Thanh Âm Thanh Tập Trung Khi Bế Quan (Focus Ambience) */}
+      <div className="w-full max-w-lg rounded-xl border border-cyan-500/25 bg-black/45 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-bold text-cyan-200 mr-1">🎧 Âm Thanh Bế Quan:</span>
+          {[
+            { id: 'off' as const, label: 'Tắt' },
+            { id: 'rain' as const, label: '🌧️ Mưa Rơi' },
+            { id: 'wind' as const, label: '🍃 Gió Núi' },
+            { id: 'zen' as const, label: '🔔 Chuông Thiền' },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => handleSelectAmbience(opt.id)}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition ${
+                ambienceMode === opt.id
+                  ? 'border-cyan-400 bg-cyan-500/25 text-cyan-100'
+                  : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        {ambienceMode !== 'off' && (
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] text-slate-400">🔊</span>
+            <input
+              type="range"
+              min={0.1}
+              max={1}
+              step={0.05}
+              value={ambienceVol}
+              onChange={(e) => handleAmbienceVolChange(parseFloat(e.target.value))}
+              className="w-20 accent-cyan-400 cursor-pointer"
+              title="Âm lượng nhạc nền bế quan"
+            />
+          </div>
+        )}
+      </div>
+
       {/* Mốc Thưởng 5 Phút & Đại Thưởng 25 Phút Liên Tục */}
       <div className="w-full max-w-lg rounded-xl border border-amber-500/25 bg-black/45 p-3.5 space-y-2.5 text-xs">
         <div className="flex items-center justify-between gap-2">
@@ -610,15 +721,69 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
           />
         </div>
 
-        {canBreakthrough && (
-          <button
-            onClick={onBreakthrough}
-            className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:brightness-110 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/30 animate-pulse transition"
-          >
-            <Zap className="w-4 h-4 fill-slate-950" />
-            ⚡ TU VI VIÊN MÃN — KHAI THÔNG KINH MẠCH ĐỘT PHÁ NGAY!
-          </button>
-        )}
+        {(() => {
+          const req = getBreakthroughRequirement(profile);
+          const currency =
+            profile.faction === 'NguThu' ? profile.inventory.linh_thach : profile.inventory.nguyen_thach;
+          const currencyName = profile.faction === 'NguThu' ? 'Linh Thạch' : 'Nguyên Thạch';
+
+          const handleQuickCraft = () => {
+            if (!req) return;
+            if (currency < req.artifact.craftCost) {
+              addToast(`⚠️ Cần ${req.artifact.craftCost} ${currencyName} để luyện chế ${req.artifact.name}!`);
+              return;
+            }
+            setProfile((prev) => {
+              const inv = { ...prev.inventory };
+              if (prev.faction === 'NguThu') inv.linh_thach -= req.artifact.craftCost;
+              else inv.nguyen_thach -= req.artifact.craftCost;
+              return modifyBreakthroughItem({ ...prev, inventory: inv }, req.artifact.id, 1);
+            });
+            addToast(`🔥 Luyện chế thành công +1 ${req.artifact.icon} [${req.artifact.name}]!`);
+          };
+
+          return (
+            <div className="space-y-2">
+              {req && (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-950/25 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div>
+                    <span className="text-amber-200 font-bold">
+                      🔒 Đột phá {req.artifact.targetRealmName} cần:{' '}
+                    </span>
+                    <span className={req.owned >= 1 ? 'text-emerald-300 font-black' : 'text-rose-300 font-black'}>
+                      {req.artifact.icon} {req.artifact.name} ({req.owned}/1)
+                    </span>
+                  </div>
+                  {req.owned < 1 && (
+                    <button
+                      type="button"
+                      onClick={handleQuickCraft}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/50 text-amber-200 font-bold transition"
+                    >
+                      🔥 Luyện Chế ({req.artifact.craftCost} {currencyName})
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {canBreakthrough && (
+                <button
+                  onClick={onBreakthrough}
+                  className={`w-full py-2.5 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-lg transition ${
+                    req && req.owned < 1
+                      ? 'bg-slate-800 border border-rose-500/50 text-rose-200 hover:bg-slate-700'
+                      : 'bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:brightness-110 text-slate-950 shadow-amber-500/30 animate-pulse'
+                  }`}
+                >
+                  <Zap className="w-4 h-4" />
+                  {req && req.owned < 1
+                    ? `🔒 THIẾU ${req.artifact.name.toUpperCase()} — CHƯA THỂ ĐỘT PHÁ ĐẠI CẢNH GIỚI`
+                    : '⚡ TU VI VIÊN MÃN — KHAI THÔNG KINH MẠCH ĐỘT PHÁ NGAY!'}
+                </button>
+              )}
+            </div>
+          );
+        })()}
 
         {aptitude.multiplier < 1 && (
           <p className="text-[11px] text-amber-300/80 text-center mt-2 flex items-center justify-center gap-1">

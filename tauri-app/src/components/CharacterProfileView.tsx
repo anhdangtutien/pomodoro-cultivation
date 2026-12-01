@@ -7,6 +7,7 @@ import {
   getGuArt,
 } from '../utils/petAssets';
 import { Heart, Sword, Shield, Sparkles, Trophy, Flame, Clock, Award, Check } from 'lucide-react';
+import { TIEN_REALMS, CO_REALMS, getRealmInfo } from '../data/realmSystem';
 
 interface CharacterProfileViewProps {
   profile: PlayerProfile;
@@ -25,6 +26,7 @@ export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
 }) => {
   const avatar = getCharacterAvatar(profile.faction, profile.avatar_id);
   const isNguThu = profile.faction === 'NguThu';
+  const realmInfo = getRealmInfo(profile);
 
   // Tính chỉ số bản thể tổng hợp (Chủ nhân + Linh thú / Cổ trùng)
   const totalHp = isNguThu
@@ -270,6 +272,48 @@ export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
                     </div>
                   );
                 })}
+          </div>
+        </div>
+
+        {/* BẢNG 10 ĐẠI CẢNH GIỚI SONG HÀNH (TU TIÊN ⚔️ CỔ SƯ 1–9 CHUYỂN + 10 CHUYỂN TRUYỀN THUYẾT) */}
+        <div className="xianxia-panel rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-black uppercase tracking-wider text-amber-300">
+              ⚖️ Hệ Thống 10 Cảnh Giới Cân Bằng (Tu Tiên ⚔️ Cổ Sư)
+            </h3>
+            <span className="text-[10px] font-mono text-cyan-300">
+              Hiện tại: Bậc {realmInfo.majorTier}/10
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+            {TIEN_REALMS.map((tien, idx) => {
+              const co = CO_REALMS[idx];
+              const tierNum = idx + 1;
+              const isCurrent = realmInfo.majorTier === tierNum;
+              const isPassed = realmInfo.majorTier > tierNum;
+              const isLegend = tierNum === 10;
+              return (
+                <div
+                  key={tien.key}
+                  className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 ${
+                    isCurrent
+                      ? 'border-amber-400 bg-amber-950/50 text-amber-100 font-bold'
+                      : isLegend
+                      ? 'border-yellow-500/40 bg-yellow-950/20 text-yellow-200'
+                      : isPassed
+                      ? 'border-emerald-500/30 bg-emerald-950/20 text-emerald-300'
+                      : 'border-slate-800 bg-black/40 text-slate-400'
+                  }`}
+                >
+                  <span className="truncate">
+                    <span className="font-mono opacity-75 mr-1">B{tierNum}.</span>
+                    {tien.name}
+                  </span>
+                  <span className="text-[10px] opacity-60">⚔️</span>
+                  <span className="truncate text-right">{co.name}</span>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

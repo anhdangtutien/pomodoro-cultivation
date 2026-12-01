@@ -59,88 +59,120 @@ export function getSanctuaryBg(faction: Faction): string {
   return faction === 'NguThu' ? '/assets/dong-phu-bg.jpg' : '/assets/co-quang-bg.jpg';
 }
 
-export function getPetArt(name: string): ArtAsset {
+export function getPetArt(name: string, evolutionStage?: number): ArtAsset {
   const lower = name.toLowerCase();
-  // Phoenix / Bird types
-  if (lower.includes('chu tước')) return { src: '/assets/pet-chu-tuoc.jpg' };
+  const isEvolved =
+    (evolutionStage !== undefined && evolutionStage >= 1) ||
+    lower.includes('giác tỉnh') ||
+    lower.includes('thần hóa');
+  const evoBoost = isEvolved ? ' brightness(1.14) contrast(1.1) saturate(1.32)' : '';
+
+  // Phoenix / Bird types (có ảnh Dạng Tiến Hóa Thần Hóa riêng!)
+  if (lower.includes('chu tước')) {
+    return isEvolved
+      ? { src: '/assets/pet-chu-tuoc-evo.jpg' }
+      : { src: '/assets/pet-chu-tuoc.jpg' };
+  }
   if (lower.includes('kim sí') || lower.includes('đại bằng')) {
-    return { src: '/assets/pet-chu-tuoc.jpg', filter: 'hue-rotate(28deg) saturate(1.3) brightness(1.1)' };
+    return { src: '/assets/pet-dai-bang.jpg', filter: isEvolved ? 'brightness(1.16) saturate(1.35) contrast(1.1)' : undefined };
   }
   if (lower.includes('băng loan') || lower.includes('thanh loan')) {
-    return { src: '/assets/pet-chu-tuoc.jpg', filter: 'hue-rotate(175deg) saturate(1.15)' };
+    return { src: '/assets/pet-dai-bang.jpg', filter: `hue-rotate(165deg) saturate(1.15)${evoBoost}` };
   }
-  // Dragon / Qilin types
-  if (lower.includes('thanh long')) return { src: '/assets/pet-thanh-long.jpg' };
+  // Dragon / Qilin types (có ảnh Dạng Tiến Hóa Thần Hóa riêng!)
+  if (lower.includes('thanh long')) {
+    return isEvolved
+      ? { src: '/assets/pet-thanh-long-evo.jpg' }
+      : { src: '/assets/pet-thanh-long.jpg' };
+  }
   if (lower.includes('ứng long') || lower.includes('tử điện')) {
-    return { src: '/assets/pet-thanh-long.jpg', filter: 'hue-rotate(75deg) saturate(1.3)' };
+    return isEvolved
+      ? { src: '/assets/pet-thanh-long-evo.jpg', filter: 'hue-rotate(65deg) saturate(1.25)' }
+      : { src: '/assets/pet-thanh-long.jpg', filter: 'hue-rotate(75deg) saturate(1.3)' };
   }
   if (lower.includes('kỳ lân')) {
-    return { src: '/assets/pet-thanh-long.jpg', filter: 'hue-rotate(-140deg) saturate(1.4) brightness(1.08)' };
+    return { src: '/assets/pet-ky-lan.jpg', filter: isEvolved ? 'brightness(1.15) saturate(1.35) contrast(1.1)' : undefined };
   }
   if (lower.includes('huyết long') || lower.includes('xích giao')) {
-    return { src: '/assets/pet-thanh-long.jpg', filter: 'hue-rotate(155deg) saturate(1.35)' };
+    return { src: isEvolved ? '/assets/pet-thanh-long-evo.jpg' : '/assets/pet-thanh-long.jpg', filter: `hue-rotate(155deg) saturate(1.35)${evoBoost}` };
   }
-  // Turtle / Bear / Earth defense types
-  if (lower.includes('huyền quy') || lower.includes('huyền vũ')) return { src: '/assets/pet-huyen-quy.jpg' };
+  // Turtle / Bear / Deer / Earth defense types
+  if (lower.includes('huyền quy') || lower.includes('huyền vũ')) {
+    return { src: '/assets/pet-huyen-quy.jpg', filter: isEvolved ? 'brightness(1.15) saturate(1.35) contrast(1.1)' : undefined };
+  }
   if (lower.includes('sơn hùng') || lower.includes('bá hạ') || lower.includes('thạch')) {
-    return { src: '/assets/pet-huyen-quy.jpg', filter: 'hue-rotate(150deg) saturate(0.95) brightness(0.95)' };
+    return { src: '/assets/pet-son-hung.jpg', filter: isEvolved ? 'brightness(1.15) saturate(1.35) contrast(1.1)' : undefined };
   }
   if (lower.includes('mộc linh') || lower.includes('linh lộc')) {
-    return { src: '/assets/pet-huyen-quy.jpg', filter: 'hue-rotate(-60deg) saturate(1.25) brightness(1.05)' };
+    return { src: '/assets/pet-linh-loc.jpg', filter: isEvolved ? 'brightness(1.15) saturate(1.35) contrast(1.1)' : undefined };
   }
   // Tiger / Cat / Wolf types
-  if (lower.includes('bạch hổ')) return { src: '/assets/pet-bach-ho.jpg' };
-  if (lower.includes('linh miêu') || lower.includes('lôi báo') || lower.includes('báo')) {
-    return { src: '/assets/pet-bach-ho.jpg', filter: 'hue-rotate(200deg) saturate(1.3)' };
+  if (lower.includes('bạch hổ')) {
+    return { src: '/assets/pet-bach-ho.jpg', filter: isEvolved ? 'brightness(1.15) saturate(1.35) contrast(1.1)' : undefined };
+  }
+  if (lower.includes('linh miêu') || lower.includes('lôi báo') || lower.includes('lôi miêu') || lower.includes('báo')) {
+    return { src: '/assets/pet-bach-ho.jpg', filter: `hue-rotate(200deg) saturate(1.3)${evoBoost}` };
   }
   if (lower.includes('u minh lang') || lower.includes('thương lang')) {
-    return { src: '/assets/pet-bach-ho.jpg', filter: 'hue-rotate(245deg) saturate(1.2) brightness(0.92)' };
+    return { src: '/assets/pet-bach-ho.jpg', filter: `hue-rotate(245deg) saturate(1.2) brightness(0.92)${evoBoost}` };
   }
-  // Fox types
-  if (lower.includes('cửu vĩ') || lower.includes('thiên hồ')) {
-    return { src: '/assets/pet-hoa-ho.jpg', filter: 'saturate(1.25) brightness(1.06)' };
+  // Fox types (có ảnh Dạng Tiến Hóa Cửu Vĩ Thiên Hồ Thần Hóa riêng!)
+  if (lower.includes('cửu vĩ') || lower.includes('thiên hồ') || lower.includes('hỏa hồ')) {
+    return isEvolved
+      ? { src: '/assets/pet-hoa-ho-evo.jpg' }
+      : { src: '/assets/pet-hoa-ho.jpg', filter: lower.includes('cửu vĩ') || lower.includes('thiên hồ') ? 'saturate(1.25) brightness(1.06)' : undefined };
   }
   if (lower.includes('tuyết hồ') || lower.includes('băng hồ')) {
-    return { src: '/assets/pet-hoa-ho.jpg', filter: 'hue-rotate(185deg) saturate(1.1) brightness(1.1)' };
+    return { src: isEvolved ? '/assets/pet-hoa-ho-evo.jpg' : '/assets/pet-hoa-ho.jpg', filter: `hue-rotate(185deg) saturate(1.1) brightness(1.1)${evoBoost}` };
   }
-  return { src: '/assets/pet-hoa-ho.jpg' };
+  return { src: isEvolved ? '/assets/pet-hoa-ho-evo.jpg' : '/assets/pet-hoa-ho.jpg' };
 }
 
 export function getPetImage(name: string): string {
   return getPetArt(name).src;
 }
 
-export function getGuArt(name: string): ArtAsset {
+export function getGuArt(name: string, evolutionStage?: number): ArtAsset {
   const lower = name.toLowerCase();
-  if (lower.includes('xuân thu')) return { src: '/assets/gu-xuan-thu.jpg' };
+  const isEvolved =
+    (evolutionStage !== undefined && evolutionStage >= 1) ||
+    lower.includes('cổ vương') ||
+    lower.includes('tiên cổ');
+  const evoBoost = isEvolved ? ' brightness(1.14) contrast(1.1) saturate(1.32)' : '';
+
+  if (lower.includes('xuân thu')) {
+    return isEvolved
+      ? { src: '/assets/gu-xuan-thu-evo.jpg' }
+      : { src: '/assets/gu-xuan-thu.jpg' };
+  }
   if (lower.includes('toàn lực') || lower.includes('cường lực') || lower.includes('bá vương')) {
-    return { src: '/assets/gu-xuan-thu.jpg', filter: 'hue-rotate(-55deg) saturate(1.45) brightness(1.08)' };
+    return { src: '/assets/gu-thiet-bi.jpg', filter: `hue-rotate(-35deg) saturate(1.4) brightness(1.08)${evoBoost}` };
   }
   if (lower.includes('tửu trùng') || lower.includes('túy tiên')) {
-    return { src: '/assets/gu-xuan-thu.jpg', filter: 'hue-rotate(-25deg) saturate(1.2) brightness(1.12)' };
+    return { src: '/assets/gu-tuu-trung.jpg', filter: isEvolved ? 'brightness(1.16) saturate(1.35) contrast(1.1)' : undefined };
   }
-  if (lower.includes('bích độc') || lower.includes('vạn độc') || lower.includes('tiểu xà')) {
-    return { src: '/assets/gu-xuan-thu.jpg', filter: 'hue-rotate(35deg) saturate(1.5)' };
+  if (lower.includes('bích độc') || lower.includes('vạn độc') || lower.includes('tiểu xà') || lower.includes('độc')) {
+    return { src: '/assets/gu-doc-xa.jpg', filter: isEvolved ? 'brightness(1.16) saturate(1.35) contrast(1.1)' : undefined };
   }
   if (lower.includes('huyết') || lower.includes('hồng liên')) {
-    return { src: '/assets/gu-xuan-thu.jpg', filter: 'hue-rotate(-110deg) saturate(1.5)' };
+    return { src: '/assets/gu-huyet-lien.jpg', filter: isEvolved ? 'brightness(1.16) saturate(1.35) contrast(1.1)' : undefined };
   }
   if (lower.includes('nguyệt quang') || lower.includes('nguyệt mang') || lower.includes('nguyệt nhận')) {
-    return { src: '/assets/gu-nguyet-quang.jpg' };
+    return { src: '/assets/gu-nguyet-quang.jpg', filter: isEvolved ? 'brightness(1.16) saturate(1.35) contrast(1.1)' : undefined };
   }
   if (lower.includes('băng phách') || lower.includes('sương tuyết')) {
-    return { src: '/assets/gu-nguyet-quang.jpg', filter: 'hue-rotate(-20deg) brightness(1.18)' };
+    return { src: '/assets/gu-nguyet-quang.jpg', filter: `hue-rotate(-20deg) brightness(1.18)${evoBoost}` };
   }
   if (lower.includes('thiết bì') || lower.includes('đồng cốt') || lower.includes('kim cương') || lower.includes('bạch cốt')) {
-    return { src: '/assets/gu-nguyet-quang.jpg', filter: 'hue-rotate(155deg) saturate(0.85) brightness(1.05)' };
+    return { src: '/assets/gu-thiet-bi.jpg', filter: isEvolved ? 'brightness(1.16) saturate(1.35) contrast(1.1)' : undefined };
   }
   if (lower.includes('hoa ngọc') || lower.includes('điệp') || lower.includes('thanh liên')) {
-    return { src: '/assets/gu-nguyet-quang.jpg', filter: 'hue-rotate(95deg) saturate(1.3)' };
+    return { src: '/assets/gu-huyet-lien.jpg', filter: `hue-rotate(135deg) saturate(1.25)${evoBoost}` };
   }
   if (lower.includes('ảnh') || lower.includes('hư không') || lower.includes('mộng')) {
-    return { src: '/assets/gu-nguyet-quang.jpg', filter: 'hue-rotate(55deg) saturate(1.35)' };
+    return { src: '/assets/gu-doc-xa.jpg', filter: `hue-rotate(115deg) saturate(1.35)${evoBoost}` };
   }
-  return { src: '/assets/gu-nguyet-quang.jpg' };
+  return { src: '/assets/gu-nguyet-quang.jpg', filter: isEvolved ? 'brightness(1.15) saturate(1.35)' : undefined };
 }
 
 export function getGuImage(name: string): string {

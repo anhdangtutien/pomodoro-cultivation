@@ -1,6 +1,7 @@
 import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
 import { invoke } from '@tauri-apps/api/core';
 import { Faction, LeaderboardEntry, PlayerProfile, UserAccount } from '../types';
+import { getServerCode } from '../utils/authStorage';
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '';
 const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || '';
@@ -197,7 +198,7 @@ export async function syncAccountToSupabase(
   const { error } = await sb.from('player_saves').upsert(
     {
       auth_subject: authSubject,
-      username: account.username,
+      username: account.profile.username || account.username,
       faction: account.profile.faction,
       realm_name: realmName,
       combat_power: combatPower,
@@ -248,24 +249,38 @@ export async function loadAccountFromSupabase(authSubject: string): Promise<User
   };
 }
 
+function extractRowServerCode(authSubject: string, profileJson?: PlayerProfile | null): string {
+  const suffix = authSubject.match(/::(S\d+)$/i);
+  if (suffix) return suffix[1].toUpperCase();
+  if (profileJson?.server_id) return profileJson.server_id.toUpperCase();
+  return 'S1';
+}
+
 /**
- * Tải Bảng Phong Thần thật từ Supabase Cloud
+ * Tải Bảng Phong Thần & danh sách người chơi CÙNG SERVER từ Supabase Cloud
  */
-export async function fetchCloudLeaderboard(): Promise<LeaderboardEntry[]> {
+export async function fetchCloudLeaderboard(serverName?: string): Promise<LeaderboardEntry[]> {
   const sb = getSupabase();
   if (!sb) return [];
 
   const { data, error } = await sb
     .from('player_saves')
     .select(
-      'auth_subject, username, faction, realm_name, combat_power, elo_rating, win_count, loss_count, streak_days'
+      'auth_subject, username, faction, realm_name, combat_power, elo_rating, win_count, loss_count, streak_days, profile_json'
     )
     .order('combat_power', { ascending: false })
-    .limit(50);
+    .limit(100);
 
   if (error || !data) return [];
 
-  return data.map((row: any, idx: number) => ({
+  const targetCode = serverName ? getServerCode(serverName) : null;
+
+  const filtered = data.filter((row: any) => {
+    if (!targetCode) return true;
+    return extractRowServerCode(String(row.auth_subject || ''), row.profile_json) === targetCode;
+  });
+
+  return filtered.map((row: any, idx: number) => ({
     rank: idx + 1,
     player_id: row.auth_subject,
     username: row.username,
@@ -275,5 +290,7 @@ export async function fetchCloudLeaderboard(): Promise<LeaderboardEntry[]> {
     elo_rating: Number(row.elo_rating || 1000),
     win_loss: [Number(row.win_count || 0), Number(row.loss_count || 0)] as [number, number],
     streak_days: Number(row.streak_days || 1),
+    server_id: extractRowServerCode(String(row.auth_subject || ''), row.profile_json),
+    profile_snapshot: row.profile_json as PlayerProfile | undefined,
   }));
 }

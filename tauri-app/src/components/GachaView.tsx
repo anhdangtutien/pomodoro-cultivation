@@ -2,7 +2,11 @@ import React, { useState } from 'react';
 import { GachaReward, PlayerProfile } from '../types';
 import { rollBanner, PET_POOL, GU_POOL } from '../data/gachaPool';
 import { getPetArt, getGuArt } from '../utils/petAssets';
-import { Sparkles, Diamond, Coins, ArrowLeftRight, Star } from 'lucide-react';
+import { getUnitSkillKit, getUnitVfxTheme, getUnitFiveElement } from '../data/combatSkills';
+import { AnimatedUnitSprite } from './AnimatedUnitSprite';
+import { BattleVfxCanvas, VfxBurstEvent, resolveUnitVfxStyle } from './BattleVfxCanvas';
+import { sfx } from '../utils/soundEngine';
+import { Sparkles, Diamond, Coins, Star, Eye, Zap, Swords } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 interface GachaViewProps {
@@ -24,8 +28,80 @@ export const GachaView: React.FC<GachaViewProps> = ({
   const [lastResults, setLastResults] = useState<GachaReward[]>([]);
 
   const isNguThu = profile.faction === 'NguThu';
+  const ssrShowcase = isNguThu
+    ? PET_POOL.filter((p) => p.rarity === 'SSR').map((p) => ({
+        name: p.name,
+        subtitle: p.skill_name,
+        art: getPetArt(p.name),
+      }))
+    : GU_POOL.filter((g) => g.rarity === 'SSR').map((g) => ({
+        name: g.name,
+        subtitle: g.skill_name,
+        art: getGuArt(g.name),
+      }));
+
+  const [previewIdx, setPreviewIdx] = useState<number>(0);
+  const [showPreviewStage, setShowPreviewStage] = useState<boolean>(false);
+  const [previewVfxEvents, setPreviewVfxEvents] = useState<VfxBurstEvent[]>([]);
+  const [previewDash, setPreviewDash] = useState<boolean>(false);
+  const [previewHit, setPreviewHit] = useState<boolean>(false);
+  const [previewFlash, setPreviewFlash] = useState<boolean>(false);
+  const [previewBanner, setPreviewBanner] = useState<string | null>(null);
+
+  const activePreview = ssrShowcase[previewIdx] || ssrShowcase[0];
+  const previewKit = activePreview ? getUnitSkillKit(activePreview.name, profile.faction) : null;
+  const previewTheme = activePreview ? getUnitVfxTheme(activePreview.name, profile.faction) : 'blade';
+  const previewElement = activePreview ? getUnitFiveElement(activePreview.name, profile.faction) : 'Kim';
+
+  const triggerPreviewAttack = (tier: 'basic' | 'skill' | 'ult') => {
+    if (!activePreview || !previewKit) return;
+    if (tier === 'ult') sfx.playUltimate();
+    else if (tier === 'skill') sfx.playCrit();
+    else sfx.playSlash();
+
+    setPreviewDash(true);
+    setPreviewBanner(
+      tier === 'ult'
+        ? `⚡ ĐẠI CHIÊU: ${previewKit.ultName}`
+        : tier === 'skill'
+        ? `✨ TUYỆT KỸ: ${previewKit.skillName}`
+        : `⚔️ ${previewKit.basicName}`
+    );
+
+    const style = resolveUnitVfxStyle(activePreview.name, previewTheme);
+    setPreviewVfxEvents((prev) => [
+      ...prev.slice(-8),
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        style,
+        tier,
+        fromX: 25,
+        fromY: 56,
+        toX: 74,
+        toY: 54,
+      },
+    ]);
+
+    setTimeout(() => {
+      setPreviewHit(true);
+      if (tier === 'ult') {
+        setPreviewFlash(true);
+        setTimeout(() => setPreviewFlash(false), 120);
+      }
+    }, 120);
+
+    setTimeout(() => {
+      setPreviewDash(false);
+      setPreviewHit(false);
+    }, tier === 'ult' ? 680 : 460);
+
+    setTimeout(() => {
+      setPreviewBanner(null);
+    }, 1050);
+  };
   const currency = isNguThu ? profile.inventory.linh_thach : profile.inventory.nguyen_thach;
   const currencyLabel = isNguThu ? 'Linh Thạch' : 'Nguyên Thạch';
+  const freeTickets = profile.free_gacha_tickets || 0;
 
   const getMaxSlots = (): number => {
     if (isNguThu) {
@@ -36,17 +112,15 @@ export const GachaView: React.FC<GachaViewProps> = ({
     } else {
       const r = JSON.stringify(profile.cosu_realm);
       if (r.includes('NhatChuyen')) return 2;
-      if (r.includes('NhiChuyen')) return 3;
-      if (r.includes('TamChuyen')) return 4;
-      if (r.includes('TuChuyen')) return 5;
-      return 6;
+      return 3;
     }
   };
 
   const handleRoll = (count: 1 | 10) => {
-    const cost = count === 1 ? 100 : 900;
-    if (currency < cost) {
-      addToast(`⚠️ Không đủ ${currencyLabel}! Cần ${cost} ${currencyLabel} (Hãy học thêm Pomodoro để kiếm).`);
+    const useTickets = freeTickets >= count;
+    const cost = useTickets ? 0 : count === 1 ? 100 : 900;
+    if (!useTickets && currency < cost) {
+      addToast(`⚠️ Không đủ ${currencyLabel} hoặc Vé Quay Miễn Phí! Cần ${cost} ${currencyLabel} (hoặc ${count} Vé Quay).`);
       return;
     }
     if (isRolling) return;
@@ -66,13 +140,20 @@ export const GachaView: React.FC<GachaViewProps> = ({
         addToast('🌟 KINH THIÊN ĐỘNG ĐỊA! Chúc mừng đạo hữu triệu hồi được phẩm chất SSR!');
       } else {
         confetti({ particleCount: 50, spread: 60, origin: { y: 0.55 } });
-        addToast(`🎲 Hoàn tất triệu hồi x${count}! Vật phẩm đã được chuyển vào kho.`);
+        addToast(
+          useTickets
+            ? `🎟️ Đã dùng ${count} Vé Quay Miễn Phí triệu hồi x${count}! Vật phẩm đã vào kho.`
+            : `🎲 Hoàn tất triệu hồi x${count}! Vật phẩm đã được chuyển vào kho.`
+        );
       }
 
-      // Cập nhật profile: trừ tiền & thêm phần thưởng
+      // Cập nhật profile: trừ vé miễn phí hoặc tiền & thêm phần thưởng
       setProfile((prev) => {
         const inv = { ...prev.inventory };
-        if (prev.faction === 'NguThu') {
+        let nextTickets = prev.free_gacha_tickets || 0;
+        if (useTickets) {
+          nextTickets = Math.max(0, nextTickets - count);
+        } else if (prev.faction === 'NguThu') {
           inv.linh_thach = Math.max(0, inv.linh_thach - cost);
         } else {
           inv.nguyen_thach = Math.max(0, inv.nguyen_thach - cost);
@@ -108,6 +189,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
         return {
           ...prev,
+          free_gacha_tickets: nextTickets,
           inventory: inv,
           active_pets: activePets,
           pet_storage: petStorage,
@@ -117,52 +199,6 @@ export const GachaView: React.FC<GachaViewProps> = ({
       });
     }, 850);
   };
-
-  // Đổi Pet/Cổ từ Kho Dự Bị vào Slot 1 đội hình chính
-  const handleSwapPetToActive = (storageIdx: number) => {
-    setProfile((prev) => {
-      const storage = [...(prev.pet_storage || [])];
-      const active = [...prev.active_pets];
-      const picked = storage[storageIdx];
-      if (!picked) return prev;
-
-      if (active.length > 0) {
-        const replaced = active[0];
-        active[0] = picked;
-        storage[storageIdx] = replaced;
-      } else {
-        active.push(picked);
-        storage.splice(storageIdx, 1);
-      }
-
-      addToast(`✅ Đã đưa [${picked.name}] lên đội hình xuất chiến chính!`);
-      return { ...prev, active_pets: active, pet_storage: storage };
-    });
-  };
-
-  const handleSwapGuToActive = (storageIdx: number) => {
-    setProfile((prev) => {
-      const storage = [...(prev.gu_storage || [])];
-      const active = [...prev.active_gus];
-      const picked = storage[storageIdx];
-      if (!picked) return prev;
-
-      if (active.length > 0) {
-        const replaced = active[0];
-        active[0] = picked;
-        storage[storageIdx] = replaced;
-      } else {
-        active.push(picked);
-        storage.splice(storageIdx, 1);
-      }
-
-      addToast(`✅ Đã trang bị [${picked.name}] vào Không Khiếu xuất chiến!`);
-      return { ...prev, active_gus: active, gu_storage: storage };
-    });
-  };
-
-  const petStorage = profile.pet_storage || [];
-  const guStorage = profile.gu_storage || [];
 
   return (
     <div className="space-y-6">
@@ -193,14 +229,21 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
           {/* Currency & Pity */}
           <div className="flex flex-col items-end gap-2">
-            <div className="px-3.5 py-1.5 rounded-xl bg-black/50 border border-slate-800 flex items-center gap-2 text-xs">
-              {isNguThu ? (
-                <Diamond className="w-4 h-4 text-cyan-400" />
-              ) : (
-                <Coins className="w-4 h-4 text-amber-400" />
-              )}
-              <span className="text-slate-400">{currencyLabel}:</span>
-              <span className="font-mono font-bold text-white text-sm">{currency}</span>
+            <div className="flex items-center gap-2">
+              <div className="px-3 py-1.5 rounded-xl bg-amber-950/60 border border-amber-400/45 flex items-center gap-1.5 text-xs">
+                <span>🎟️</span>
+                <span className="text-amber-200">Vé Quay:</span>
+                <span className="font-mono font-black text-amber-300 text-sm">{freeTickets}</span>
+              </div>
+              <div className="px-3.5 py-1.5 rounded-xl bg-black/50 border border-slate-800 flex items-center gap-2 text-xs">
+                {isNguThu ? (
+                  <Diamond className="w-4 h-4 text-cyan-400" />
+                ) : (
+                  <Coins className="w-4 h-4 text-amber-400" />
+                )}
+                <span className="text-slate-400">{currencyLabel}:</span>
+                <span className="font-mono font-bold text-white text-sm">{currency}</span>
+              </div>
             </div>
             <div className="text-[11px] text-amber-300 font-medium">
               Bảo hiểm SSR (Pity): <span className="font-mono font-bold">{pity} / 30</span> lượt
@@ -224,7 +267,13 @@ export const GachaView: React.FC<GachaViewProps> = ({
             className="px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs flex items-center gap-2 transition disabled:opacity-50"
           >
             <Sparkles className="w-4 h-4 text-cyan-400" />
-            <span>{isRolling ? 'Đang Triệu Hồi...' : `Quay 1 Lần (100 ${currencyLabel})`}</span>
+            <span>
+              {isRolling
+                ? 'Đang Triệu Hồi...'
+                : freeTickets >= 1
+                ? '🎟️ Quay 1 Lần (Dùng 1 Vé Miễn Phí)'
+                : `Quay 1 Lần (100 ${currencyLabel})`}
+            </span>
           </button>
 
           <button
@@ -234,7 +283,11 @@ export const GachaView: React.FC<GachaViewProps> = ({
           >
             <Star className="w-4 h-4 fill-slate-950" />
             <span>
-              {isRolling ? 'Đang Triệu Hồi...' : `Quay 10 Lần (900 ${currencyLabel} • Bảo Đảm SR+)`}
+              {isRolling
+                ? 'Đang Triệu Hồi...'
+                : freeTickets >= 10
+                ? '🎟️ Quay 10 Lần (Dùng 10 Vé Miễn Phí • Bảo Đảm SR+)'
+                : `Quay 10 Lần (900 ${currencyLabel} • Bảo Đảm SR+)`}
             </span>
           </button>
 
@@ -243,6 +296,177 @@ export const GachaView: React.FC<GachaViewProps> = ({
           </span>
         </div>
       </div>
+
+      {/* ================================================================= */}
+      {/* SÂN KHẤU XEM THỬ CHIÊU THỨC & ULTI 60FPS CỦA CÁC SSR              */}
+      {/* ================================================================= */}
+      {activePreview && previewKit && (
+        <div className="rounded-2xl border border-amber-500/35 bg-gradient-to-br from-[#0a131a] via-[#0c1018] to-[#120d16] p-4 space-y-3 shadow-xl">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <Eye className="w-4 h-4 text-amber-400" />
+                Xem Thử Hiệu Ứng Tấn Công & Đại Chiêu SSR (60FPS Preview)
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Chọn bất kỳ {isNguThu ? 'Linh Thú SSR' : 'Cổ Trùng SSR'} nào bên dưới để xem trước animation & hiệu ứng 2D!
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPreviewStage((v) => !v)}
+              className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 text-xs font-bold transition"
+            >
+              {showPreviewStage ? 'Thu Gọn Sân Khấu ▲' : '🎬 Mở Sân Khấu Xem Thử ▼'}
+            </button>
+          </div>
+
+          {/* Thanh chọn nhanh các SSR */}
+          <div className="flex flex-wrap gap-2">
+            {ssrShowcase.map((u, idx) => (
+              <button
+                key={u.name}
+                type="button"
+                onClick={() => {
+                  setPreviewIdx(idx);
+                  setShowPreviewStage(true);
+                }}
+                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-2 transition ${
+                  previewIdx === idx && showPreviewStage
+                    ? 'border-amber-400 bg-amber-500/25 text-amber-100 shadow'
+                    : 'border-slate-800 bg-black/45 text-slate-300 hover:border-amber-500/40'
+                }`}
+              >
+                <img
+                  src={u.art.src}
+                  style={u.art.filter ? { filter: u.art.filter } : undefined}
+                  alt={u.name}
+                  className="w-6 h-6 rounded-md object-cover"
+                />
+                <span>{u.name}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Mini-Arena World Art + 60fps Canvas VFX */}
+          {showPreviewStage && (
+            <div className="space-y-2.5">
+              <div
+                className={`relative h-[250px] w-full rounded-2xl overflow-hidden border border-amber-400/40 bg-[#050b14] ${
+                  previewHit ? 'animate-arena-shake' : ''
+                }`}
+              >
+                <img
+                  src={isNguThu ? '/assets/arena-thanh-van.jpg' : '/assets/arena-hac-phong.jpg'}
+                  alt="Preview Arena"
+                  className="absolute inset-0 w-full h-full object-cover opacity-90 pointer-events-none"
+                />
+                <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/55 pointer-events-none" />
+
+                {previewFlash && (
+                  <div className="absolute inset-0 z-40 pointer-events-none bg-white mix-blend-difference animate-impact-ink" />
+                )}
+
+                {previewBanner && (
+                  <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 px-4 py-1 rounded-full bg-black/80 border border-amber-400/70 text-amber-200 text-xs font-black shadow-xl whitespace-nowrap">
+                    {previewBanner}
+                  </div>
+                )}
+
+                {/* Tàn ảnh khi lao tới */}
+                {previewDash && (
+                  <div
+                    style={{ left: '38%', top: '55%', transform: 'translate(-50%, -50%) scale(1.02)' }}
+                    className="absolute z-15 opacity-35 blur-[1px] pointer-events-none"
+                  >
+                    <AnimatedUnitSprite
+                      name={activePreview.name}
+                      artSrc={activePreview.art.src}
+                      artFilter={activePreview.art.filter}
+                      element={previewElement}
+                      size="md"
+                      state="attack"
+                    />
+                  </div>
+                )}
+
+                {/* Đơn vị SSR đang xem thử (bên trái) */}
+                <div
+                  style={{
+                    left: previewDash ? '52%' : '25%',
+                    top: '56%',
+                    transform: `translate(-50%, -50%) ${previewDash ? 'scale(1.16)' : ''}`,
+                    transitionTimingFunction: previewDash ? 'cubic-bezier(0.16, 1, 0.3, 1)' : 'ease-out',
+                  }}
+                  className="absolute z-20 transition-all duration-300 flex flex-col items-center"
+                >
+                  <AnimatedUnitSprite
+                    name={activePreview.name}
+                    artSrc={activePreview.art.src}
+                    artFilter={activePreview.art.filter}
+                    element={previewElement}
+                    size="md"
+                    state={previewDash ? 'attack' : 'idle'}
+                  />
+                  <span className="mt-1 px-2.5 py-0.5 rounded-full bg-black/80 border border-amber-400/50 text-[10px] font-bold text-amber-200">
+                    {activePreview.name} (SSR)
+                  </span>
+                </div>
+
+                {/* Mục tiêu Tâm Ma Tập Luyện (bên phải) */}
+                <div
+                  style={{ left: '74%', top: '54%', transform: 'translate(-50%, -50%)' }}
+                  className="absolute z-20 flex flex-col items-center"
+                >
+                  <AnimatedUnitSprite
+                    name="Tâm Ma Tập Luyện"
+                    artSrc="/assets/gu-thiet-bi.jpg"
+                    artFilter="hue-rotate(190deg) saturate(1.3)"
+                    element="Tho"
+                    size="md"
+                    isBoss
+                    state={previewHit ? 'hit' : 'idle'}
+                  />
+                  <span className="mt-1 px-2.5 py-0.5 rounded-full bg-black/80 border border-rose-500/50 text-[10px] font-bold text-rose-200">
+                    Mục Tiêu Tập Luyện
+                  </span>
+                </div>
+
+                {/* Canvas 60fps Hiệu Ứng 2D */}
+                <BattleVfxCanvas events={previewVfxEvents} />
+              </div>
+
+              {/* 3 Nút Bấm Test Chiêu Thức Trực Tiếp */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAttack('basic')}
+                  className="px-3 py-2 rounded-xl border border-cyan-500/40 bg-cyan-950/40 hover:bg-cyan-900/50 text-cyan-100 text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                >
+                  <Swords className="w-3.5 h-3.5 text-cyan-300" />
+                  Đánh Thường: {previewKit.basicName}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAttack('skill')}
+                  className="px-3 py-2 rounded-xl border border-purple-500/45 bg-purple-950/45 hover:bg-purple-900/55 text-purple-100 text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-purple-300" />
+                  Tuyệt Kỹ: {previewKit.skillName}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAttack('ult')}
+                  className="px-3 py-2 rounded-xl border border-amber-400/70 bg-gradient-to-r from-amber-600/35 to-rose-600/35 hover:brightness-115 text-amber-100 text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
+                >
+                  <Zap className="w-3.5 h-3.5 text-amber-300" />
+                  Đại Chiêu (Ulti): {previewKit.ultName}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Results Area */}
       {lastResults.length > 0 && (
@@ -306,95 +530,6 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 </div>
               );
             })}
-          </div>
-        </div>
-      )}
-
-      {/* Storage / Bench Section (Khi slot chính đã đầy, đổi thú/cổ mới quay được vào đội hình) */}
-      {isNguThu && petStorage.length > 0 && (
-        <div className="rounded-2xl border border-slate-800 bg-[#0b1311]/80 p-5 space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
-            📦 Kho Linh Thú Dự Bị ({petStorage.length}) — Bấm để đổi vào Slot 1
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {petStorage.map((pet, idx) => (
-              <div
-                key={pet.id}
-                className="p-3 rounded-xl border border-slate-800 bg-black/40 flex items-center justify-between gap-2"
-              >
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    {pet.rarity && (
-                      <span
-                        className={`text-[9px] font-black px-1.5 py-0.5 rounded ${
-                          pet.rarity === 'SSR'
-                            ? 'bg-amber-400 text-slate-950'
-                            : pet.rarity === 'SR'
-                            ? 'bg-purple-600 text-white'
-                            : 'bg-slate-700 text-slate-200'
-                        }`}
-                      >
-                        {pet.rarity}
-                      </span>
-                    )}
-                    <span className="text-xs font-bold text-white">{pet.name}</span>
-                  </div>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    HP {pet.max_hp} • Công {pet.atk} • Hệ {pet.element}
-                  </p>
-                </div>
-                <button
-                  onClick={() => handleSwapPetToActive(idx)}
-                  className="px-2.5 py-1.5 rounded-lg bg-cyan-950 hover:bg-cyan-900 border border-cyan-800 text-cyan-300 text-[11px] font-semibold flex items-center gap-1 shrink-0 transition"
-                >
-                  <ArrowLeftRight className="w-3 h-3" /> Xuất Chiến
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {!isNguThu && guStorage.length > 0 && (
-        <div className="rounded-2xl border border-slate-800 bg-[#0b1311]/80 p-5 space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-purple-300">
-            📦 Kho Cổ Trùng Dự Bị ({guStorage.length}) — Bấm để trang bị vào Không Khiếu
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {guStorage.map((gu, idx) => (
-              <div
-                key={gu.id}
-                className="p-3 rounded-xl border border-slate-800 bg-black/40 flex items-center justify-between gap-2"
-              >
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    {gu.rarity && (
-                      <span
-                        className={`text-[9px] font-black px-1.5 py-0.5 rounded ${
-                          gu.rarity === 'SSR'
-                            ? 'bg-amber-400 text-slate-950'
-                            : gu.rarity === 'SR'
-                            ? 'bg-purple-600 text-white'
-                            : 'bg-slate-700 text-slate-200'
-                        }`}
-                      >
-                        {gu.rarity}
-                      </span>
-                    )}
-                    <span className="text-xs font-bold text-white">{gu.name}</span>
-                  </div>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    Chuyển {gu.chuyen} • +{gu.atk_bonus} Công / +{gu.hp_bonus} HP
-                  </p>
-                </div>
-                <button
-                  onClick={() => handleSwapGuToActive(idx)}
-                  className="px-2.5 py-1.5 rounded-lg bg-purple-950 hover:bg-purple-900 border border-purple-800 text-purple-300 text-[11px] font-semibold flex items-center gap-1 shrink-0 transition"
-                >
-                  <ArrowLeftRight className="w-3 h-3" /> Trang Bị
-                </button>
-              </div>
-            ))}
           </div>
         </div>
       )}
