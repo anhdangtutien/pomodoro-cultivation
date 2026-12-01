@@ -11,7 +11,13 @@ export type VfxStyle =
   | 'meteor_earth'
   | 'petal_lotus'
   | 'shadow_void'
-  | 'wind_tornado';
+  | 'wind_tornado'
+  | 'fate_strings'
+  | 'chaos_eclipse'
+  | 'samsara_wheel'
+  | 'ancestral_dragon'
+  | 'nirvana_supernova'
+  | 'baize_bagua';
 
 export interface VfxBurstEvent {
   id: string;
@@ -25,6 +31,16 @@ export interface VfxBurstEvent {
 
 export function resolveUnitVfxStyle(unitName: string, theme: VfxTheme): VfxStyle {
   const lower = unitName.toLowerCase();
+  // 3 Phong cách tấn công ĐỘC QUYỀN cho Cổ Trùng UR Chí Tôn
+  if (lower.includes('túc mệnh')) return 'fate_strings';
+  if (lower.includes('hỗn độn') && !lower.includes('bạch trạch')) return 'chaos_eclipse';
+  if (lower.includes('đế hoàng')) return 'chaos_eclipse';
+  if (lower.includes('luân hồi') || lower.includes('vĩnh hằng')) return 'samsara_wheel';
+  // 3 Phong cách tấn công ĐỘC QUYỀN cho Linh Thú UR Chí Tôn
+  if (lower.includes('tổ long')) return 'ancestral_dragon';
+  if (lower.includes('phượng hoàng') || lower.includes('bất tử')) return 'nirvana_supernova';
+  if (lower.includes('bạch trạch')) return 'baize_bagua';
+
   if (lower.includes('xuân thu') || lower.includes('nguyệt') || lower.includes('thời') || theme === 'time') {
     return 'moon_time';
   }
@@ -504,6 +520,262 @@ export const BattleVfxCanvas: React.FC<BattleVfxCanvasProps> = ({ events }) => {
             ctx.stroke();
             ctx.restore();
           }
+        } else if (ev.style === 'fate_strings') {
+          // UR ĐỘC QUYỀN: Túc Mệnh Tiên Cổ — Mạng Lưới Tơ Đỏ Thiên Mệnh trói sân + Đường Cắt Nhân Quả X-Cross
+          const anchorPts = [
+            [0, 0],
+            [W, 0],
+            [0, H],
+            [W, H],
+            [W * 0.5, 0],
+            [W * 0.5, H],
+            [fx, fy],
+            [tx, 0],
+          ];
+          // 8 sợi tơ đỏ huyết kim giăng khắp chiến trường hội tụ về mục tiêu
+          for (let k = 0; k < anchorPts.length; k++) {
+            const [ax, ay] = anchorPts[k];
+            const taut = Math.min(1, p * 2.2);
+            const mx = ax + (tx - ax) * taut;
+            const my = ay + (ty - ay) * taut;
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(mx, my);
+            ctx.strokeStyle =
+              k % 2 === 0
+                ? `rgba(239, 68, 68, ${0.85 * fade})`
+                : `rgba(253, 224, 71, ${0.72 * fade})`;
+            ctx.lineWidth = (isGrand ? 3.5 : 2.2) * fade;
+            ctx.stroke();
+          }
+          // Trận pháp Túc Mệnh xoay tròn + đường cắt X-Cross huyết sắc
+          ctx.save();
+          ctx.translate(tx, ty);
+          ctx.rotate(p * 3.8);
+          ctx.beginPath();
+          ctx.arc(0, 0, (48 + p * 68) * scale, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(248, 113, 113, ${0.9 * fade})`;
+          ctx.lineWidth = 4 * fade;
+          ctx.setLineDash([12, 8]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+
+          if (p > 0.25) {
+            const sp = (p - 0.25) / 0.75;
+            drawSlashArc(tx, ty, 115 * scale, -0.78, sp, `rgba(220, 38, 38, ${0.98 * fade})`, 16 * scale);
+            drawSlashArc(tx, ty, 115 * scale, 0.78, sp, `rgba(254, 240, 138, ${0.95 * fade})`, 8 * scale);
+          }
+        } else if (ev.style === 'chaos_eclipse') {
+          // UR ĐỘC QUYỀN: Hỗn Độn Đế Hoàng Cổ — Hắc Động Hỗn Độn + Vòng Đạo Ngân Đỏ + Siêu Tân Tinh
+          const coreR = (26 + Math.sin(p * Math.PI) * 52) * scale;
+          // Quầng nhật thực đỏ rực bên ngoài
+          const grad = ctx.createRadialGradient(tx, ty, coreR * 0.4, tx, ty, coreR * 2.7);
+          grad.addColorStop(0, `rgba(10, 5, 16, ${0.95 * fade})`);
+          grad.addColorStop(0.42, `rgba(185, 28, 28, ${0.85 * fade})`);
+          grad.addColorStop(0.7, `rgba(251, 146, 60, ${0.55 * fade})`);
+          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(tx, ty, coreR * 2.7, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Lõi Hắc Động đen tuyệt đối
+          ctx.beginPath();
+          ctx.arc(tx, ty, coreR * 0.78, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(5, 3, 10, ${0.95 * fade})`;
+          ctx.fill();
+          ctx.strokeStyle = `rgba(254, 202, 202, ${0.95 * fade})`;
+          ctx.lineWidth = 3.5 * fade;
+          ctx.stroke();
+
+          // 3 vòng Đạo Ngân Hỗn Độn nghiêng 3D xoay quanh Hắc Động
+          for (let ring = 0; ring < 3; ring++) {
+            ctx.save();
+            ctx.translate(tx, ty);
+            ctx.rotate(ring * 1.05 + p * (ring % 2 === 0 ? 5 : -4.5));
+            ctx.scale(1, 0.36);
+            ctx.beginPath();
+            ctx.arc(0, 0, (68 + ring * 26 + p * 34) * scale, 0, Math.PI * 2);
+            ctx.strokeStyle =
+              ring === 0
+                ? `rgba(239, 68, 68, ${0.92 * fade})`
+                : ring === 1
+                ? `rgba(251, 191, 36, ${0.85 * fade})`
+                : `rgba(168, 85, 247, ${0.78 * fade})`;
+            ctx.lineWidth = 5 * fade;
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else if (ev.style === 'samsara_wheel') {
+          // UR ĐỘC QUYỀN: Vĩnh Hằng Luân Hồi Cổ — Bánh Xe Lục Đạo Luân Hồi Đa Sắc + 6 Tia Quang Âm
+          const wheelR = (68 + p * 52) * scale;
+          ctx.save();
+          ctx.translate(tx, ty);
+          ctx.rotate(p * 3.2);
+
+          // Vòng ngoài Bánh Xe Luân Hồi
+          ctx.beginPath();
+          ctx.arc(0, 0, wheelR, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(239, 68, 68, ${0.92 * fade})`;
+          ctx.lineWidth = 6 * fade;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(0, 0, wheelR * 0.68, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(253, 224, 71, ${0.85 * fade})`;
+          ctx.lineWidth = 3 * fade;
+          ctx.stroke();
+
+          // 6 Nan Hoa Lục Đạo đa sắc (Hồng - Vàng - Lục - Lam - Tím - Đỏ)
+          const spokeColors = [
+            `rgba(239, 68, 68, ${0.9 * fade})`,
+            `rgba(251, 191, 36, ${0.9 * fade})`,
+            `rgba(52, 211, 153, ${0.9 * fade})`,
+            `rgba(56, 189, 248, ${0.9 * fade})`,
+            `rgba(192, 132, 252, ${0.9 * fade})`,
+            `rgba(244, 114, 182, ${0.9 * fade})`,
+          ];
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2;
+            const ex = Math.cos(a) * wheelR;
+            const ey = Math.sin(a) * wheelR;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(ex, ey);
+            ctx.strokeStyle = spokeColors[k];
+            ctx.lineWidth = 4.5 * fade;
+            ctx.stroke();
+
+            // Bảo châu Lục Đạo ở đầu mỗi nan hoa
+            ctx.beginPath();
+            ctx.arc(ex, ey, 8 * scale * fade, 0, Math.PI * 2);
+            ctx.fillStyle = spokeColors[k];
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Sóng thời gian lan tỏa từ tâm
+          ctx.beginPath();
+          ctx.arc(tx, ty, (25 + p * 145) * scale, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(255, 255, 255, ${0.75 * fade})`;
+          ctx.lineWidth = 3 * fade;
+          ctx.stroke();
+        } else if (ev.style === 'ancestral_dragon') {
+          // UR ĐỘC QUYỀN: Thái Cổ Tổ Long — Song Trụ Huyết Kim Thần Lôi giáng thiên + Vòng Long Uy 3D
+          for (let pillar = -1; pillar <= 1; pillar += 2) {
+            const px = tx + pillar * (32 * (1 - p * 0.5)) * scale;
+            const grad = ctx.createLinearGradient(px, 0, px, ty + 40);
+            grad.addColorStop(0, `rgba(253, 224, 71, ${0.95 * fade})`);
+            grad.addColorStop(0.5, `rgba(239, 68, 68, ${0.9 * fade})`);
+            grad.addColorStop(1, `rgba(254, 240, 138, ${0.2 * fade})`);
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = (isGrand ? 22 : 13) * fade;
+            ctx.beginPath();
+            ctx.moveTo(px, 0);
+            for (let step = 1; step <= 8; step++) {
+              const sy = (ty + 25) * (step / 8);
+              const sx = px + Math.sin(step * 1.9 + p * 22 + pillar) * 24 * scale;
+              ctx.lineTo(sx, sy);
+            }
+            ctx.stroke();
+          }
+          // Vòng Thái Dương Kim Long xoay quanh mục tiêu
+          ctx.save();
+          ctx.translate(tx, ty + 14);
+          ctx.scale(1, 0.42);
+          ctx.beginPath();
+          ctx.arc(0, 0, (48 + p * 120) * scale, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(239, 68, 68, ${0.92 * fade})`;
+          ctx.lineWidth = 8 * fade;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, (30 + p * 85) * scale, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(253, 224, 71, ${0.9 * fade})`;
+          ctx.lineWidth = 4 * fade;
+          ctx.stroke();
+          ctx.restore();
+        } else if (ev.style === 'nirvana_supernova') {
+          // UR ĐỘC QUYỀN: Bất Tử Phượng Hoàng — Song Dực Phượng Hỏa + Siêu Tân Tinh Niết Bàn
+          const r = (45 + p * 98) * scale;
+          const sunGrad = ctx.createRadialGradient(tx, ty, r * 0.15, tx, ty, r * 1.65);
+          sunGrad.addColorStop(0, `rgba(255, 255, 255, ${0.95 * fade})`);
+          sunGrad.addColorStop(0.35, `rgba(251, 191, 36, ${0.88 * fade})`);
+          sunGrad.addColorStop(0.68, `rgba(220, 38, 38, ${0.75 * fade})`);
+          sunGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = sunGrad;
+          ctx.beginPath();
+          ctx.arc(tx, ty, r * 1.65, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Đôi cánh Phượng Hoàng đỏ rực bung mở 2 bên mục tiêu
+          for (let side = -1; side <= 1; side += 2) {
+            ctx.save();
+            ctx.translate(tx, ty);
+            ctx.scale(side, 1);
+            for (let feather = 0; feather < 4; feather++) {
+              ctx.beginPath();
+              ctx.moveTo(10, 0);
+              const fx1 = (68 + feather * 24 + p * 42) * scale;
+              const fy1 = (-55 + feather * 26 - p * 18) * scale;
+              ctx.quadraticCurveTo(fx1 * 0.6, fy1 - 28 * scale, fx1, fy1);
+              ctx.strokeStyle =
+                feather % 2 === 0
+                  ? `rgba(239, 68, 68, ${0.95 * fade})`
+                  : `rgba(253, 224, 71, ${0.9 * fade})`;
+              ctx.lineWidth = (9 - feather * 1.5) * fade;
+              ctx.lineCap = 'round';
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        } else if (ev.style === 'baize_bagua') {
+          // UR ĐỘC QUYỀN: Hỗn Độn Bạch Trạch — Bát Quái Thiên Cơ Tinh Trận + 8 Tia Đa Sắc Hội Tụ
+          const baguaR = (76 + p * 54) * scale;
+          ctx.save();
+          ctx.translate(tx, ty);
+          ctx.rotate(-p * 2.8);
+
+          // Khung Bát Giác (8 cạnh Bát Quái)
+          ctx.beginPath();
+          for (let k = 0; k <= 8; k++) {
+            const a = (k / 8) * Math.PI * 2;
+            const bx = Math.cos(a) * baguaR;
+            const by = Math.sin(a) * baguaR;
+            if (k === 0) ctx.moveTo(bx, by);
+            else ctx.lineTo(bx, by);
+          }
+          ctx.strokeStyle = `rgba(248, 113, 113, ${0.92 * fade})`;
+          ctx.lineWidth = 4.5 * fade;
+          ctx.stroke();
+
+          // 8 tia Thiên Cơ từ 8 đỉnh hội tụ về tâm
+          const rayColors = [
+            `rgba(239, 68, 68, ${0.88 * fade})`,
+            `rgba(56, 189, 248, ${0.88 * fade})`,
+            `rgba(253, 224, 71, ${0.88 * fade})`,
+            `rgba(192, 132, 252, ${0.88 * fade})`,
+          ];
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * baguaR, Math.sin(a) * baguaR);
+            ctx.lineTo(0, 0);
+            ctx.strokeStyle = rayColors[k % rayColors.length];
+            ctx.lineWidth = 3.2 * fade;
+            ctx.stroke();
+          }
+
+          // Thần Nhãn Đỏ Rực ở chính giữa Bát Quái
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 26 * scale * fade, 13 * scale * fade, 0, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(220, 38, 38, ${0.85 * fade})`;
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(0, 0, 6 * scale * fade, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(254, 249, 195, ${0.98 * fade})`;
+          ctx.fill();
+          ctx.restore();
         }
 
         // 2. CẬP NHẬT & VẼ HẠT PARTICLE 60FPS

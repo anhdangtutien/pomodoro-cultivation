@@ -57,9 +57,54 @@ interface PetTemplate {
   spd: number;
   skill_name: string;
   skill_description: string;
+  lore?: string;
 }
 
 export const PET_POOL: PetTemplate[] = [
+  // ==================== 3 UR — THÁI CỔ THẦN THÚ CHÍ TÔN (TƯ CHẤT XUẤT PHÁT CAO NHẤT, HIẾM NHẤT 0.8%) ====================
+  {
+    name: 'Thái Cổ Tổ Long',
+    species: 'Tổ Long',
+    element: 'Loi',
+    rarity: 'UR',
+    avatar: '🐉',
+    hp: 295,
+    atk: 96,
+    def: 58,
+    spd: 46,
+    skill_name: 'Tổ Long Đế Kiếp • Phá Thiên',
+    skill_description: 'Triệu hồi song trụ Huyết Kim Thần Lôi giáng xuống toàn sân, xuyên giáp tuyệt đối & chấn áp vạn thú',
+    lore: 'Thuở Hồng Hoang khai thiên lập địa, Thái Cổ Tổ Long là vị Thủy Tổ đầu tiên của Long Tộc, thân dài vạn trượng quấn quanh Thái Dương Kim Luân. Mỗi tiếng long ngâm của nó đều dẫn động Cửu Thiên Huyết Lôi, khiến chư thiên vạn tộc run rẩy quy phục.',
+  },
+  {
+    name: 'Bất Tử Phượng Hoàng',
+    species: 'Phượng Hoàng',
+    element: 'Hoa',
+    rarity: 'UR',
+    avatar: '🔥',
+    hp: 265,
+    atk: 102,
+    def: 46,
+    spd: 54,
+    skill_name: 'Niết Bàn Phần Giới • Cửu Thiên',
+    skill_description: 'Bùng phát Siêu Tân Tinh Phượng Hỏa thiêu rụi toàn sân, bạo sát cực đại & hấp thụ sinh lực bất tử',
+    lore: 'Sinh ra từ ngọn lửa Niết Bàn đầu tiên trên Ngô Đồng Thần Thụ, Bất Tử Phượng Hoàng sở hữu chín chiếc lông đuôi rực cháy ánh đỏ kim bất diệt. Dù gặp kiếp nạn diệt thế, nó vẫn tắm lửa tái sinh mạnh mẽ hơn gấp bội, thiêu rụi mọi tà ma trong nháy mắt.',
+  },
+  {
+    name: 'Hỗn Độn Bạch Trạch',
+    species: 'Bạch Trạch',
+    element: 'Thuy',
+    rarity: 'UR',
+    avatar: '✨',
+    hp: 315,
+    atk: 84,
+    def: 68,
+    spd: 44,
+    skill_name: 'Bát Quái Thiên Cơ • Vạn Pháp Quy Tông',
+    skill_description: 'Mở Thần Nhãn triển khai Bát Quái Tinh Trận đánh lan toàn sân, tạo đại hộ thuẫn & hồi sinh lực toàn đội',
+    lore: 'Thụy Thú Chí Tôn thông hiểu vạn vật cổ kim trong Hồng Hoang. Con mắt thứ ba màu đỏ rực trên trán Hỗn Độn Bạch Trạch có thể nhìn thấu mọi sơ hở của địch nhân, xoay chuyển Bát Quái Thiên Cơ để che chở toàn bộ đội hình trước mọi lôi kiếp.',
+  },
+
   // ==================== 6 SSR — THẦN THÚ CỔ ĐẠI ====================
   {
     name: 'Chu Tước Thánh Điểu',
@@ -219,8 +264,34 @@ export const PET_POOL: PetTemplate[] = [
     skill_name: 'Nguyệt Hạ Lang Hào',
     skill_description: 'Hú vang tăng công kích bạo phát trong 2 hiệp',
   },
+  {
+    name: 'Kim Giáp Huyền Hùng',
+    species: 'Huyền Hùng',
+    element: 'Tho',
+    rarity: 'SR',
+    avatar: '🐻',
+    hp: 210,
+    atk: 38,
+    def: 42,
+    spd: 15,
+    skill_name: 'Kim Sơn Trấn Nhạc',
+    skill_description: 'Giáng đòn nặng ngàn cân tạo hộ thuẫn kim thạch',
+  },
+  {
+    name: 'Tử Điện Thanh Loan',
+    species: 'Tử Loan',
+    element: 'Loi',
+    rarity: 'SR',
+    avatar: '🦅',
+    hp: 158,
+    atk: 50,
+    def: 22,
+    spd: 41,
+    skill_name: 'Tử Lôi Lạc Vũ',
+    skill_description: 'Phóng mưa lông sấm sét xuyên thủng hàng phòng ngự',
+  },
 
-  // ==================== 6 R — LINH THÚ KHỞI ĐẦU ====================
+  // ==================== 12 R — LINH THÚ KHỞI ĐẦU ====================
   {
     name: 'Tiểu Hỏa Hồ',
     species: 'Hỏa Hồ',
@@ -299,6 +370,84 @@ export const PET_POOL: PetTemplate[] = [
     skill_name: 'Nham Thạch Hộ Thân',
     skill_description: 'Hóa giáp đá giảm sát thương nhận vào',
   },
+  {
+    name: 'Thanh Phong Linh Hồ',
+    species: 'Phong Hồ',
+    element: 'Phong',
+    rarity: 'R',
+    avatar: '🦊',
+    hp: 122,
+    atk: 35,
+    def: 15,
+    spd: 32,
+    skill_name: 'Thanh Phong Trảm',
+    skill_description: 'Cuốn lốc xanh đánh nhanh phủ đầu đối thủ',
+  },
+  {
+    name: 'Xích Hỏa Tiểu Lộc',
+    species: 'Hỏa Lộc',
+    element: 'Hoa',
+    rarity: 'R',
+    avatar: '🦌',
+    hp: 142,
+    atk: 32,
+    def: 20,
+    spd: 26,
+    skill_name: 'Xích Diễm Hồi Sinh',
+    skill_description: 'Hồi phục nhẹ đồng thời thiêu đốt kẻ thù',
+  },
+  {
+    name: 'Băng Sương Sơn Hùng',
+    species: 'Băng Hùng',
+    element: 'Thuy',
+    rarity: 'R',
+    avatar: '🐻',
+    hp: 175,
+    atk: 29,
+    def: 31,
+    spd: 11,
+    skill_name: 'Hàn Băng Chấn Địa',
+    skill_description: 'Đập băng làm chậm tốc độ xuất chiêu địch',
+  },
+  {
+    name: 'Kim Phong Tiểu Ưng',
+    species: 'Kim Ưng',
+    element: 'Kim',
+    rarity: 'R',
+    avatar: '🦅',
+    hp: 116,
+    atk: 39,
+    def: 14,
+    spd: 35,
+    skill_name: 'Kim Vũ Sát Kích',
+    skill_description: 'Lao xuống mổ xuyên giáp cực nhanh',
+  },
+  {
+    name: 'Bích Ngọc Huyền Quy',
+    species: 'Ngọc Quy',
+    element: 'Moc',
+    rarity: 'R',
+    avatar: '🐢',
+    hp: 184,
+    atk: 20,
+    def: 35,
+    spd: 9,
+    skill_name: 'Bích Ngọc Hộ Thuẫn',
+    skill_description: 'Tạo lớp giáp ngọc hồi sinh lực qua mỗi lượt',
+  },
+  {
+    name: 'Huyết Nha Tiểu Hổ',
+    species: 'Huyết Hổ',
+    element: 'Hoa',
+    rarity: 'R',
+    avatar: '🐯',
+    hp: 132,
+    atk: 37,
+    def: 17,
+    spd: 29,
+    skill_name: 'Huyết Trảo Xé Giáp',
+    skill_description: 'Vồ tới gây sát thương chí mạng và hút nhẹ HP',
+  },
 ];
 
 interface GuTemplate {
@@ -313,11 +462,62 @@ interface GuTemplate {
   spd_bonus: number;
   skill_name: string;
   skill_description: string;
+  lore?: string;
   favorite_food: CoTrung['favorite_food'];
   food_needed: number;
 }
 
 export const GU_POOL: GuTemplate[] = [
+  // ==================== 3 UR — CỬU CHUYỂN TIÊN CỔ CHÍ TÔN (TƯ CHẤT XUẤT PHÁT CAO NHẤT, HIẾM NHẤT 0.8%) ====================
+  {
+    name: 'Túc Mệnh Tiên Cổ',
+    chuyen: 4,
+    role: 'HoTro',
+    rarity: 'UR',
+    avatar: '🕸️',
+    hp_bonus: 195,
+    atk_bonus: 84,
+    def_bonus: 54,
+    spd_bonus: 48,
+    skill_name: 'Thiên Mệnh Đoạn Tuyệt',
+    skill_description: 'Dệt tơ đỏ trói buộc thiên mệnh, giáng sát thương chuẩn xuyên giáp + cường hóa toàn đội',
+    lore: 'Truyền thuyết kể rằng trước khi Thiên Đình khai lập, Túc Mệnh Tiên Cổ vốn là sợi tơ huyết kim đầu tiên do Thiên Đạo se nên để định đoạt sinh tử vạn vật. Kẻ nào nắm giữ nó có thể cắt đứt nhân quả của địch nhân chỉ bằng một cái khẽ rung cánh, buộc cả Cổ Tôn cũng phải cúi đầu trước định mệnh.',
+    favorite_food: 'LacPhachThuy',
+    food_needed: 5,
+  },
+  {
+    name: 'Hỗn Độn Đế Hoàng Cổ',
+    chuyen: 4,
+    role: 'TanCong',
+    rarity: 'UR',
+    avatar: '👑',
+    hp_bonus: 220,
+    atk_bonus: 98,
+    def_bonus: 60,
+    spd_bonus: 40,
+    skill_name: 'Hỗn Độn Đế Uy • Diệt Thế',
+    skill_description: 'Triệu hồi Hắc Động Hỗn Độn nghiền nát toàn sân, phá giáp & gây bạo sát hủy diệt',
+    lore: 'Ra đời từ ranh giới Hỗn Độn ngoài Cửu Thiên, Hỗn Độn Đế Hoàng Cổ mang trên mình sáu cánh huyết kim và vương miện đạo ngân thái cổ. Tương truyền chỉ cần một tiếng gầm trầm đục của nó, cả một phúc địa Cổ Tiên liền sụp đổ thành hư vô đen kịt, vạn cổ trùng đều phủ phục xưng thần.',
+    favorite_food: 'HoangKimDiep',
+    food_needed: 5,
+  },
+  {
+    name: 'Vĩnh Hằng Luân Hồi Cổ',
+    chuyen: 4,
+    role: 'TriLieu',
+    rarity: 'UR',
+    avatar: '☸️',
+    hp_bonus: 210,
+    atk_bonus: 80,
+    def_bonus: 66,
+    spd_bonus: 46,
+    skill_name: 'Lục Đạo Luân Hồi • Nghịch Thời',
+    skill_description: 'Xoay chuyển bánh xe Lục Đạo, đánh lan nghịch thời gian đồng thời hồi sinh lực lớn cho toàn đội',
+    lore: 'Ẩn mình nơi thượng nguồn Quang Âm Trường Hà, Vĩnh Hằng Luân Hồi Cổ là hóa thân của vòng xoay sinh - tử - tái sinh bất tận. Mỗi khi bánh xe đỏ rực sau lưng nó xoay đủ một vòng, vết thương chí mạng của đồng minh lập tức đảo ngược về trạng thái viên mãn, còn kẻ thù bị cuốn vào vòng xoáy thời không vĩnh kiếp.',
+    favorite_food: 'BachHoaMat',
+    food_needed: 5,
+  },
+
   // ==================== 5 SSR — CỔ TRÙNG TRUYỀN KỲ / TIÊN CỔ PHÔI ====================
   {
     name: 'Xuân Thu Thiền (Tàn Ảnh)',
@@ -394,8 +594,23 @@ export const GU_POOL: GuTemplate[] = [
     favorite_food: 'BachHoaMat',
     food_needed: 4,
   },
+  {
+    name: 'Lôi Đình Diệt Hồn Cổ',
+    chuyen: 3,
+    role: 'TanCong',
+    rarity: 'SSR',
+    avatar: '⚡',
+    hp_bonus: 118,
+    atk_bonus: 68,
+    def_bonus: 28,
+    spd_bonus: 36,
+    skill_name: 'Cửu Tiêu Thần Lôi Cổ',
+    skill_description: 'Giáng sét tím đánh lan gây choáng và phá giáp địch',
+    favorite_food: 'HoangKimDiep',
+    food_needed: 4,
+  },
 
-  // ==================== 6 SR — CỔ TRÙNG THƯỢNG PHẨM ====================
+  // ==================== 8 SR — CỔ TRÙNG THƯỢNG PHẨM ====================
   {
     name: 'Nguyệt Mang Cổ',
     chuyen: 2,
@@ -486,8 +701,38 @@ export const GU_POOL: GuTemplate[] = [
     favorite_food: 'BachHoaMat',
     food_needed: 3,
   },
+  {
+    name: 'Kim Cang Bất Hoại Cổ',
+    chuyen: 2,
+    role: 'PhongThu',
+    rarity: 'SR',
+    avatar: '🛡️',
+    hp_bonus: 122,
+    atk_bonus: 22,
+    def_bonus: 48,
+    spd_bonus: 8,
+    skill_name: 'Kim Cang Hộ Thể',
+    skill_description: 'Hóa giáp vàng bất hoại phản lại sát thương địch',
+    favorite_food: 'HoangKimDiep',
+    food_needed: 3,
+  },
+  {
+    name: 'Hàn Sương Mị Điệp Cổ',
+    chuyen: 2,
+    role: 'HoTro',
+    rarity: 'SR',
+    avatar: '❄️',
+    hp_bonus: 82,
+    atk_bonus: 38,
+    def_bonus: 20,
+    spd_bonus: 28,
+    skill_name: 'Băng Phong Điệp Vũ',
+    skill_description: 'Rải sương lạnh giảm thủ đối phương & tăng nộ đồng minh',
+    favorite_food: 'LacPhachThuy',
+    food_needed: 3,
+  },
 
-  // ==================== 5 R — PHÀM CỔ KHỞI ĐẦU ====================
+  // ==================== 12 R — PHÀM CỔ KHỞI ĐẦU ====================
   {
     name: 'Nguyệt Quang Cổ',
     chuyen: 1,
@@ -563,6 +808,111 @@ export const GU_POOL: GuTemplate[] = [
     favorite_food: 'HacTruNhuc',
     food_needed: 3,
   },
+  {
+    name: 'Xích Viêm Hỏa Cổ',
+    chuyen: 1,
+    role: 'TanCong',
+    rarity: 'R',
+    avatar: '🔥',
+    hp_bonus: 42,
+    atk_bonus: 29,
+    def_bonus: 8,
+    spd_bonus: 13,
+    skill_name: 'Xích Hỏa Phun Trào',
+    skill_description: 'Phun tia lửa đỏ thiêu đốt giáp kẻ địch',
+    favorite_food: 'NguyetLanDiep',
+    food_needed: 3,
+  },
+  {
+    name: 'Thanh Phong Dực Cổ',
+    chuyen: 1,
+    role: 'ThanPhap',
+    rarity: 'R',
+    avatar: '🌪️',
+    hp_bonus: 38,
+    atk_bonus: 24,
+    def_bonus: 9,
+    spd_bonus: 22,
+    skill_name: 'Phong Dực Tật Hành',
+    skill_description: 'Tăng mạnh tốc độ ra đòn chớp nhoáng',
+    favorite_food: 'ThanhTrucTuu',
+    food_needed: 3,
+  },
+  {
+    name: 'Băng Châm Cổ',
+    chuyen: 1,
+    role: 'TanCong',
+    rarity: 'R',
+    avatar: '🧊',
+    hp_bonus: 40,
+    atk_bonus: 27,
+    def_bonus: 10,
+    spd_bonus: 15,
+    skill_name: 'Hàn Băng Châm Kích',
+    skill_description: 'Bắn hàng loạt kim băng xuyên thấu mục tiêu',
+    favorite_food: 'LacPhachThuy',
+    food_needed: 3,
+  },
+  {
+    name: 'Thạch Bì Cổ',
+    chuyen: 1,
+    role: 'PhongThu',
+    rarity: 'R',
+    avatar: '🪨',
+    hp_bonus: 88,
+    atk_bonus: 9,
+    def_bonus: 32,
+    spd_bonus: 3,
+    skill_name: 'Nham Thạch Ngưng Giáp',
+    skill_description: 'Phủ lớp đá cứng tăng phòng ngự đáng kể',
+    favorite_food: 'HacTruNhuc',
+    food_needed: 3,
+  },
+  {
+    name: 'Mộc Linh Dưỡng Cổ',
+    chuyen: 1,
+    role: 'TriLieu',
+    rarity: 'R',
+    avatar: '🌿',
+    hp_bonus: 70,
+    atk_bonus: 12,
+    def_bonus: 18,
+    spd_bonus: 11,
+    skill_name: 'Thảo Mộc Hồi Nguyên',
+    skill_description: 'Dưỡng sinh hồi phục nhẹ mỗi hiệp đấu',
+    favorite_food: 'BachHoaMat',
+    food_needed: 3,
+  },
+  {
+    name: 'Hắc Vụ Độc Cổ',
+    chuyen: 1,
+    role: 'DocSat',
+    rarity: 'R',
+    avatar: '☠️',
+    hp_bonus: 44,
+    atk_bonus: 25,
+    def_bonus: 8,
+    spd_bonus: 14,
+    skill_name: 'Hắc Vụ Ăn Mòn',
+    skill_description: 'Thả sương độc rút máu đối phương liên tục',
+    favorite_food: 'ThienNienDoc',
+    food_needed: 3,
+  },
+  {
+    name: 'Kim Nhận Cổ',
+    chuyen: 1,
+    role: 'TanCong',
+    rarity: 'R',
+    avatar: '⚔️',
+    hp_bonus: 46,
+    atk_bonus: 31,
+    def_bonus: 10,
+    spd_bonus: 12,
+    skill_name: 'Canh Kim Lợi Nhận',
+    skill_description: 'Chém lưỡi đao kim khí sắc bén xuyên giáp',
+    favorite_food: 'HoangKimDiep',
+    food_needed: 3,
+  },
 ];
 
 function instantiatePet(t: PetTemplate): LinhThu {
@@ -575,7 +925,7 @@ function instantiatePet(t: PetTemplate): LinhThu {
     rarity: t.rarity,
     level: 1,
     exp: 0,
-    max_exp: 100,
+    max_exp: computePetMaxExp(1, t.rarity),
     hp: t.hp,
     max_hp: t.hp,
     atk: t.atk,
@@ -583,14 +933,27 @@ function instantiatePet(t: PetTemplate): LinhThu {
     spd: t.spd,
     skill_name: t.skill_name,
     skill_description: t.skill_description,
+    lore: t.lore,
   };
 }
 
+export function getPetLoreByName(name: string): string | undefined {
+  const cleanLower = name
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\s*\[[^\]]*\]/g, '')
+    .trim()
+    .toLowerCase();
+  const found = PET_POOL.find((t) => t.name.toLowerCase() === cleanLower || cleanLower.includes(t.species.toLowerCase()));
+  return found?.lore;
+}
+
 function instantiateGu(t: GuTemplate): CoTrung {
+  const maxExp = computeGuMaxExp(t.chuyen, 0, t.rarity);
   return {
     id: crypto.randomUUID(),
     name: t.name,
     chuyen: t.chuyen,
+    sub_stage: 0,
     role: t.role,
     rarity: t.rarity,
     hp_bonus: t.hp_bonus,
@@ -599,10 +962,345 @@ function instantiateGu(t: GuTemplate): CoTrung {
     spd_bonus: t.spd_bonus,
     skill_name: t.skill_name,
     skill_description: t.skill_description,
+    lore: t.lore,
     favorite_food: t.favorite_food,
     current_food_eaten: 0,
     food_needed_for_evolution: t.food_needed,
+    exp: 0,
+    max_exp: maxExp,
     is_dormant: false,
+    level_schema_version: 5,
+  };
+}
+
+export function getGuLoreByName(name: string): string | undefined {
+  const cleanLower = stripGuDecorators(name).toLowerCase();
+  const found = GU_POOL.find((t) => stripGuDecorators(t.name).toLowerCase() === cleanLower);
+  return found?.lore;
+}
+
+export const GU_SUB_STAGES = [
+  'Sơ Giai',
+  'Trung Giai',
+  'Cao Giai',
+  'Đỉnh Phong',
+  'Đại Viên Mãn',
+] as const;
+
+export function getRarityExpMultiplier(rarity?: Rarity): number {
+  if (rarity === 'LR') return 2.4;
+  if (rarity === 'UR') return 2.0;
+  if (rarity === 'SSR') return 1.55;
+  if (rarity === 'SR') return 1.25;
+  return 1.0;
+}
+
+export function computePetMaxExp(level: number, rarity?: Rarity): number {
+  const safeLv = Math.max(1, Math.floor(level || 1));
+  return Math.round(100 * Math.pow(1.25, safeLv - 1) * getRarityExpMultiplier(rarity));
+}
+
+export function computeGuMaxExp(chuyen: number, subStage: number, rarity?: Rarity): number {
+  const safeC = Math.max(1, Math.min(10, Math.floor(chuyen || 1)));
+  const safeS = Math.max(0, Math.min(4, Math.floor(subStage || 0)));
+  const base = 120 * Math.pow(1.42, safeC - 1) + safeS * (40 + safeC * 12);
+  return Math.round(base * getRarityExpMultiplier(rarity));
+}
+
+const CURRENT_GU_LEVEL_SCHEMA = 5;
+
+function stripGuDecorators(name: string): string {
+  return name
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\s*\[[^\]]*\]/g, '')
+    .trim();
+}
+
+function findGuTemplate(gu: CoTrung): GuTemplate | undefined {
+  const cleanLower = stripGuDecorators(gu.name).toLowerCase();
+  if (cleanLower.includes('đồng cốt')) {
+    return GU_POOL.find((t) => t.name === 'Thiết Bì Cổ');
+  }
+  if (cleanLower.includes('nguyệt mang') && gu.rarity === 'R') {
+    return GU_POOL.find((t) => t.name === 'Nguyệt Quang Cổ');
+  }
+  return GU_POOL.find((t) => stripGuDecorators(t.name).toLowerCase() === cleanLower);
+}
+
+function rarityRank(r?: Rarity): number {
+  if (r === 'LR') return 4;
+  if (r === 'UR') return 3;
+  if (r === 'SSR') return 2;
+  if (r === 'SR') return 1;
+  return 0;
+}
+
+/**
+ * Chuẩn hóa Cổ Trùng từ bản lưu cũ (nâng thẳng 1 bậc = +1 Chuyển) về đúng cấp độ chuẩn hiện tại
+ * (mỗi Chuyển gồm 5 tiểu giai: Sơ Giai -> Trung Giai -> Cao Giai -> Đỉnh Phong -> Đại Viên Mãn),
+ * đồng thời tính lại đúng chỉ số, tên hiển thị và số thức ăn yêu cầu theo mốc chuẩn.
+ */
+export function normalizeGuToCurrentLevelSchema(gu: CoTrung): { gu: CoTrung; changed: boolean } {
+  const tpl = findGuTemplate(gu);
+  const baseChuyen = tpl
+    ? tpl.chuyen
+    : gu.rarity === 'UR' || gu.rarity === 'LR'
+    ? 4
+    : gu.rarity === 'SSR'
+    ? 3
+    : gu.rarity === 'SR'
+    ? 2
+    : 1;
+
+  // Nếu đã chuẩn hóa schema v5 (5 tiểu giai + EXP theo tư chất + cân bằng 8 phần) rồi, chỉ kiểm tra biên an toàn
+  if (gu.level_schema_version === CURRENT_GU_LEVEL_SCHEMA) {
+    const safeChuyen = Math.max(baseChuyen, Math.min(10, Math.floor(gu.chuyen || baseChuyen)));
+    const safeSub = Math.max(0, Math.min(4, Math.floor(gu.sub_stage || 0)));
+    const expectedMaxExp = computeGuMaxExp(safeChuyen, safeSub, gu.rarity || tpl?.rarity);
+    const safeExp = Math.max(0, Math.min(expectedMaxExp, Math.floor(gu.exp || 0)));
+    if (
+      safeChuyen !== gu.chuyen ||
+      safeSub !== gu.sub_stage ||
+      expectedMaxExp !== gu.max_exp ||
+      safeExp !== gu.exp
+    ) {
+      return {
+        changed: true,
+        gu: {
+          ...gu,
+          chuyen: safeChuyen,
+          sub_stage: safeSub,
+          exp: safeExp,
+          max_exp: expectedMaxExp,
+        },
+      };
+    }
+    return { gu, changed: false };
+  }
+
+  // Nếu đã ở schema v2, v3 hoặc v4 -> chuẩn hóa lại chỉ số hợp nhất 8-phần & EXP theo tư chất lên v5
+  if (
+    gu.level_schema_version === 2 ||
+    gu.level_schema_version === 3 ||
+    gu.level_schema_version === 4
+  ) {
+    const safeChuyen = Math.max(baseChuyen, Math.min(10, Math.floor(gu.chuyen || baseChuyen)));
+    const safeSub = Math.max(0, Math.min(4, Math.floor(gu.sub_stage || 0)));
+    const expectedMaxExp = computeGuMaxExp(safeChuyen, safeSub, gu.rarity || tpl?.rarity);
+    const ratio =
+      gu.food_needed_for_evolution > 0
+        ? Math.min(1, Math.max(0, (gu.current_food_eaten || 0) / gu.food_needed_for_evolution))
+        : 0;
+    const migratedExp = Math.max(gu.exp || 0, Math.round(ratio * expectedMaxExp));
+
+    // Tính lại chỉ số chuẩn từ gốc template với hệ số hợp nhất mới (+4% / +6% -> con R lên SSR bằng ~8 phần SSR gốc!)
+    let nextHp = gu.hp_bonus;
+    let nextAtk = gu.atk_bonus;
+    let nextDef = gu.def_bonus;
+    let nextSpd = gu.spd_bonus;
+    if (tpl) {
+      let hp = tpl.hp_bonus;
+      let atk = tpl.atk_bonus;
+      let def = tpl.def_bonus;
+      let spd = tpl.spd_bonus;
+      const stepsDone = Math.max(0, (safeChuyen - baseChuyen) * 5 + safeSub);
+      for (let s = 0; s < stepsDone; s++) {
+        if (s % 5 === 4) {
+          atk += 32;
+          def += 24;
+          hp += 68;
+        } else {
+          atk += 10;
+          def += 8;
+          hp += 22;
+        }
+      }
+      const baseQualityIdx = rarityRank(tpl.rarity) * 4;
+      const curQualityIdx = rarityRank(gu.rarity || tpl.rarity) * 4 + Math.max(0, Math.min(3, Math.floor(gu.quality_plus || 0)));
+      const fusionSteps = Math.max(0, curQualityIdx - baseQualityIdx);
+      for (let f = 0; f < fusionSteps; f++) {
+        const isTierUp = (baseQualityIdx + f + 1) % 4 === 0;
+        const mult = isTierUp ? 1.06 : 1.04;
+        hp = Math.round(hp * mult) + 3;
+        atk = Math.round(atk * mult) + 1;
+        def = Math.round(def * mult) + 1;
+        spd += 1;
+      }
+      const evoStage = (gu.evolution_stage || 0) as 0 | 1 | 2;
+      if (evoStage >= 1) {
+        hp = Math.round(hp * 1.35);
+        atk = Math.round(atk * 1.35);
+        def = Math.round(def * 1.3);
+        spd += 6;
+      }
+      if (evoStage >= 2) {
+        hp = Math.round(hp * 1.55);
+        atk = Math.round(atk * 1.55);
+        def = Math.round(def * 1.45);
+        spd += 10;
+      }
+      nextHp = hp;
+      nextAtk = atk;
+      nextDef = def;
+      nextSpd = spd;
+    }
+
+    return {
+      changed: true,
+      gu: {
+        ...gu,
+        chuyen: safeChuyen,
+        sub_stage: safeSub,
+        hp_bonus: nextHp,
+        atk_bonus: nextAtk,
+        def_bonus: nextDef,
+        spd_bonus: nextSpd,
+        exp: Math.min(expectedMaxExp, migratedExp),
+        max_exp: expectedMaxExp,
+        level_schema_version: CURRENT_GU_LEVEL_SCHEMA,
+      },
+    };
+  }
+
+  // Quy đổi số lần nâng cấp cũ (mỗi lần cũ nhảy 1 Chuyển) thành số bước Tiểu Giai chuẩn (5 bước = 1 Chuyển)
+  const oldChuyen = Math.max(baseChuyen, Math.floor(gu.chuyen || baseChuyen));
+  const legacyChuyenJumps = Math.max(0, oldChuyen - baseChuyen);
+  const existingSub = Math.max(0, Math.min(4, Math.floor(gu.sub_stage || 0)));
+  const totalSteps = legacyChuyenJumps + existingSub;
+
+  const targetChuyen = Math.min(10, baseChuyen + Math.floor(totalSteps / 5));
+  const targetSubStage = targetChuyen >= 10 ? 4 : totalSteps % 5;
+
+  // Tính lại chỉ số và thức ăn yêu cầu chuẩn từ gốc template + đúng số bước nâng cấp
+  let hp = tpl ? tpl.hp_bonus : Math.max(35, Math.round(gu.hp_bonus));
+  let atk = tpl ? tpl.atk_bonus : Math.max(12, Math.round(gu.atk_bonus));
+  let def = tpl ? tpl.def_bonus : Math.max(8, Math.round(gu.def_bonus));
+  let spd = tpl ? tpl.spd_bonus : Math.max(6, Math.round(gu.spd_bonus));
+  let foodNeeded = tpl ? tpl.food_needed : 3;
+
+  const appliedSteps = Math.min(totalSteps, (10 - baseChuyen) * 5 + 4);
+  for (let s = 0; s < appliedSteps; s++) {
+    if (s % 5 === 4) {
+      foodNeeded = Math.floor(foodNeeded * 1.45) + 3;
+      atk += 32;
+      def += 24;
+      hp += 68;
+    } else {
+      foodNeeded += 2;
+      atk += 10;
+      def += 8;
+      hp += 22;
+    }
+  }
+
+  // Giữ nguyên các bậc Hợp Nhất Phẩm Chất (R/SR+ -> SR++ -> SR+++ -> SSR...) nếu người chơi đã hợp nhất
+  const baseRarity: Rarity = tpl ? tpl.rarity : gu.rarity || 'R';
+  const curRarity: Rarity = gu.rarity || baseRarity;
+  const curPlus = Math.max(0, Math.min(3, Math.floor(gu.quality_plus || 0)));
+  const baseQualityIdx = rarityRank(baseRarity) * 4;
+  const curQualityIdx = rarityRank(curRarity) * 4 + curPlus;
+  const fusionSteps = Math.max(0, curQualityIdx - baseQualityIdx);
+  for (let f = 0; f < fusionSteps; f++) {
+    const isTierUp = (baseQualityIdx + f + 1) % 4 === 0;
+    const mult = isTierUp ? 1.06 : 1.04;
+    hp = Math.round(hp * mult) + 3;
+    atk = Math.round(atk * mult) + 1;
+    def = Math.round(def * mult) + 1;
+    spd += 1;
+  }
+
+  // Giữ nguyên Tiến Hóa Bậc 2 (Cổ Vương) / Bậc 3 (Tiên Cổ) nếu người chơi đã tiêu nguyên liệu tiến hóa
+  const evoStage = (gu.evolution_stage || 0) as 0 | 1 | 2;
+  if (evoStage >= 1) {
+    hp = Math.round(hp * 1.35);
+    atk = Math.round(atk * 1.35);
+    def = Math.round(def * 1.3);
+    spd += 6;
+  }
+  if (evoStage >= 2) {
+    hp = Math.round(hp * 1.55);
+    atk = Math.round(atk * 1.55);
+    def = Math.round(def * 1.45);
+    spd += 10;
+  }
+
+  // Chuẩn hóa lại tên hiển thị theo đúng targetChuyen & evolution_stage
+  const baseDisplayName = tpl ? tpl.name : stripGuDecorators(gu.name);
+  const cleanBase = stripGuDecorators(baseDisplayName);
+  let normalizedName = baseDisplayName;
+  if (targetChuyen > baseChuyen) {
+    if (cleanBase.includes('Nguyệt Quang') && targetChuyen === 2) {
+      normalizedName = 'Nguyệt Mang Cổ (Nhị Chuyển)';
+    } else if (cleanBase.includes('Thiết Bì') && targetChuyen === 2) {
+      normalizedName = 'Đồng Cốt Cổ (Nhị Chuyển)';
+    } else {
+      normalizedName = `${cleanBase} (Chuyển ${targetChuyen})`;
+    }
+  }
+  if (evoStage === 1) normalizedName = `${normalizedName} [Cổ Vương]`;
+  else if (evoStage === 2) normalizedName = `${normalizedName} [Tiên Cổ]`;
+
+  const targetMaxExp = computeGuMaxExp(targetChuyen, targetSubStage, gu.rarity || tpl?.rarity);
+  const foodRatio =
+    foodNeeded > 0 ? Math.min(1, Math.max(0, (gu.current_food_eaten || 0) / foodNeeded)) : 0;
+
+  return {
+    changed: true,
+    gu: {
+      ...gu,
+      name: normalizedName,
+      chuyen: targetChuyen,
+      sub_stage: targetSubStage,
+      hp_bonus: tpl ? hp : gu.hp_bonus,
+      atk_bonus: tpl ? atk : gu.atk_bonus,
+      def_bonus: tpl ? def : gu.def_bonus,
+      spd_bonus: tpl ? spd : gu.spd_bonus,
+      food_needed_for_evolution: foodNeeded,
+      current_food_eaten: Math.max(0, Math.min(gu.current_food_eaten || 0, foodNeeded)),
+      exp: Math.round(foodRatio * targetMaxExp),
+      max_exp: targetMaxExp,
+      level_schema_version: CURRENT_GU_LEVEL_SCHEMA,
+    },
+  };
+}
+
+export function normalizeProfileGuLevels(profile: PlayerProfile): {
+  profile: PlayerProfile;
+  normalizedCount: number;
+  adjustedLevelCount: number;
+} {
+  let normalizedCount = 0;
+  let adjustedLevelCount = 0;
+
+  const mapList = (list?: CoTrung[]): CoTrung[] => {
+    if (!list || list.length === 0) return list || [];
+    return list.map((g) => {
+      const res = normalizeGuToCurrentLevelSchema(g);
+      if (res.changed) {
+        normalizedCount += 1;
+        if (res.gu.chuyen !== g.chuyen || (res.gu.sub_stage || 0) !== (g.sub_stage || 0)) {
+          adjustedLevelCount += 1;
+        }
+      }
+      return res.gu;
+    });
+  };
+
+  const nextActive = mapList(profile.active_gus);
+  const nextStorage = mapList(profile.gu_storage);
+
+  if (normalizedCount === 0) {
+    return { profile, normalizedCount: 0, adjustedLevelCount: 0 };
+  }
+
+  return {
+    normalizedCount,
+    adjustedLevelCount,
+    profile: {
+      ...profile,
+      active_gus: nextActive,
+      gu_storage: nextStorage,
+    },
   };
 }
 
@@ -660,24 +1358,40 @@ export function rollBanner(
     let rarity: Rarity;
 
     if (pity >= 30) {
-      rarity = 'SSR';
+      // Bảo hiểm 30 lượt chắc chắn SSR, có 10% cực hiếm đột phá thành UR cho cả 2 phái!
+      rarity = Math.random() < 0.1 ? 'UR' : 'SSR';
       pity = 0;
     } else if (count === 10 && i === 9 && !hasSrOrHigher) {
-      rarity = Math.random() < 0.15 ? 'SSR' : 'SR';
-      if (rarity === 'SSR') pity = 0;
-    } else {
-      const roll = Math.random();
-      if (roll < 0.06) {
+      const r10 = Math.random();
+      if (r10 < 0.01) {
+        rarity = 'UR';
+        pity = 0;
+      } else if (r10 < 0.12) {
         rarity = 'SSR';
         pity = 0;
-      } else if (roll < 0.30) {
+      } else {
+        rarity = 'SR';
+      }
+    } else {
+      const roll = Math.random();
+      if (roll < 0.005) {
+        // Tỉ lệ hiếm nhất toàn game: 0.5% ra Linh Thú / Cổ Trùng UR Chí Tôn!
+        rarity = 'UR';
+        pity = 0;
+      } else if (roll < 0.045) {
+        // 4% ra SSR
+        rarity = 'SSR';
+        pity = 0;
+      } else if (roll < 0.245) {
+        // 20% ra SR
         rarity = 'SR';
       } else {
+        // 75.5% ra R
         rarity = 'R';
       }
     }
 
-    if (rarity === 'SR' || rarity === 'SSR') {
+    if (rarity !== 'R') {
       hasSrOrHigher = true;
     }
 

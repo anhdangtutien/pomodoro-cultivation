@@ -6,9 +6,9 @@ export type PetTier = 'AuThu' | 'ThieuNien' | 'TruongThanh' | 'HoaHinh';
 
 export type GuRole = 'TanCong' | 'PhongThu' | 'ThanPhap' | 'TriLieu' | 'DocSat' | 'HoTro';
 
-export type Rarity = 'R' | 'SR' | 'SSR';
+export type Rarity = 'R' | 'SR' | 'SSR' | 'UR' | 'LR';
 
-export type AptitudeTier = 'PhePham' | 'HaPham' | 'TrungPham' | 'ThuongPham' | 'CucPham';
+export type AptitudeTier = 'PhePham' | 'HaPham' | 'TrungPham' | 'ThuongPham' | 'CucPham' | 'ThienDao';
 
 export interface StoryLogEntry {
   id: string;
@@ -57,6 +57,7 @@ export interface LinhThu {
   spd: number;
   skill_name: string;
   skill_description: string;
+  lore?: string;
   evolution_stage?: 0 | 1 | 2; // 0: Nguyên Bản, 1: Bậc 2 Giác Tỉnh, 2: Bậc 3 Thần Hóa
   quality_plus?: number;       // 0..3: "", "+", "++", "+++" (Hợp nhất bản sao tăng phẩm chất!)
 }
@@ -75,11 +76,15 @@ export interface CoTrung {
   spd_bonus: number;
   skill_name: string;
   skill_description: string;
+  lore?: string;
   favorite_food: GuFavoriteFood;
   current_food_eaten: number;
   food_needed_for_evolution: number;
+  exp?: number;                // Kinh nghiệm hiện tại của Cổ Trùng (đổi từ đếm thức ăn -> EXP!)
+  max_exp?: number;            // Kinh nghiệm cần để lên Tiểu Giai / Chuyển kế tiếp
   is_dormant: boolean;
   evolution_stage?: 0 | 1 | 2; // 0: Nguyên Bản, 1: Bậc 2 Cổ Vương, 2: Bậc 3 Tiên Cổ
+  level_schema_version?: number; // 3 = Chuẩn hóa 5 tiểu giai + Hệ thống EXP Cổ Trùng
 }
 
 export interface Inventory {
@@ -103,6 +108,7 @@ export interface PlayerProfile {
   avatar_id?: string;
   linh_can?: string;
   aptitude_tier?: AptitudeTier;
+  aptitude_progress?: number; // Tiến độ điểm Tẩy Tủy tích lũy cho bậc tư chất hiện tại (F->D: 1, D->C: 10, C->B: 100, B->A: 1000, A->S: 1000)
   story?: StoryState;
   nguthu_realm: any;
   cosu_realm: any;
@@ -137,12 +143,18 @@ export interface PlayerProfile {
   server_id?: string;                  // e.g. 'S1', 'S2', 'S3'
   friends?: string[];                  // Danh sách player_id / username đạo hữu cùng server
   pet_food_bag?: {
-    linh_thu_dan: number;   // 💊 Linh Thú Đan (+65 EXP)
-    chu_qua: number;        // 🍑 Chu Quả Ngàn Năm (+120 EXP)
-    huyet_nhuc: number;     // 🍖 Yêu Vương Huyết Nhục (+200 EXP)
+    linh_thu_dan: number;   // 💊 Sơ Cấp: Linh Thú Đan (+65 EXP)
+    chu_qua: number;        // 🍑 Trung Cấp: Chu Quả Ngàn Năm (+140 EXP)
+    huyet_nhuc: number;     // 🍖 Cao Cấp: Yêu Vương Huyết Nhục (+280 EXP)
   };
+  gu_food_tier_bag?: Partial<Record<GuFavoriteFood, { trung: number; cao: number }>>; // Thức ăn Cổ Trùng cấp Trung & Cao (Sơ Cấp dùng inventory.food_*)
   stamina?: number;                    // Thể lực hiện tại
   stamina_updated_at?: number;         // Timestamp (ms) lần cập nhật hồi thể lực gần nhất
+  unlocked_collection?: string[];      // Danh sách tên gốc Linh Thú / Cổ Trùng đã từng sở hữu (đồ giám vĩnh viễn)
+  collection_rewards_claimed?: Record<string, boolean>; // Quà mở khóa lần đầu từng con
+  collection_milestones_claimed?: Record<number, boolean>; // Quà mốc sưu tầm (5 / 12 / 20 / 29)
+  squad_presets?: Record<number, string[]>; // Lưu sẵn 3 bộ đội hình (1: Chính, 2: Phụ 2, 3: Phụ 3) theo danh sách ID
+  active_squad_preset?: 1 | 2 | 3;     // Bộ đội hình đang kích hoạt
 }
 
 export interface GachaReward {

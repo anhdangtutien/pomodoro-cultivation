@@ -2,6 +2,8 @@ import { AptitudeTier, Faction, PlayerProfile, StoryState } from '../types';
 
 export interface AptitudeMeta {
   tier: AptitudeTier;
+  rankLetter: 'F' | 'D' | 'C' | 'B' | 'A' | 'S';
+  upgradeCostToNext: number; // F->D: 1, D->C: 10, C->B: 100, B->A: 1000, A->S: 1000, S: 0 (Max)
   nguthuName: string;
   cosuName: string;
   multiplier: number;
@@ -13,28 +15,34 @@ export interface AptitudeMeta {
 export const APTITUDE_TABLE: Record<AptitudeTier, AptitudeMeta> = {
   PhePham: {
     tier: 'PhePham',
-    nguthuName: 'Phế Linh Căn (Ngũ Hành Tạp Căn)',
-    cosuName: 'Đinh Đẳng Tư Chất (38% Nguyên Hải)',
+    rankLetter: 'F',
+    upgradeCostToNext: 1,
+    nguthuName: '[F] Phế Linh Căn (Ngũ Hành Tạp Căn)',
+    cosuName: '[F] Đinh Đẳng Tư Chất (38% Nguyên Hải)',
     multiplier: 0.55,
     colorClass: 'text-slate-400',
     badgeClass: 'bg-slate-800 text-slate-300 border-slate-600',
     description:
-      'Linh khí tiêu tán cực nhanh (0.55x Tu Vi). Cần dùng Tẩy Tủy Đan hoặc Cấm Thuật Ma Đạo để nghịch thiên cải mệnh!',
+      'Linh khí tiêu tán cực nhanh (0.55x Tu Vi). Cần Tẩy Tủy tại mục Nhân Vật để nghịch thiên cải mệnh!',
   },
   HaPham: {
     tier: 'HaPham',
-    nguthuName: 'Hạ Phẩm Tứ Linh Căn',
-    cosuName: 'Bính Đẳng Tư Chất (56% Nguyên Hải)',
+    rankLetter: 'D',
+    upgradeCostToNext: 10,
+    nguthuName: '[D] Hạ Phẩm Tứ Linh Căn',
+    cosuName: '[D] Bính Đẳng Tư Chất (56% Nguyên Hải)',
     multiplier: 0.85,
     colorClass: 'text-emerald-300',
     badgeClass: 'bg-emerald-950 text-emerald-300 border-emerald-700',
     description:
-      'Tư chất bình phàm (0.85x Tu Vi). Chỉ có cần cù bế quan hoặc đoạt tạo hóa mới vượt lên kẻ khác.',
+      'Tư chất bình phàm (0.85x Tu Vi). Cần 10 điểm Tẩy Tủy để bước lên Bậc C.',
   },
   TrungPham: {
     tier: 'TrungPham',
-    nguthuName: 'Trung Phẩm Song Linh Căn',
-    cosuName: 'Ất Đẳng Tư Chất (76% Nguyên Hải)',
+    rankLetter: 'C',
+    upgradeCostToNext: 100,
+    nguthuName: '[C] Trung Phẩm Song Linh Căn',
+    cosuName: '[C] Ất Đẳng Tư Chất (76% Nguyên Hải)',
     multiplier: 1.15,
     colorClass: 'text-cyan-300',
     badgeClass: 'bg-cyan-950 text-cyan-300 border-cyan-700',
@@ -42,8 +50,10 @@ export const APTITUDE_TABLE: Record<AptitudeTier, AptitudeMeta> = {
   },
   ThuongPham: {
     tier: 'ThuongPham',
-    nguthuName: 'Địa Linh Căn Thượng Phẩm',
-    cosuName: 'Giáp Đẳng Tư Chất (92% Nguyên Hải)',
+    rankLetter: 'B',
+    upgradeCostToNext: 1000,
+    nguthuName: '[B] Địa Linh Căn Thượng Phẩm',
+    cosuName: '[B] Giáp Đẳng Tư Chất (92% Nguyên Hải)',
     multiplier: 1.5,
     colorClass: 'text-purple-300',
     badgeClass: 'bg-purple-950 text-purple-300 border-purple-700',
@@ -51,16 +61,33 @@ export const APTITUDE_TABLE: Record<AptitudeTier, AptitudeMeta> = {
   },
   CucPham: {
     tier: 'CucPham',
-    nguthuName: 'Thiên Linh Căn Cực Phẩm (Hỗn Độn)',
-    cosuName: 'Thập Tuyệt Thể (100% Nguyên Hải)',
+    rankLetter: 'A',
+    upgradeCostToNext: 1000,
+    nguthuName: '[A] Thiên Linh Căn Cực Phẩm',
+    cosuName: '[A] Thập Tuyệt Thể (99% Nguyên Hải)',
     multiplier: 2.0,
     colorClass: 'text-amber-300',
     badgeClass: 'bg-amber-950 text-amber-300 border-amber-500',
-    description: 'Tư chất nghịch thiên (2.0x Tu Vi)! Trời sinh đạo thể, tốc độ đột phá kinh thế hãi tục!',
+    description: 'Tư chất nghịch thiên (2.0x Tu Vi)! Chỉ còn 1 bước cuối cùng để chứng đạo Tư Chất Bậc S!',
+  },
+  ThienDao: {
+    tier: 'ThienDao',
+    rankLetter: 'S',
+    upgradeCostToNext: 0,
+    nguthuName: '[S] Hỗn Độn Thiên Đạo Đạo Thể',
+    cosuName: '[S] Vĩnh Sinh Chí Tôn Nguyên Hải (100%)',
+    multiplier: 2.8,
+    colorClass: 'text-red-300',
+    badgeClass: 'badge-ur-crimson',
+    description: 'Tư chất tối thượng Bậc S (2.80x Tu Vi)! Vạn cổ vô song, thiên địa cộng minh mỗi nhịp thở!',
   },
 };
 
-const TIER_ORDER: AptitudeTier[] = ['PhePham', 'HaPham', 'TrungPham', 'ThuongPham', 'CucPham'];
+const TIER_ORDER: AptitudeTier[] = ['PhePham', 'HaPham', 'TrungPham', 'ThuongPham', 'CucPham', 'ThienDao'];
+
+export function getAptitudeUpgradeRequirement(tier?: AptitudeTier): number {
+  return getAptitudeMeta(tier).upgradeCostToNext;
+}
 
 export function getAptitudeMeta(tier?: AptitudeTier): AptitudeMeta {
   return APTITUDE_TABLE[tier || 'HaPham'];
@@ -160,6 +187,9 @@ export interface StoryChoice {
     co_duyen?: number;
     exp?: number;
     stones?: number;
+    tickets?: number;
+    tay_tuy?: number;
+    huyet_chau?: number;
   };
 }
 
@@ -597,9 +627,193 @@ export function generateNextChapter(profile: PlayerProfile, overrideStageNumber?
 
   const idx = (ch - 1) % chapterTemplates.length;
   const base = chapterTemplates[idx]();
+
+  // 1. ĐẢM BẢO MỖI CHƯƠNG LUÔN CÓ ĐỦ 3 LỰA CHỌN: CHÍNH ĐẠO • TRUNG LẬP (Ở GIỮA) • MA ĐẠO
+  const ensuredChoices: StoryChoice[] = [...base.choices];
+  if (!ensuredChoices.some((c) => c.alignment === 'ky')) {
+    ensuredChoices.splice(1, 0, {
+      id: 'ky',
+      label: '☯️ Mưu Lược Trung Dung • Đứng Giữa Thu Ngư Ông Đắc Lợi',
+      alignment: 'ky',
+      hint: '+16 Cơ Duyên • Cân bằng Chính - Ma • Có cơ hội khám phá mật tàng ẩn',
+      outcomeText: `${name} không vội nghiêng về Chính hay Ma mà lặng lẽ quan sát cục diện, bất ngờ phát hiện một mật thất cổ nhân bỏ sót giữa chiến trường!`,
+      deltas: {
+        destiny: 9,
+        co_duyen: 16,
+        dao_tam: 4,
+        ma_tinh: 2,
+        exp: 75 + ch * 8,
+        stones: 70 + ch * 10,
+      },
+    });
+  }
+  if (!ensuredChoices.some((c) => c.alignment === 'ma')) {
+    ensuredChoices.push({
+      id: 'ma',
+      label: '🩸 Thủ Đoạn Ma Đạo • Cưỡng Đoạt Toàn Bộ Tài Nguyên',
+      alignment: 'ma',
+      hint: '+20 Ma Tính • Lợi ích tức thời cao nhưng dễ chuốc họa vào thân',
+      outcomeText: `${name} ra tay quyết tuyệt không lưu tình, vét sạch tinh hoa chiến lợi phẩm trước khi các thế lực khác kịp phản ứng.`,
+      deltas: {
+        destiny: 9,
+        ma_tinh: 20,
+        exp: 80 + ch * 8,
+        stones: 90 + ch * 12,
+      },
+    });
+  }
+
+  // 2. PHÂN BỔ PHẦN THƯỞNG ĐA DẠNG THEO TỪNG CHƯƠNG (tránh chọn bừa cái nào cũng giống nhau!)
+  // Profile 0: Chính Đạo ngon nhất | 1: Ma Đạo ngon nhất | 2: Ở Giữa (Kỳ Đạo) ngon nhất
+  // Profile 3: 2 cái ngon (Chính & Ở Giữa), 1 cái bẫy/tệ (Ma) | 4: 3 cái đều ngon theo 3 hướng khác nhau
+  const rewardProfile = (ch - 1) % 5;
+  const tunedChoices: StoryChoice[] = ensuredChoices.map((c) => {
+    const d = { ...c.deltas };
+    let extraHint = '';
+    let outcome = c.outcomeText;
+
+    if (rewardProfile === 0) {
+      // Chính Đạo thắng lớn, Trung Lập ổn, Ma Đạo dính bẫy phản phệ
+      if (c.alignment === 'chinh') {
+        d.exp = Math.round((d.exp || 80) * 1.55);
+        d.stones = Math.round((d.stones || 70) * 1.35);
+        d.tay_tuy = 2;
+        d.tickets = 1;
+        extraHint = '✨ Đạo vận hưng thịnh • +2 🌿 Tẩy Tủy • +1 🎟️ Vé Quay';
+        outcome = `${c.outcomeText} (Thiên địa cảm ứng công đức: nhận thêm +2 🌿 Tẩy Tủy Linh Dịch & +1 🎟️ Vé Quay!)`;
+      } else if (c.alignment === 'ma') {
+        d.stones = Math.max(15, Math.round((d.stones || 60) * 0.4));
+        d.exp = Math.max(20, Math.round((d.exp || 60) * 0.5));
+        d.ma_tinh = (d.ma_tinh || 18) + 8;
+        extraHint = '⚠️ Sát khí quá nặng, dễ trúng cấm chế ẩn';
+        outcome = `${c.outcomeText} Tuy nhiên bảo vật bị cấm chế tự hủy quá nửa, thu hoạch ít ỏi và Ma Tính tăng vọt!`;
+      } else {
+        d.tay_tuy = 1;
+        extraHint = '⚖️ Ổn định • +1 🌿 Tẩy Tủy';
+      }
+    } else if (rewardProfile === 1) {
+      // Ma Đạo ngon vượt trội (phần thưởng cực lớn cho kẻ dám liều!)
+      if (c.alignment === 'ma') {
+        d.stones = Math.round((d.stones || 90) * 1.85);
+        d.exp = Math.round((d.exp || 90) * 1.45);
+        d.huyet_chau = 2;
+        d.tickets = 2;
+        extraHint = '🔥 Chiến lợi phẩm khổng lồ • +2 🩸 Huyết Châu • +2 🎟️ Vé Quay';
+        outcome = `${c.outcomeText} (Đoạt được bí khố huyết ma: +2 🩸 Huyết Tinh Ma Châu & +2 🎟️ Vé Quay!)`;
+      } else if (c.alignment === 'chinh') {
+        d.stones = Math.round((d.stones || 60) * 0.7);
+        extraHint = '🌿 Thanh bạch nhưng lợi ích vật chất ít';
+      } else {
+        d.tickets = 1;
+        extraHint = '⚖️ Giữ mình an toàn • +1 🎟️ Vé Quay';
+      }
+    } else if (rewardProfile === 2) {
+      // Ở Giữa (Trung Lập / Kỳ Đạo) ngon nhất!
+      if (c.alignment === 'ky') {
+        d.stones = Math.round((d.stones || 80) * 1.7);
+        d.exp = Math.round((d.exp || 85) * 1.5);
+        d.tickets = 2;
+        d.tay_tuy = 1;
+        extraHint = '🌟 Ngư ông đắc lợi • +2 🎟️ Vé Quay • +1 🌿 Tẩy Tủy';
+        outcome = `${c.outcomeText} (Mật tàng cổ nhân mở ra: +2 🎟️ Vé Quay & +1 🌿 Tẩy Tủy Linh Dịch!)`;
+      } else if (c.alignment === 'chinh') {
+        d.exp = Math.round((d.exp || 80) * 0.85);
+        extraHint = '📜 Giữ lễ nghĩa, phần thưởng vừa phải';
+      } else {
+        d.huyet_chau = 1;
+        extraHint = '🩸 Đánh đổi Ma Tính lấy +1 🩸 Huyết Châu';
+      }
+    } else if (rewardProfile === 3) {
+      // 2 cái ngon như nhau (Chính & Ở Giữa), 1 cái tệ (Ma bị phục kích!)
+      if (c.alignment === 'chinh') {
+        d.exp = Math.round((d.exp || 90) * 1.4);
+        d.tay_tuy = 1;
+        d.tickets = 1;
+        extraHint = '✨ Nhân quả thiện lành • +1 🌿 Tẩy Tủy • +1 🎟️ Vé Quay';
+      } else if (c.alignment === 'ky') {
+        d.stones = Math.round((d.stones || 90) * 1.45);
+        d.tay_tuy = 1;
+        d.tickets = 1;
+        extraHint = '☯️ Mưu trí khéo léo • +1 🌿 Tẩy Tủy • +1 🎟️ Vé Quay';
+      } else {
+        d.stones = -30;
+        d.exp = 25;
+        d.ma_tinh = (d.ma_tinh || 20) + 10;
+        extraHint = '⚠️ Bị Chính-Ma liên thủ truy sát, tổn thất nặng!';
+        outcome = `${name} tham lam đoạt bảo nhưng rơi vào ổ phục kích của cả hai phe, mất 30 Thạch để thoát thân và Ma Tính tăng cao!`;
+      }
+    } else {
+      // 3 cái đều ngon ngang nhau theo 3 hướng khác nhau (Tu Vi / Vé Quay / Tài Nguyên)
+      if (c.alignment === 'chinh') {
+        d.exp = Math.round((d.exp || 100) * 1.5);
+        d.tay_tuy = 2;
+        extraHint = '🌿 Chuyên Tu Vi & Cải Mệnh • +2 🌿 Tẩy Tủy';
+      } else if (c.alignment === 'ky') {
+        d.tickets = 2;
+        d.co_duyen = (d.co_duyen || 12) + 8;
+        extraHint = '🎟️ Chuyên Cơ Duyên & Triệu Hồi • +2 🎟️ Vé Quay';
+      } else {
+        d.stones = Math.round((d.stones || 100) * 1.65);
+        d.huyet_chau = 2;
+        extraHint = '🩸 Chuyên Tài Nguyên & Ma Đạo • +2 🩸 Huyết Châu';
+      }
+    }
+
+    const alignTag =
+      c.alignment === 'chinh' ? 'Chính Đạo' : c.alignment === 'ma' ? 'Ma Đạo' : 'Trung Lập';
+    const rewardSummary = [
+      d.exp ? `+${d.exp} Tu Vi` : '',
+      d.stones ? `${d.stones > 0 ? `+${d.stones}` : d.stones} Thạch` : '',
+      d.tickets ? `+${d.tickets} 🎟️` : '',
+      d.tay_tuy ? `+${d.tay_tuy} 🌿` : '',
+      d.huyet_chau ? `+${d.huyet_chau} 🩸` : '',
+    ]
+      .filter(Boolean)
+      .join(' • ');
+
+    return {
+      ...c,
+      outcomeText: outcome,
+      hint: `[${alignTag}] ${extraHint}${rewardSummary ? ` (${rewardSummary})` : ''}`,
+      deltas: d,
+    };
+  });
+
+  // 3. ẢNH HƯỞNG TỪ LỰA CHỌN CHƯƠNG TRƯỚC ĐẾN CỐT TRUYỆN & ĐỐI THOẠI CHƯƠNG KẾ TIẾP!
+  const prevChoice = profile.story?.chronicle?.[0];
+  let continuityPrefix = '';
+  const dialogue = buildPreBattleDialogue(name, profile.faction, boss, base.title);
+
+  if (prevChoice) {
+    if (prevChoice.alignment === 'ma') {
+      continuityPrefix = `🩸 [Hệ quả ải trước — Ma Đạo]: Tin tức ${name} ra tay tàn nhẫn ở "${prevChoice.title}" đã lan khắp giang hồ khiến kẻ địch cảnh giác cực độ. `;
+      dialogue.unshift({
+        speaker: 'boss',
+        name: boss.bossName,
+        text: `Hừ! Kẻ ma đầu vừa gây sóng gió ở [${prevChoice.title}] chính là ngươi sao, ${name}? Hôm nay ta quyết thay trời hành đạo!`,
+      });
+    } else if (prevChoice.alignment === 'chinh') {
+      continuityPrefix = `🌿 [Hệ quả ải trước — Chính Đạo]: Danh tiếng chính trực của ${name} sau "${prevChoice.title}" khiến đồng đạo kính trọng nhưng cũng chọc giận thế lực hắc ám. `;
+      dialogue.unshift({
+        speaker: 'boss',
+        name: boss.bossName,
+        text: `Nghe đồn ${name} rất có khí tiết Chính Đạo ở [${prevChoice.title}] — để xem đạo tâm của ngươi chịu được mấy chiêu của ta!`,
+      });
+    } else {
+      continuityPrefix = `☯️ [Hệ quả ải trước — Trung Lập]: Nước cờ thâm sâu khó lường của ${name} ở "${prevChoice.title}" giúp ngươi nắm thế chủ động trước khi bước vào ải này. `;
+      dialogue.unshift({
+        speaker: 'boss',
+        name: boss.bossName,
+        text: `Kẻ mưu trí đứng sau ngư ông đắc lợi ở [${prevChoice.title}]... ${name}, ngươi không qua mắt được ta đâu!`,
+      });
+    }
+  }
+
   return {
     ...base,
-    preBattleDialogue: buildPreBattleDialogue(name, profile.faction, boss, base.title),
+    narrative: `${continuityPrefix}${base.narrative}`,
+    choices: tunedChoices,
+    preBattleDialogue: dialogue,
     starRules: getStageStarRules(ch),
     drops: getStageDropInfo(ch),
   };

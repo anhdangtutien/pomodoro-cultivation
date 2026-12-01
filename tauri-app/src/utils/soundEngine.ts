@@ -158,6 +158,19 @@ class SoundEngine {
     this.playTone(660, 656, 0.6, 'sine', 0.05, 0.02);
   }
 
+  /** Tiếng Chuông Thiền ngân vang sâu lắng (2 hồi) khi hết Pomodoro hoặc hết 5p thư giãn */
+  public playZenBell() {
+    const strike = (delay: number) => {
+      // Âm nền trầm ấm + bồi âm chuông đồng ngân dài 2.8 giây
+      this.playTone(261.63, 259.5, 2.8, 'sine', 0.22, delay);
+      this.playTone(523.25, 520.0, 2.2, 'sine', 0.12, delay);
+      this.playTone(784.0, 779.0, 1.5, 'triangle', 0.07, delay + 0.015);
+      this.playTone(1318.5, 1310.0, 0.9, 'sine', 0.04, delay + 0.02);
+    };
+    strike(0);
+    strike(1.35);
+  }
+
   /** Thiên Lôi Độ Kiếp — tiếng sét nổ giòn + sấm rền trầm */
   public playThunder() {
     this.playNoiseBurst(0.14, 0.3, 2400, 0);

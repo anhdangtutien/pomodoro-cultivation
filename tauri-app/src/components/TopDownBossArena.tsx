@@ -327,6 +327,11 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
   const bossArt = boss.faction === 'NguThu' ? getPetArt(boss.unitName) : getGuArt(boss.unitName);
   const bossKit = getUnitSkillKit(boss.unitName, boss.faction, boss.skillName);
 
+  const stageScale = 1 + Math.min(1.2, (boss.stageNumber - 1) * 0.08);
+  const bossHp = Math.round(boss.maxHp * 1.32 * stageScale);
+  const bossAtk = Math.round(boss.atk * 1.24 * (1 + (boss.stageNumber - 1) * 0.05));
+  const bossDef = Math.round(boss.def * 1.18);
+
   const mainBoss: BattleUnit = {
     id: 'e-1',
     slotIndex: 1,
@@ -334,12 +339,12 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
     subtitle: boss.bossRealm,
     artSrc: bossArt.src,
     artFilter: bossArt.filter,
-    hp: boss.maxHp,
-    maxHp: boss.maxHp,
-    shield: 0,
-    atk: boss.atk,
-    def: boss.def,
-    rage: 20,
+    hp: bossHp,
+    maxHp: bossHp,
+    shield: bossKit.passiveType === 'thorns' ? Math.round(bossHp * 0.18) : 0,
+    atk: bossAtk,
+    def: bossDef,
+    rage: 35,
     poisonTurns: 0,
     frozenTurns: 0,
     stunTurns: 0,
@@ -350,58 +355,114 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
     element: getUnitFiveElement(boss.unitName, boss.faction),
   };
 
+  // Đội hình Cốt Truyện có COMBO thực thụ theo từng Ải (Tank Khiên + Chủ Lực + Hỗ Trợ/Sát Thủ)
+  const STORY_SQUAD_PARTNERS: Array<{
+    tankName: string;
+    tankSpecies: string;
+    tankFaction: 'NguThu' | 'CoSu';
+    backName: string;
+    backSpecies: string;
+    backFaction: 'NguThu' | 'CoSu';
+  }> = [
+    {
+      tankName: 'Bạch Cốt Thuẫn Cổ',
+      tankSpecies: 'Bạch Cốt Thuẫn Cổ',
+      tankFaction: 'CoSu',
+      backName: 'Bích Độc Xà Cổ',
+      backSpecies: 'Bích Độc Xà Cổ',
+      backFaction: 'CoSu',
+    },
+    {
+      tankName: 'Băng Phách Tiên Cốt Cổ',
+      tankSpecies: 'Băng Phách Tiên Cốt Cổ',
+      tankFaction: 'CoSu',
+      backName: 'Nguyệt Mang Cổ',
+      backSpecies: 'Nguyệt Mang Cổ',
+      backFaction: 'CoSu',
+    },
+    {
+      tankName: 'Băng Tinh Huyền Quy',
+      tankSpecies: 'Huyền Quy',
+      tankFaction: 'NguThu',
+      backName: 'Cửu Vĩ Thiên Hồ',
+      backSpecies: 'Thiên Hồ',
+      backFaction: 'NguThu',
+    },
+    {
+      tankName: 'Hỏa Kỳ Lân Thánh Thú',
+      tankSpecies: 'Kỳ Lân',
+      tankFaction: 'NguThu',
+      backName: 'Chu Tước Thánh Điểu',
+      backSpecies: 'Chu Tước',
+      backFaction: 'NguThu',
+    },
+    {
+      tankName: 'Vĩnh Hằng Luân Hồi Cổ',
+      tankSpecies: 'Vĩnh Hằng Luân Hồi Cổ',
+      tankFaction: 'CoSu',
+      backName: 'Túc Mệnh Tiên Cổ',
+      backSpecies: 'Túc Mệnh Tiên Cổ',
+      backFaction: 'CoSu',
+    },
+  ];
+  const preset = STORY_SQUAD_PARTNERS[(boss.stageNumber - 1) % STORY_SQUAD_PARTNERS.length];
+
   const team: BattleUnit[] = [];
   if (boss.stageNumber >= 2) {
-    const guardArt = getGuArt('Thiết Bì Cổ');
-    const guardHp = Math.round(boss.maxHp * 0.42);
+    const guardArt =
+      preset.tankFaction === 'NguThu' ? getPetArt(preset.tankSpecies) : getGuArt(preset.tankSpecies);
+    const guardKit = getUnitSkillKit(preset.tankSpecies, preset.tankFaction);
+    const guardHp = Math.round(bossHp * 0.56);
     team.push({
       id: 'e-0',
       slotIndex: 0,
-      name: 'Hộ Pháp Ma Ảnh',
+      name: preset.tankName,
       subtitle: `Ải ${boss.stageNumber} • Tiền Phong`,
       artSrc: guardArt.src,
-      artFilter: 'hue-rotate(140deg) saturate(1.2)',
+      artFilter: guardArt.filter,
       hp: guardHp,
       maxHp: guardHp,
-      shield: 0,
-      atk: Math.round(boss.atk * 0.65),
-      def: Math.round(boss.def * 0.8),
-      rage: 0,
+      shield: Math.round(guardHp * 0.2),
+      atk: Math.round(bossAtk * 0.78),
+      def: Math.round(bossDef * 1.08),
+      rage: 25,
       poisonTurns: 0,
       frozenTurns: 0,
       stunTurns: 0,
       armorBreakTurns: 0,
-      kit: getUnitSkillKit('Thiết Bì Cổ', 'CoSu'),
-      vfxTheme: 'ice',
-      element: 'Thuy',
+      kit: guardKit,
+      vfxTheme: getUnitVfxTheme(preset.tankSpecies, preset.tankFaction),
+      element: getUnitFiveElement(preset.tankSpecies, preset.tankFaction),
     });
   }
 
   team.push(mainBoss);
 
   if (boss.stageNumber >= 3) {
-    const guardArt2 = getPetArt('U Minh Thương Lang');
-    const guardHp2 = Math.round(boss.maxHp * 0.45);
+    const guardArt2 =
+      preset.backFaction === 'NguThu' ? getPetArt(preset.backSpecies) : getGuArt(preset.backSpecies);
+    const guardKit2 = getUnitSkillKit(preset.backSpecies, preset.backFaction);
+    const guardHp2 = Math.round(bossHp * 0.54);
     team.push({
       id: 'e-2',
       slotIndex: 2,
-      name: 'Huyết Sát Yêu Linh',
-      subtitle: `Ải ${boss.stageNumber} • Hậu Vệ`,
+      name: preset.backName,
+      subtitle: `Ải ${boss.stageNumber} • Hậu Vệ Combo`,
       artSrc: guardArt2.src,
-      artFilter: 'hue-rotate(-40deg) saturate(1.3)',
+      artFilter: guardArt2.filter,
       hp: guardHp2,
       maxHp: guardHp2,
       shield: 0,
-      atk: Math.round(boss.atk * 0.72),
-      def: Math.round(boss.def * 0.75),
-      rage: 0,
+      atk: Math.round(bossAtk * 0.92),
+      def: Math.round(bossDef * 0.88),
+      rage: 35,
       poisonTurns: 0,
       frozenTurns: 0,
       stunTurns: 0,
       armorBreakTurns: 0,
-      kit: getUnitSkillKit('Hỏa Hồ', 'NguThu'),
-      vfxTheme: 'blood',
-      element: 'Hoa',
+      kit: guardKit2,
+      vfxTheme: getUnitVfxTheme(preset.backSpecies, preset.backFaction),
+      element: getUnitFiveElement(preset.backSpecies, preset.backFaction),
     });
   }
 
@@ -446,7 +507,8 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
   const [actedPlayerIds, setActedPlayerIds] = useState<string[]>([]);
   const [selectedTargetId, setSelectedTargetId] = useState<string>('e-1');
 
-  const [comboGauge, setComboGauge] = useState<number>(40);
+  const [comboGauge, setComboGauge] = useState<number>(0);
+  const [enemyComboGauge, setEnemyComboGauge] = useState<number>(60);
   const [isAnimating, setIsAnimating] = useState(false);
   const [attackingIds, setAttackingIds] = useState<string[]>([]);
   const [hitIds, setHitIds] = useState<string[]>([]);
@@ -472,6 +534,8 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
   );
   const [selectedComboIdx, setSelectedComboIdx] = useState(0);
   const teamCombo = teamCombos[selectedComboIdx] || teamCombos[0] || null;
+  // Tích nộ chuẩn: Sát chiêu 2 Cổ (Song Cổ) cần 200 Nộ; Sát chiêu 3 Cổ / Trận Pháp 3 đơn vị cần 300 Nộ!
+  const COMBO_MAX_GAUGE = teamCombo?.maxParticipants === 2 ? 200 : 300;
 
   const addPopup = (side: 'player' | 'enemy', slotIndex: number, text: string, color: string) => {
     const id = popupCounterRef.current++;
@@ -611,12 +675,12 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
 
   // SÁT CHIÊU HỢP KÍCH (COMBO MOVE)
   const executeTeamCombo = () => {
-    if (isAnimating || turnSide !== 'player' || phase !== 'fighting' || !teamCombo || comboGauge < 100) {
+    if (isAnimating || turnSide !== 'player' || phase !== 'fighting' || !teamCombo || comboGauge < COMBO_MAX_GAUGE) {
       return;
     }
 
     setIsAnimating(true);
-    setComboGauge(0);
+    setComboGauge((prev) => Math.max(0, prev - COMBO_MAX_GAUGE));
     sfx.playCombo();
 
     const nextPlayers = playerTeam.map((u) => ({ ...u }));
@@ -732,7 +796,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
 
     setIsAnimating(true);
     setAttackingIds([currentActor.id]);
-    setComboGauge((prev) => Math.min(100, prev + (skillType === 'ult' ? 35 : 25)));
+    setComboGauge((prev) => Math.min(300, prev + (skillType === 'ult' ? 35 : 25)));
 
     const nextPlayers = playerTeam.map((u) => ({ ...u }));
     const nextEnemies = enemyTeam.map((e) => ({ ...e }));
@@ -984,6 +1048,108 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
       }
 
       const aliveEnemies = curEnemies.filter((e) => e.hp > 0);
+      let nextEnemyCombo = enemyComboGauge;
+
+      // 1. KIỂM TRA SÁT CHIÊU HỢP KÍCH CỦA PHE ĐỊCH (khi đủ 260 nộ và còn >= 2 đơn vị sống!)
+      const enemyComboMove = resolveAllTeamCombos(
+        aliveEnemies.map((e) => e.name),
+        boss.faction
+      )[0];
+      if (enemyComboMove && aliveEnemies.length >= 2 && nextEnemyCombo >= 260) {
+        nextEnemyCombo = 0;
+        setEnemyComboGauge(0);
+        sfx.playCombo();
+        setAttackingIds(aliveEnemies.map((e) => e.id));
+        triggerCinematicVfx(
+          {
+            kind: 'combo',
+            title: `⚠️ ĐỊCH HỢP KÍCH: ${enemyComboMove.name}`,
+            subtitle: enemyComboMove.subtitle,
+            theme: enemyComboMove.vfxTheme,
+            portraits: aliveEnemies.map((e) => ({ src: e.artSrc, filter: e.artFilter, name: e.name })),
+          },
+          1050
+        );
+        await new Promise((r) => setTimeout(r, 420));
+        if (cancelled) return;
+
+        const leadFoe = aliveEnemies[0];
+        const alivePlayersNow = curPlayers.filter((p) => p.hp > 0);
+        triggerCanvasVfx(
+          leadFoe.name,
+          enemyComboMove.vfxTheme,
+          'combo',
+          'enemy',
+          leadFoe.slotIndex,
+          'player',
+          alivePlayersNow.map((p) => p.slotIndex)
+        );
+        const avgFoeAtk =
+          aliveEnemies.reduce((s, e) => s + e.atk, 0) / Math.max(1, aliveEnemies.length);
+        const comboHitList: string[] = [];
+        let comboTotalDmg = 0;
+        for (const pt of alivePlayersNow) {
+          const raw = avgFoeAtk * Math.min(2.15, enemyComboMove.mult * 0.68) * (0.95 + Math.random() * 0.12);
+          const dmgBeforeShield = Math.max(18, Math.round(raw - pt.def * 0.25));
+          let dmg = dmgBeforeShield;
+          if (pt.shield > 0) {
+            const abs = Math.min(pt.shield, dmg);
+            pt.shield -= abs;
+            dmg -= abs;
+          }
+          pt.hp = Math.max(0, pt.hp - dmg);
+          pt.rage = Math.min(100, pt.rage + 22);
+          if (enemyComboMove.bonusEffect === 'poison_lifesteal') pt.poisonTurns = Math.max(pt.poisonTurns, 2);
+          comboTotalDmg += dmg;
+          comboHitList.push(pt.id);
+          addPopup('player', pt.slotIndex, `🔥 ĐỊCH COMBO -${dmg}!`, '#f43f5e');
+        }
+        if (enemyComboMove.bonusEffect === 'team_shield') {
+          aliveEnemies.forEach((e) => {
+            e.shield += Math.round(e.maxHp * 0.18);
+          });
+        }
+        setHitIds(comboHitList);
+        setPlayerTeam([...curPlayers]);
+        setEnemyTeam([...curEnemies]);
+        setBattleLog(`⚠️ PHE ĐỊCH KÍCH HOẠT [${enemyComboMove.name}] gây ${comboTotalDmg} sát thương toàn sân!`);
+        await new Promise((r) => setTimeout(r, 900));
+        if (cancelled) return;
+        setAttackingIds([]);
+        setHitIds([]);
+      }
+
+      // Hàm AI chọn mục tiêu thông minh: Ưu tiên kết liễu máu thấp -> Khắc hệ Ngũ Hành -> Phá giáp -> Xạ thủ / Hồi máu / Sắp Ulti!
+      const pickSmartTarget = (attacker: BattleUnit, candidates: BattleUnit[]): BattleUnit => {
+        let best = candidates[0];
+        let bestScore = -9999;
+        for (const pt of candidates) {
+          const hpRatio = pt.hp / Math.max(1, pt.maxHp);
+          const elAdv = getElementAdvantage(attacker.element, pt.element);
+          let score = 0;
+          // 1. Ưu tiên tuyệt đối kết liễu mục tiêu máu thấp (< 35% HP hoặc có thể hạ gục ngay)
+          if (hpRatio <= 0.35) score += 125;
+          else if (hpRatio <= 0.55) score += 45;
+          if (pt.hp + pt.shield <= attacker.atk * 1.45) score += 140;
+          // 2. Khắc chế Ngũ Hành (+30% sát thương)
+          if (elAdv.mult > 1) score += 50;
+          else if (elAdv.mult < 1) score -= 25;
+          // 3. Nhắm vào mục tiêu đang bị Phá Giáp hoặc sát thương chủ lực / sắp đầy Nộ Ulti
+          if (pt.armorBreakTurns > 0) score += 38;
+          if (pt.rage >= 75) score += 35;
+          if (pt.kit.ultEffect === 'team_heal' || pt.kit.skillEffect === 'lifesteal') score += 32;
+          score += Math.round(pt.atk * 0.35);
+          // 4. Tiền Phong (slot 0) vẫn có khả năng thu hút nhẹ nhưng không khóa cứng AI thông minh
+          if (pt.slotIndex === 0 && hpRatio > 0.45) score += 12;
+          score += Math.random() * 14;
+          if (score > bestScore) {
+            bestScore = score;
+            best = pt;
+          }
+        }
+        return best;
+      };
+
       for (const foe of aliveEnemies) {
         if (cancelled) return;
         const alivePlayers = curPlayers.filter((p) => p.hp > 0);
@@ -1007,12 +1173,21 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           continue;
         }
 
-        await new Promise((r) => setTimeout(r, 380));
+        await new Promise((r) => setTimeout(r, 360));
         if (cancelled) return;
 
         setAttackingIds([foe.id]);
+        const lowestAllyRatio = Math.min(...aliveEnemies.map((e) => e.hp / Math.max(1, e.maxHp)));
+        const smartTarget = pickSmartTarget(foe, alivePlayers);
+        const canExecute = smartTarget.hp + smartTarget.shield <= foe.atk * 1.5;
+
+        // Quyết định chiêu thức thông minh: Dùng Ult khi đủ 100 Nộ; dùng Skill khi có thể kết liễu, hoặc cần hồi máu/khiên, hoặc Nộ >= 50
         const useUlt = foe.rage >= 100;
-        const useSkill = !useUlt && foe.rage >= 50 && Math.random() < 0.55;
+        const wantHealOrShield =
+          (foe.kit.skillEffect === 'team_heal' || foe.kit.skillEffect === 'shield_strike') &&
+          lowestAllyRatio < 0.72;
+        const useSkill =
+          !useUlt && foe.rage >= 50 && (canExecute || wantHealOrShield || foe.rage < 80);
 
         if (useUlt) {
           sfx.playUltimate();
@@ -1028,17 +1203,14 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           );
           await new Promise((r) => setTimeout(r, 320));
           if (cancelled) return;
+        } else if (useSkill) {
+          sfx.playCrit();
         } else {
           sfx.playSlash();
         }
 
-        // Tiền Phong (slot 0) ưu tiên thu hút 55% đòn đánh đơn!
-        const vanguard = alivePlayers.find((p) => p.slotIndex === 0);
-        const chosenSingle =
-          vanguard && Math.random() < 0.55
-            ? vanguard
-            : alivePlayers[Math.floor(Math.random() * alivePlayers.length)];
-        const targets = useUlt ? alivePlayers : [chosenSingle];
+        const targets = useUlt && foe.kit.ultIsAoe ? alivePlayers : [smartTarget];
+        const activeEffect = useUlt ? foe.kit.ultEffect : useSkill ? foe.kit.skillEffect : 'damage';
 
         triggerBeam('enemy', foe.slotIndex, 'player', targets[0].slotIndex, '#f43f5e');
         triggerDashLunge(foe.id, 'enemy', foe.slotIndex, 'player', targets[0].slotIndex, useUlt ? 760 : 600);
@@ -1052,16 +1224,26 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           targets.map((t) => t.slotIndex)
         );
 
-        const mult = useUlt ? 1.45 : useSkill ? 1.25 : 1.0;
+        const mult = useUlt
+          ? Math.max(1.68, foe.kit.ultMult * 0.82)
+          : useSkill
+          ? Math.max(1.38, foe.kit.skillMult * 0.86)
+          : 1.05;
         if (useUlt) foe.rage = 0;
         else if (useSkill) foe.rage = Math.max(0, foe.rage - 50);
-        else foe.rage = Math.min(100, foe.rage + 30);
+        else foe.rage = Math.min(100, foe.rage + 35);
+
+        nextEnemyCombo = Math.min(260, nextEnemyCombo + (useUlt ? 55 : useSkill ? 42 : 32));
+        setEnemyComboGauge(nextEnemyCombo);
 
         const hitList: string[] = [];
+        let totalDealtByFoe = 0;
         targets.forEach((pt) => {
           const elAdv = getElementAdvantage(foe.element, pt.element);
-          const raw = foe.atk * mult * elAdv.mult * (0.92 + Math.random() * 0.14);
-          const dmgBeforeShield = Math.max(10, Math.round(raw - pt.def * 0.35));
+          const defFactor =
+            activeEffect === 'pierce' ? 0.16 : pt.armorBreakTurns > 0 ? 0.2 : 0.34;
+          const raw = foe.atk * mult * elAdv.mult * (0.94 + Math.random() * 0.14);
+          const dmgBeforeShield = Math.max(12, Math.round(raw - pt.def * defFactor));
           let dmg = dmgBeforeShield;
           if (pt.shield > 0) {
             const absorbed = Math.min(pt.shield, dmg);
@@ -1070,11 +1252,22 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           }
           pt.hp = Math.max(0, pt.hp - dmg);
           pt.rage = Math.min(100, pt.rage + 18);
+          totalDealtByFoe += dmg;
           hitList.push(pt.id);
+
+          if (activeEffect === 'poison' && pt.hp > 0) {
+            pt.poisonTurns = Math.max(pt.poisonTurns, 2);
+          }
+          if (activeEffect === 'pierce' && pt.hp > 0) {
+            pt.armorBreakTurns = Math.max(pt.armorBreakTurns, 2);
+          }
+
           addPopup(
             'player',
             pt.slotIndex,
-            dmg > 0 ? `-${dmg}` : '🛡️ CHẶN!',
+            dmg > 0
+              ? `${elAdv.mult > 1 ? '🔥 ' : ''}-${dmg}`
+              : '🛡️ CHẶN!',
             dmg > 0 ? '#fb7185' : '#38bdf8'
           );
 
@@ -1085,11 +1278,32 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           }
         });
 
+        // Hiệu ứng đặc biệt của kỹ năng phe địch (Hồi máu đội, Hút máu, Tạo khiên)
+        if (activeEffect === 'lifesteal' && totalDealtByFoe > 0 && foe.hp > 0) {
+          const heal = Math.max(14, Math.round(totalDealtByFoe * 0.3));
+          foe.hp = Math.min(foe.maxHp, foe.hp + heal);
+          addPopup('enemy', foe.slotIndex, `🩸 +${heal}`, '#f43f5e');
+        } else if (activeEffect === 'shield_strike' && foe.hp > 0) {
+          const sh = Math.round(foe.maxHp * 0.18);
+          foe.shield += sh;
+          addPopup('enemy', foe.slotIndex, `🛡️ +${sh}`, '#38bdf8');
+        } else if (activeEffect === 'team_heal') {
+          curEnemies.forEach((ally) => {
+            if (ally.hp > 0) {
+              const heal = Math.round(ally.maxHp * 0.16);
+              ally.hp = Math.min(ally.maxHp, ally.hp + heal);
+              addPopup('enemy', ally.slotIndex, `💚 +${heal}`, '#4ade80');
+            }
+          });
+        }
+
         setHitIds(hitList);
         setPlayerTeam([...curPlayers]);
         setEnemyTeam([...curEnemies]);
         setBattleLog(
-          `🔥 ${foe.name} tung [${useUlt ? foe.kit.ultName : useSkill ? foe.kit.skillName : 'Ma Kích'}]!`
+          `🔥 ${foe.name} nhắm vào [${smartTarget.name}] tung [${
+            useUlt ? foe.kit.ultName : useSkill ? foe.kit.skillName : foe.kit.basicName
+          }]!`
         );
 
         await new Promise((r) => setTimeout(r, 820));
@@ -1155,7 +1369,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
       return;
     }
     const timer = setTimeout(() => {
-      if (teamCombo && comboGauge >= 100) executeTeamCombo();
+      if (teamCombo && comboGauge >= COMBO_MAX_GAUGE) executeTeamCombo();
       else if (currentActor.rage >= 100) executePlayerSkill('ult');
       else if (currentActor.hp < currentActor.maxHp * 0.35 && currentActor.shield === 0)
         executePlayerSkill('guard');
@@ -1528,25 +1742,27 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
               </div>
 
               <div className="flex items-center gap-2.5 shrink-0">
-                <div className="w-24">
+                <div className="w-28">
                   <div className="flex justify-between text-[9px] font-mono text-amber-300 mb-0.5">
                     <span>Hợp Kích</span>
-                    <span>{comboGauge}%</span>
+                    <span>
+                      {comboGauge}/{COMBO_MAX_GAUGE}
+                    </span>
                   </div>
                   <div className="w-full h-2 rounded-full bg-black border border-amber-500/40 overflow-hidden">
                     <div
                       className="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-yellow-200 transition-all duration-300"
-                      style={{ width: `${comboGauge}%` }}
+                      style={{ width: `${Math.min(100, (comboGauge / COMBO_MAX_GAUGE) * 100)}%` }}
                     />
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  disabled={comboGauge < 100 || turnSide !== 'player' || isAnimating || phase !== 'fighting'}
+                  disabled={comboGauge < COMBO_MAX_GAUGE || turnSide !== 'player' || isAnimating || phase !== 'fighting'}
                   onClick={executeTeamCombo}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition flex items-center gap-1 ${
-                    comboGauge >= 100
+                    comboGauge >= COMBO_MAX_GAUGE
                       ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-yellow-300 text-slate-950 shadow-lg shadow-amber-500/40 animate-pulse cursor-pointer'
                       : 'bg-slate-900 border border-slate-700 text-slate-500 cursor-not-allowed'
                   }`}

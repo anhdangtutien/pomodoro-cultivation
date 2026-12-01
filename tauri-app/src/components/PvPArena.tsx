@@ -39,63 +39,96 @@ const RIVAL_PRESETS: RivalPreset[] = [
     id: 'phuong-chinh',
     ownerName: 'Cổ Nguyệt Phương Chính',
     faction: 'CoSu',
-    realm: 'Nhị Chuyển Đỉnh Phong',
-    elo: 1080,
-    rewardElo: 20,
-    rewardStones: 45,
-    rewardExp: 55,
+    realm: 'Nhị Chuyển Đỉnh Phong • Song Cổ Nguyệt Ảnh',
+    elo: 1120,
+    rewardElo: 22,
+    rewardStones: 55,
+    rewardExp: 65,
     leadSpecies: 'Nguyệt Mang Cổ',
     squad: [
-      { slotIndex: 0, name: 'Thiết Bì Cổ', species: 'Thiết Bì Cổ', hpMult: 0.72, atkMult: 0.7, defMult: 1.0 },
-      { slotIndex: 1, name: 'Nguyệt Mang Cổ', species: 'Nguyệt Mang Cổ', hpMult: 1.05, atkMult: 1.0, defMult: 0.9, isBoss: true },
+      { slotIndex: 0, name: 'Thiết Bì Cổ', species: 'Thiết Bì Cổ', hpMult: 0.92, atkMult: 0.82, defMult: 1.15 },
+      { slotIndex: 1, name: 'Nguyệt Mang Cổ', species: 'Nguyệt Mang Cổ', hpMult: 1.2, atkMult: 1.12, defMult: 1.0, isBoss: true },
+      { slotIndex: 2, name: 'Ám Ảnh Độn Cổ', species: 'Ám Ảnh Độn Cổ', hpMult: 0.85, atkMult: 1.1, defMult: 0.9 },
     ],
   },
   {
     id: 'bach-ngung-bang',
     ownerName: 'Bạch Ngưng Băng',
     faction: 'CoSu',
-    realm: 'Tam Chuyển Cổ Sư',
-    elo: 1260,
-    rewardElo: 28,
-    rewardStones: 65,
-    rewardExp: 80,
+    realm: 'Tam Chuyển Đỉnh Phong • Tam Cổ Thời Không Băng Nguyệt',
+    elo: 1340,
+    rewardElo: 30,
+    rewardStones: 75,
+    rewardExp: 90,
     leadSpecies: 'Băng Phách Tiên Cốt Cổ',
     squad: [
-      { slotIndex: 0, name: 'Bạch Cốt Thuẫn Cổ', species: 'Bạch Cốt Thuẫn Cổ', hpMult: 0.85, atkMult: 0.72, defMult: 1.15 },
-      { slotIndex: 1, name: 'Băng Phách Tiên Cốt', species: 'Băng Phách Tiên Cốt Cổ', hpMult: 1.25, atkMult: 1.08, defMult: 1.2, isBoss: true },
-      { slotIndex: 2, name: 'Ám Ảnh Độn Cổ', species: 'Ám Ảnh Độn Cổ', hpMult: 0.78, atkMult: 1.05, defMult: 0.85 },
+      { slotIndex: 0, name: 'Băng Phách Tiên Cốt Cổ', species: 'Băng Phách Tiên Cốt Cổ', hpMult: 1.32, atkMult: 1.15, defMult: 1.32, isBoss: true },
+      { slotIndex: 1, name: 'Nguyệt Mang Cổ', species: 'Nguyệt Mang Cổ', hpMult: 1.05, atkMult: 1.22, defMult: 1.0 },
+      { slotIndex: 2, name: 'Xuân Thu Thiền (Tàn Ảnh)', species: 'Xuân Thu Thiền (Tàn Ảnh)', hpMult: 1.1, atkMult: 1.18, defMult: 1.08 },
     ],
   },
   {
     id: 'tieu-viem',
     ownerName: 'Tiêu Viêm (Viêm Đế)',
     faction: 'NguThu',
-    realm: 'Trúc Cơ Hậu Kỳ',
-    elo: 1420,
-    rewardElo: 34,
-    rewardStones: 80,
-    rewardExp: 100,
+    realm: 'Kim Đan Trung Kỳ • Hỏa Diễm Phần Thiên Trận',
+    elo: 1520,
+    rewardElo: 36,
+    rewardStones: 95,
+    rewardExp: 115,
     leadSpecies: 'Chu Tước',
     squad: [
-      { slotIndex: 0, name: 'Xích Giao Huyết Long', species: 'Xích Giao', hpMult: 0.92, atkMult: 0.95, defMult: 0.95 },
-      { slotIndex: 1, name: 'Chu Tước Thánh Điểu', species: 'Chu Tước', hpMult: 1.35, atkMult: 1.18, defMult: 1.05, isBoss: true },
-      { slotIndex: 2, name: 'Tiểu Hỏa Hồ', species: 'Hỏa Hồ', hpMult: 0.85, atkMult: 0.92, defMult: 0.85 },
+      { slotIndex: 0, name: 'Hỏa Kỳ Lân Thánh Thú', species: 'Kỳ Lân', hpMult: 1.25, atkMult: 1.12, defMult: 1.25 },
+      { slotIndex: 1, name: 'Chu Tước Thánh Điểu', species: 'Chu Tước', hpMult: 1.45, atkMult: 1.28, defMult: 1.12, isBoss: true },
+      { slotIndex: 2, name: 'Xích Giao Huyết Long', species: 'Xích Giao', hpMult: 1.08, atkMult: 1.18, defMult: 1.02 },
     ],
   },
   {
     id: 'han-lap',
     ownerName: 'Hàn Lập (Hàn Thỏ Đế)',
     faction: 'NguThu',
-    realm: 'Kim Đan Sơ Kỳ',
-    elo: 1650,
-    rewardElo: 42,
-    rewardStones: 105,
-    rewardExp: 130,
+    realm: 'Nguyên Anh Sơ Kỳ • Tứ Tượng Lôi Cực Trận',
+    elo: 1760,
+    rewardElo: 45,
+    rewardStones: 120,
+    rewardExp: 145,
     leadSpecies: 'Thanh Long',
     squad: [
-      { slotIndex: 0, name: 'Băng Tinh Huyền Quy', species: 'Huyền Quy', hpMult: 1.15, atkMult: 0.82, defMult: 1.35 },
-      { slotIndex: 1, name: 'Thái Cổ Thanh Long', species: 'Thanh Long', hpMult: 1.48, atkMult: 1.25, defMult: 1.2, isBoss: true },
-      { slotIndex: 2, name: 'Kim Sí Đại Bằng', species: 'Đại Bằng', hpMult: 0.98, atkMult: 1.22, defMult: 0.9 },
+      { slotIndex: 0, name: 'Băng Tinh Huyền Quy', species: 'Huyền Quy', hpMult: 1.35, atkMult: 0.95, defMult: 1.48 },
+      { slotIndex: 1, name: 'Thái Cổ Thanh Long', species: 'Thanh Long', hpMult: 1.58, atkMult: 1.35, defMult: 1.28, isBoss: true },
+      { slotIndex: 2, name: 'Kim Sí Đại Bằng Vương', species: 'Đại Bằng', hpMult: 1.12, atkMult: 1.34, defMult: 1.02 },
+    ],
+  },
+  {
+    id: 'phuong-nguyen-ur',
+    ownerName: 'Cổ Nguyệt Phương Nguyên (Chí Tôn)',
+    faction: 'CoSu',
+    realm: 'Lục Chuyển Cổ Tiên • Tam Cổ UR Diệt Thế Trận',
+    elo: 2050,
+    rewardElo: 60,
+    rewardStones: 170,
+    rewardExp: 200,
+    leadSpecies: 'Túc Mệnh Tiên Cổ',
+    squad: [
+      { slotIndex: 0, name: 'Vĩnh Hằng Luân Hồi Cổ', species: 'Vĩnh Hằng Luân Hồi Cổ', hpMult: 1.55, atkMult: 1.25, defMult: 1.42 },
+      { slotIndex: 1, name: 'Hỗn Độn Đế Hoàng Cổ', species: 'Hỗn Độn Đế Hoàng Cổ', hpMult: 1.72, atkMult: 1.48, defMult: 1.32, isBoss: true },
+      { slotIndex: 2, name: 'Túc Mệnh Tiên Cổ', species: 'Túc Mệnh Tiên Cổ', hpMult: 1.42, atkMult: 1.42, defMult: 1.25 },
+    ],
+  },
+  {
+    id: 'hoang-thien-de-ur',
+    ownerName: 'Hoang Thiên Đế (Thái Cổ)',
+    faction: 'NguThu',
+    realm: 'Hóa Thần Đỉnh Phong • Tam Đại Thần Thú UR',
+    elo: 2250,
+    rewardElo: 70,
+    rewardStones: 200,
+    rewardExp: 240,
+    leadSpecies: 'Thái Cổ Tổ Long',
+    squad: [
+      { slotIndex: 0, name: 'Hỗn Độn Bạch Trạch', species: 'Bạch Trạch', hpMult: 1.65, atkMult: 1.24, defMult: 1.5 },
+      { slotIndex: 1, name: 'Thái Cổ Tổ Long', species: 'Tổ Long', hpMult: 1.82, atkMult: 1.52, defMult: 1.38, isBoss: true },
+      { slotIndex: 2, name: 'Bất Tử Phượng Hoàng', species: 'Phượng Hoàng', hpMult: 1.48, atkMult: 1.55, defMult: 1.2 },
     ],
   },
 ];
@@ -111,12 +144,12 @@ export const PvPArena: React.FC<PvPArenaProps> = ({ profile, setProfile, addToas
     : profile.active_gus.slice(0, 3).map((g) => g.name);
   const activeCombo = resolveTeamCombo(playerUnitNames, profile.faction);
 
-  // Độ khó Lôi Đài tăng mạnh sau mỗi lần khiêu chiến thành công (dựa trên win_count đã lưu!)
+  // Độ khó Lôi Đài tăng mạnh & thử thách hơn sau mỗi lần khiêu chiến thành công
   const challengeTier = profile.win_count;
-  const hpScale = 1 + challengeTier * 0.22;
-  const atkScale = 1 + challengeTier * 0.18;
-  const defScale = 1 + challengeTier * 0.16;
-  const rewardScale = 1 + challengeTier * 0.15;
+  const hpScale = 1.25 + challengeTier * 0.26;
+  const atkScale = 1.22 + challengeTier * 0.22;
+  const defScale = 1.18 + challengeTier * 0.18;
+  const rewardScale = 1 + challengeTier * 0.16;
 
   // Chỉ số nền đối thủ tăng dần theo số trận thắng Lôi Đài
   const baseHp = Math.round(230 * hpScale);

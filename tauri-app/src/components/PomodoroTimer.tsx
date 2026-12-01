@@ -9,6 +9,7 @@ import {
   getMaTinhPenalty,
 } from '../data/storyEngine';
 import { sfx, AmbienceMode } from '../utils/soundEngine';
+import { computeGuMaxExp, computePetMaxExp } from '../data/gachaPool';
 import {
   getBreakthroughRequirement,
   getUpcomingBreakthroughArtifact,
@@ -20,6 +21,7 @@ interface PomodoroTimerProps {
   profile: PlayerProfile;
   setProfile: React.Dispatch<React.SetStateAction<PlayerProfile>>;
   aiStatus: AiFocusStatus;
+  cameraReady: boolean;
   addToast: (msg: string) => void;
   onBreakthrough: () => void;
 }
@@ -27,7 +29,19 @@ interface PomodoroTimerProps {
 const AWAY_PENALTY_SECONDS = 15 * 60; // Rời ghế quá 15 phút bắt đầu bị phạt
 const AWAY_ABORT_SECONDS = 30 * 60;   // Rời ghế quá 30 phút bị hủy phiên bế quan
 const MINI_REWARD_SECONDS = 5 * 60;   // Cứ 5 phút thưởng Linh Thạch + EXP + Vật phẩm
-const GRAND_REWARD_SECONDS = 25 * 60; // Cứ 25 phút liên tục có Đại Thưởng
+const GRAND_REWARD_SECONDS = 25 * 60; // Cứ 25 phút liên tục có Đại Thưởng + 5 phút Thư Giãn!
+const BREAK_DURATION_SECONDS = 5 * 60; // 5 phút thư giãn chuẩn Pomodoro (miễn phạt điện thoại & rời ghế)
+
+function sendSystemNotification(title: string, body: string) {
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (Notification.permission === 'granted') {
+    try {
+      new Notification(title, { body });
+    } catch {
+      // ignore
+    }
+  }
+}
 
 const ITEM_DROPS = [
   { key: 'food_nguyet_lan' as const, name: 'Nguyệt Lan Thảo' },
@@ -46,12 +60,16 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
   profile,
   setProfile,
   aiStatus,
+  cameraReady,
   addToast,
   onBreakthrough,
 }) => {
   const [duration, setDuration] = useState<number>(25 * 60);
   const [timeLeft, setTimeLeft] = useState<number>(25 * 60);
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [isBreakMode, setIsBreakMode] = useState<boolean>(false);
+  const [breakTimeLeft, setBreakTimeLeft] = useState<number>(BREAK_DURATION_SECONDS);
+  const [completionAlert, setCompletionAlert] = useState<string | null>(null);
   const [awaySeconds, setAwaySeconds] = useState<number>(0);
   const [penaltyCount, setPenaltyCount] = useState<number>(0);
   const [continuousSeconds, setContinuousSeconds] = useState<number>(0);
@@ -88,6 +106,27 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
     if (!isRunning) return;
 
     const interval = setInterval(() => {
+      // TRONG 5 PHÚT THƯ GIÃN: Đếm ngược bình thường, MIỄN PHẠT hoàn toàn điện thoại & rời ghế!
+      if (isBreakMode) {
+        setBreakTimeLeft((prev) => {
+          if (prev <= 1) {
+            setIsBreakMode(false);
+            sfx.playZenBell();
+            sendSystemNotification(
+              '🔔 Hết 5 Phút Thư Giãn — Pomodoro Tu Tiên',
+              'Chuông thiền đã điểm! Hãy quay lại Động Phủ tiếp tục hành trình Bế Quan.'
+            );
+            setCompletionAlert('🔔 Hết 5 phút thư giãn! Chuông thiền đã điểm — sẵn sàng tiếp tục Bế Quan!');
+            addToast('🔔 Hết 5 phút thư giãn! Chuông thiền đã vang lên — tiếp tục Bế Quan thôi đạo hữu!');
+            return BREAK_DURATION_SECONDS;
+          }
+          return prev - 1;
+        });
+        return;
+      }
+
+      // BẮT BUỘC PHẢI BẬT CAMERA: nếu tắt Camera giữa chừng (ngoài giờ nghỉ 5p) thì đóng băng thời gian!
+      if (!cameraReady) return;
       if (aiStatus === 'TamMaXamNhap') return;
 
       if (aiStatus === 'LyKhaiViTri') {
@@ -141,7 +180,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isRunning, aiStatus, duration, setProfile, addToast]);
+  }, [isRunning, isBreakMode, cameraReady, aiStatus, duration, setProfile, addToast]);
 
   // Cứ mỗi 5 phút thưởng Linh Thạch + EXP + Vật phẩm; cứ mỗi 25 phút liên tục (25p, 50p, 75p...) có Đại Thưởng!
   useEffect(() => {
@@ -203,6 +242,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
 
     const maPenalty = getMaTinhPenalty(profile.story?.ma_tinh || 0);
     const totalExp = Math.max(10, Math.round((miniExp + grandExp) * (1 - maPenalty.tuViPenaltyPct)));
+    const companionExp = Math.max(15, Math.round(totalExp * 0.55)); // Đội hình ngoài màn hình chính hưởng ké EXP cùng chủ nhân!
     const totalStone = miniStone + grandStone;
     const staminaGain = 5 + (isGrandMilestone ? (grandCycle >= 3 ? 45 : grandCycle === 2 ? 30 : 15) : 0);
     const currencyLabel = profile.faction === 'NguThu' ? 'Linh Thạch' : 'Nguyên Thạch';
@@ -242,18 +282,72 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
       const curPetBag = prev.pet_food_bag || { linh_thu_dan: 3, chu_qua: 1, huyet_nhuc: 0 };
       const nowMs = Date.now();
       const stam = computeCurrentStamina(prev, nowMs);
+
+      // Đội hình đang ra sân (active_pets / active_gus) hưởng ké EXP cùng chủ nhân khi Bế Quan!
+      const nextActivePets =
+        prev.faction === 'NguThu'
+          ? prev.active_pets.map((p) => {
+              const np = { ...p, exp: p.exp + companionExp };
+              while (np.exp >= np.max_exp) {
+                np.exp -= np.max_exp;
+                np.level += 1;
+                np.max_exp = computePetMaxExp(np.level, np.rarity);
+                np.max_hp += 20;
+                np.hp = np.max_hp;
+                np.atk += 6;
+                np.def += 4;
+                np.spd += 2;
+              }
+              if (np.level >= 35) np.tier = 'HoaHinh';
+              else if (np.level >= 20) np.tier = 'TruongThanh';
+              else if (np.level >= 10) np.tier = 'ThieuNien';
+              return np;
+            })
+          : prev.active_pets;
+
+      const nextActiveGus =
+        prev.faction === 'CoSu'
+          ? prev.active_gus.map((g) => {
+              const maxExp = g.max_exp || computeGuMaxExp(g.chuyen, g.sub_stage || 0, g.rarity);
+              const newExp = Math.min(maxExp, (g.exp || 0) + companionExp);
+              return {
+                ...g,
+                exp: newExp,
+                max_exp: maxExp,
+                current_food_eaten: Math.round((newExp / maxExp) * g.food_needed_for_evolution),
+                is_dormant: false,
+                level_schema_version: 5,
+              };
+            })
+          : prev.active_gus;
+
+      // Rớt thêm Thức Ăn Cổ Trùng Trung Cấp (mốc 25p) / Cao Cấp (mốc 50p+) cho thức ăn ưa thích của Cổ đầu tiên
+      const nextGuFoodBag = { ...(prev.gu_food_tier_bag || {}) };
+      if (isGrandMilestone && prev.faction === 'CoSu' && prev.active_gus.length > 0) {
+        const fav = prev.active_gus[0].favorite_food;
+        const cur = nextGuFoodBag[fav] || { trung: 0, cao: 0 };
+        nextGuFoodBag[fav] = {
+          trung: cur.trung + (grandCycle === 1 ? 1 : 2),
+          cao: cur.cao + (grandCycle >= 2 ? 1 : 0),
+        };
+      }
+
       let nextProfile: PlayerProfile = {
         ...prev,
         total_focus_minutes: prev.total_focus_minutes + 5,
         focus_sessions_completed: prev.focus_sessions_completed + (isGrandMilestone ? 1 : 0),
         tu_vi_exp: prev.tu_vi_exp + totalExp,
+        active_pets: nextActivePets,
+        active_gus: nextActiveGus,
         stamina: stam.current + staminaGain,
         stamina_updated_at: nowMs,
         inventory: nextInv,
+        gu_food_tier_bag: nextGuFoodBag,
         pet_food_bag: {
           ...curPetBag,
           linh_thu_dan: curPetBag.linh_thu_dan + 1,
           chu_qua: curPetBag.chu_qua + (isGrandMilestone ? 1 : 0),
+          huyet_nhuc: curPetBag.huyet_nhuc + (isGrandMilestone && grandCycle >= 2 ? 1 : 0),
         },
         daily_focus_log: nextLog,
         daily_quests_date: todayKey,
@@ -288,31 +382,56 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
       const artifactBonusText = droppedArtifact
         ? ` & 🎁 RỚT HIẾM +1 ${droppedArtifact.icon} ${droppedArtifact.name}!`
         : '';
-      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (${grandTierLabel})! +${staminaGain} ⚡ Thể Lực, +${totalExp} Tu Vi, +${totalStone} ${currencyLabel}, +1 ${miniItem.name}, +${grandBonusItemQty} ${grandBonusItem.name} & +${grandRareItemQty} Thiên Niên Độc Thảo${artifactBonusText}`;
+      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (${grandTierLabel})! +${staminaGain} ⚡ Thể Lực, +${totalExp} Tu Vi, Đội Hình Hưởng Ké +${companionExp} EXP, +${totalStone} ${currencyLabel}${artifactBonusText}`;
       setLastRewardBanner(msg);
       addToast(msg);
+
+      // Nguyên tắc Pomodoro chuẩn: cứ đủ 25 phút tập trung -> Điểm Chuông Thiền & tự mở 5 phút Thư Giãn (miễn phạt AI)!
+      sfx.playZenBell();
+      setIsBreakMode(true);
+      setBreakTimeLeft(BREAK_DURATION_SECONDS);
+      setAwaySeconds(0);
+      setCompletionAlert(
+        `🔔 Đã hoàn thành mốc ${totalContinuousMins} phút! Nghỉ thư giãn 5 phút — bạn có thể thoải mái bấm điện thoại hoặc rời khỏi chỗ ngồi mà KHÔNG bị phạt.`
+      );
+      sendSystemNotification(
+        `🔔 Hoàn thành ${totalContinuousMins} phút Bế Quan!`,
+        'Chuông thiền đã điểm — bạn được nghỉ thư giãn 5 phút (miễn phạt điện thoại & rời ghế)!'
+      );
     } else {
-      const msg = `✨ Thưởng 5p (Mốc ${totalContinuousMins}p): +${staminaGain} ⚡ Thể Lực, +${totalExp} Tu Vi, +${totalStone} ${currencyLabel} & +1 ${miniItem.name}!`;
+      const msg = `✨ Thưởng 5p (Mốc ${totalContinuousMins}p): +${staminaGain} ⚡ Thể Lực, +${totalExp} Tu Vi, Đội Hình +${companionExp} EXP & +${totalStone} ${currencyLabel}!`;
       setLastRewardBanner(msg);
       addToast(msg);
     }
   }, [continuousSeconds, aptitude.multiplier, profile.faction, setProfile, addToast]);
 
   useEffect(() => {
-    if (timeLeft === 0 && isRunning) {
+    if (timeLeft === 0 && isRunning && !isBreakMode) {
+      sfx.playZenBell();
       setIsRunning(false);
       setAwaySeconds(0);
       setTimeLeft(duration);
+      setCompletionAlert(
+        `🔔 Đã hoàn thành toàn bộ phiên Bế Quan ${Math.round(duration / 60)} phút! Chuông thiền đã điểm thông báo.`
+      );
+      sendSystemNotification(
+        '🔔 Hoàn Thành Phiên Pomodoro Tu Tiên!',
+        `Bạn đã hoàn tất phiên Bế Quan ${Math.round(duration / 60)} phút. Hãy nghỉ ngơi thư giãn!`
+      );
+      addToast(`🔔 CHUÔNG THIỀN BÁO HẾT GIỜ! Hoàn thành phiên Bế Quan ${Math.round(duration / 60)} phút!`);
     }
-  }, [timeLeft, isRunning, duration]);
+  }, [timeLeft, isRunning, isBreakMode, duration, addToast]);
 
-  const minutes = Math.floor(timeLeft / 60);
-  const seconds = timeLeft % 60;
-  const progressPercent = ((duration - timeLeft) / duration) * 100;
+  const displaySeconds = isBreakMode ? breakTimeLeft : timeLeft;
+  const minutes = Math.floor(displaySeconds / 60);
+  const seconds = displaySeconds % 60;
+  const progressPercent = isBreakMode
+    ? ((BREAK_DURATION_SECONDS - breakTimeLeft) / BREAK_DURATION_SECONDS) * 100
+    : ((duration - timeLeft) / duration) * 100;
   const canBreakthrough = profile.tu_vi_exp >= profile.tu_vi_max;
 
-  const isPausedByAway = isRunning && aiStatus === 'LyKhaiViTri';
-  const isPausedByPhone = isRunning && aiStatus === 'TamMaXamNhap';
+  const isPausedByAway = isRunning && !isBreakMode && aiStatus === 'LyKhaiViTri';
+  const isPausedByPhone = isRunning && !isBreakMode && aiStatus === 'TamMaXamNhap';
   const secondsUntilNextPenalty = AWAY_PENALTY_SECONDS - (awaySeconds % AWAY_PENALTY_SECONDS);
 
   const continuousMinutes = Math.floor(continuousSeconds / 60);
@@ -347,6 +466,54 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
           </span>
         </div>
       </div>
+
+      {/* Thông Báo Chuông Thiền & Chế Độ Nghỉ Thư Giãn 5 Phút (Miễn Phạt AI) */}
+      {isBreakMode && (
+        <div className="w-full max-w-lg rounded-xl border border-emerald-400/75 bg-gradient-to-r from-emerald-950/75 via-teal-950/60 to-cyan-950/60 p-3.5 text-xs space-y-2 shadow-lg">
+          <div className="flex items-center justify-between gap-2 text-emerald-200 font-black">
+            <span>🍵 GIỜ THƯ GIÃN 5 PHÚT (NGUYÊN TẮC 25p/5p)</span>
+            <span className="font-mono text-emerald-300 text-sm">{formatMMSS(breakTimeLeft)}</span>
+          </div>
+          <p className="text-[11px] text-emerald-100/90 leading-relaxed">
+            Thiên Nhãn AI đang <strong>TẠM MIỄN PHẠT</strong> — bạn có thể thoải mái <strong>bấm điện thoại</strong> hoặc <strong>rời khỏi chỗ ngồi</strong> thư giãn mắt &amp; uống nước! Hết 5 phút chuông thiền sẽ vang lên báo quay lại.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setIsBreakMode(false);
+              setBreakTimeLeft(BREAK_DURATION_SECONDS);
+              setCompletionAlert(null);
+              addToast('✨ Đã kết thúc giờ thư giãn sớm — tiếp tục Bế Quan!');
+            }}
+            className="w-full py-1.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/50 text-emerald-100 text-[11px] font-bold transition"
+          >
+            ⏭️ Bỏ Qua Nghỉ &amp; Tiếp Tục Bế Quan Ngay
+          </button>
+        </div>
+      )}
+
+      {completionAlert && !isBreakMode && (
+        <div className="w-full max-w-lg rounded-xl border border-amber-400/70 bg-amber-950/55 px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 text-amber-100 shadow-lg">
+          <span>{completionAlert}</span>
+          <button
+            type="button"
+            onClick={() => setCompletionAlert(null)}
+            className="px-2 py-0.5 rounded bg-black/50 text-amber-300 text-[10px] font-bold shrink-0"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
+      {/* Cảnh báo bắt buộc bật Camera */}
+      {!cameraReady && !isBreakMode && (
+        <div className="w-full max-w-lg rounded-xl border border-rose-500/70 bg-rose-950/55 p-3 text-xs flex items-center gap-2 text-rose-200 font-semibold">
+          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+          <span>
+            📷 <strong>Bắt buộc bật Thiên Nhãn AI (Camera)</strong> ở bên phải để kích hoạt &amp; duy trì Tụ Linh Pháp Trận Bế Quan!
+          </span>
+        </div>
+      )}
 
       {/* Away / Phone Warning Banners */}
       {isPausedByAway && (
@@ -454,15 +621,21 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
 
         {/* Center Time & Calligraphic Status */}
         <div className="absolute z-20 flex flex-col items-center justify-center text-center">
-          <span className="text-[10px] uppercase tracking-[0.22em] text-amber-300/80 font-semibold mb-1">
-            Tụ Linh Pháp Trận
+          <span
+            className={`text-[10px] uppercase tracking-[0.22em] font-semibold mb-1 ${
+              isBreakMode ? 'text-emerald-300' : 'text-amber-300/80'
+            }`}
+          >
+            {isBreakMode ? '🍵 Giờ Thư Giãn 5p' : 'Tụ Linh Pháp Trận'}
           </span>
           <span className="text-5xl font-mono font-black tracking-tight gold-text drop-shadow-[0_2px_12px_rgba(245,158,11,0.3)]">
             {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
           </span>
           <span
             className={`text-xs mt-1.5 font-semibold ${
-              isPausedByAway
+              isBreakMode
+                ? 'text-emerald-300'
+                : isPausedByAway
                 ? 'text-amber-300'
                 : isPausedByPhone
                 ? 'text-red-300'
@@ -471,7 +644,9 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
                 : 'text-slate-400'
             }`}
           >
-            {isPausedByAway
+            {isBreakMode
+              ? '🌿 Miễn Phạt Điện Thoại & Rời Ghế'
+              : isPausedByAway
               ? '🪑 Rời Ghế • Tạm Dừng'
               : isPausedByPhone
               ? '📱 Tâm Ma • Đóng Băng'
@@ -490,8 +665,16 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
         <button
           onClick={() => {
             if (!isRunning) {
+              if (!cameraReady && !isBreakMode) {
+                addToast('📷 Bắt buộc phải bật Thiên Nhãn AI (Camera) mới có thể Vận Công Nhập Định!');
+                return;
+              }
               setAwaySeconds(0);
               setPenaltyCount(0);
+              setCompletionAlert(null);
+              if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission().catch(() => {});
+              }
             }
             setIsRunning(!isRunning);
           }}

@@ -34,6 +34,64 @@ export interface UnitSkillKit {
 }
 
 const GU_KITS: Array<{ match: string; kit: UnitSkillKit }> = [
+  // ==================== 3 CỔ TRÙNG UR CHÍ TÔN — SIÊU KỸ NĂNG ĐẶC BIỆT ====================
+  {
+    match: 'túc mệnh',
+    kit: {
+      basicName: 'Tơ Mệnh Trảm',
+      basicDesc: '115% ATK tơ đỏ trói mệnh • Tích +40 Nộ',
+      skillName: 'Thiên Mệnh Trói Buộc',
+      skillDesc: '185% ATK • Xuyên 100% giáp địch bằng sợi tơ nhân quả',
+      skillMult: 1.85,
+      skillEffect: 'pierce',
+      ultName: 'Thiên Mệnh Đoạn Tuyệt',
+      ultDesc: '285% ATK toàn sân • Giáng lưới tơ đỏ cắt đứt thiên mệnh xuyên giáp tuyệt đối',
+      ultMult: 2.85,
+      ultIsAoe: true,
+      ultEffect: 'pierce',
+      passiveName: 'Sợi Tơ Thiên Đạo (UR)',
+      passiveDesc: 'Tăng +30% Bạo Kích & +35% sát thương Bạo Kích, xuyên thấu mọi phòng ngự.',
+      passiveType: 'crit_master',
+    },
+  },
+  {
+    match: 'hỗn độn',
+    kit: {
+      basicName: 'Hỗn Độn Đế Quyền',
+      basicDesc: '115% ATK uy áp thái cổ • Tích +40 Nộ',
+      skillName: 'Hắc Động Thôn Phệ',
+      skillDesc: '195% ATK • Triệu hồi hố đen xuyên giáp nghiền nát địch',
+      skillMult: 1.95,
+      skillEffect: 'pierce',
+      ultName: 'Hỗn Độn Đế Uy • Diệt Thế',
+      ultDesc: '310% ATK toàn sân • Siêu tân tinh Hỗn Độn hủy diệt + hút 35% sinh lực',
+      ultMult: 3.1,
+      ultIsAoe: true,
+      ultEffect: 'lifesteal',
+      passiveName: 'Đế Hoàng Hỗn Độn (UR)',
+      passiveDesc: 'Sinh lực càng thấp sát thương càng bùng nổ (tối đa +60% ATK) & miễn nhiễu loạn.',
+      passiveType: 'berserk',
+    },
+  },
+  {
+    match: 'luân hồi',
+    kit: {
+      basicName: 'Luân Hồi Thời Tiễn',
+      basicDesc: '115% ATK xoay vòng thời gian • Tích +40 Nộ',
+      skillName: 'Nghịch Chuyển Sinh Tử',
+      skillDesc: '175% ATK • Tạo hộ thuẫn Luân Hồi & hút 40% sinh lực',
+      skillMult: 1.75,
+      skillEffect: 'shield_strike',
+      ultName: 'Lục Đạo Luân Hồi • Nghịch Thời',
+      ultDesc: '275% ATK toàn sân • Xoay bánh xe Lục Đạo hồi 30% HP toàn đội hình',
+      ultMult: 2.75,
+      ultIsAoe: true,
+      ultEffect: 'team_heal',
+      passiveName: 'Bất Tử Luân Hồi (UR)',
+      passiveDesc: 'Khởi đầu có sẵn +55 Nộ & mỗi lượt hành động tích thêm +20 Nộ.',
+      passiveType: 'rage_boost',
+    },
+  },
   {
     match: 'xuân thu thiền',
     kit: {
@@ -265,6 +323,64 @@ const GU_KITS: Array<{ match: string; kit: UnitSkillKit }> = [
 ];
 
 const PET_KITS: Array<{ match: string; kit: UnitSkillKit }> = [
+  // ==================== 3 LINH THÚ UR CHÍ TÔN — SIÊU KỸ NĂNG ĐẶC BIỆT ====================
+  {
+    match: 'tổ long',
+    kit: {
+      basicName: 'Tổ Long Lôi Trảo',
+      basicDesc: '115% ATK Huyết Kim Thần Lôi • Tích +40 Nộ',
+      skillName: 'Hồng Hoang Long Uy',
+      skillDesc: '190% ATK • Xuyên 100% phòng ngự bằng lôi trụ thái cổ',
+      skillMult: 1.9,
+      skillEffect: 'pierce',
+      ultName: 'Tổ Long Đế Kiếp • Phá Thiên',
+      ultDesc: '305% ATK toàn sân • Giáng song trụ Huyết Kim Thần Lôi hủy diệt xuyên giáp tuyệt đối',
+      ultMult: 3.05,
+      ultIsAoe: true,
+      ultEffect: 'pierce',
+      passiveName: 'Thủy Tổ Long Hoàng (UR)',
+      passiveDesc: 'Tăng +30% Bạo Kích & +35% sát thương Bạo Kích, uy áp xuyên giáp mọi kẻ thù.',
+      passiveType: 'crit_master',
+    },
+  },
+  {
+    match: 'phượng hoàng',
+    kit: {
+      basicName: 'Cửu Vĩ Phượng Viêm',
+      basicDesc: '115% ATK lửa Niết Bàn • Tích +40 Nộ',
+      skillName: 'Phượng Dực Phần Thiên',
+      skillDesc: '195% ATK • Thiêu đốt chuẩn & hút 40% sinh lực hồi bản thân',
+      skillMult: 1.95,
+      skillEffect: 'lifesteal',
+      ultName: 'Niết Bàn Phần Giới • Cửu Thiên',
+      ultDesc: '315% ATK toàn sân • Bùng nổ Siêu Tân Tinh Phượng Hỏa + Hút 35% tổng sát thương',
+      ultMult: 3.15,
+      ultIsAoe: true,
+      ultEffect: 'lifesteal',
+      passiveName: 'Bất Tử Niết Bàn Hỏa (UR)',
+      passiveDesc: 'HP càng thấp uy lực càng bùng nổ tối đa +60% ATK & tự hút sinh lực.',
+      passiveType: 'berserk',
+    },
+  },
+  {
+    match: 'bạch trạch',
+    kit: {
+      basicName: 'Thiên Nhãn Tinh Mang',
+      basicDesc: '115% ATK ánh sao Bát Quái • Tích +40 Nộ',
+      skillName: 'Thiên Cơ Hộ Thể',
+      skillDesc: '175% ATK • Tạo đại hộ thuẫn Bát Quái 28% Max HP',
+      skillMult: 1.75,
+      skillEffect: 'shield_strike',
+      ultName: 'Bát Quái Thiên Cơ • Vạn Pháp Quy Tông',
+      ultDesc: '275% ATK toàn sân • Xoay chuyển Bát Quái Tinh Trận hồi 30% HP toàn đội hình',
+      ultMult: 2.75,
+      ultIsAoe: true,
+      ultEffect: 'team_heal',
+      passiveName: 'Thông Hiểu Vạn Vật (UR)',
+      passiveDesc: 'Khởi đầu trận có sẵn +55 Nộ & mỗi lượt hành động tích thêm +20 Nộ.',
+      passiveType: 'rage_boost',
+    },
+  },
   {
     match: 'chu tước',
     kit: {
@@ -550,6 +666,542 @@ export interface GuComboRecipe {
 }
 
 export const GU_COMBO_RECIPES: GuComboRecipe[] = [
+  // ==================== SÁT CHIÊU CHÍ TÔN UR (TAM CỔ & SONG CỔ) ====================
+  {
+    id: 'tam-ur-thien-menh-hon-don-luan-hoi',
+    tier: '3 Cổ',
+    requires: 'Túc Mệnh Tiên Cổ + Hỗn Độn Đế Hoàng + Vĩnh Hằng Luân Hồi',
+    matches: (j) => j.includes('túc mệnh') && j.includes('hỗn độn') && j.includes('luân hồi'),
+    move: {
+      name: 'Tam Cổ UR: Hỗn Độn Túc Mệnh • Vĩnh Hằng Luân Hồi Trận',
+      subtitle: 'Tiên Cổ Chí Tôn Sát Chiêu • Bộ 3 UR Huyền Thoại',
+      desc: 'Tơ Mệnh trói sân + Hắc Động nghiền nát + Bánh Xe Lục Đạo xoay chuyển: 390% ATK xuyên giáp tuyệt đối + Hồi 30% HP toàn đội!',
+      mult: 3.9,
+      vfxTheme: 'blood',
+      bonusEffect: 'massive_nuke',
+      participantKeywords: ['túc mệnh', 'hỗn độn', 'luân hồi'],
+      maxParticipants: 3,
+    },
+  },
+  // ==================== TAM CỔ LIÊN BẬC: UR + UR + SSR ====================
+  {
+    id: 'tam-ur2-ssr-tuc-menh-hon-don',
+    tier: '3 Cổ',
+    requires: 'Túc Mệnh (UR) + Hỗn Độn Đế Hoàng (UR) + Xuân Thu / Lôi Đình / Toàn Lực (SSR)',
+    matches: (j) =>
+      j.includes('túc mệnh') &&
+      j.includes('hỗn độn') &&
+      (j.includes('xuân thu') || j.includes('lôi đình') || j.includes('toàn lực')),
+    move: {
+      name: 'Tam Cổ UR²×SSR: Túc Mệnh Hỗn Độn Phá Thiên Trận',
+      subtitle: 'Tam Cổ Liên Bậc 2 UR + 1 SSR • 300 Nộ',
+      desc: 'Song UR kết hợp Tiên Phôi SSR xé toạc thương khung: 380% ATK xuyên giáp tuyệt đối + Hồi +35 Nộ!',
+      mult: 3.8,
+      vfxTheme: 'blood',
+      bonusEffect: 'pierce_rage',
+      maxParticipants: 3,
+    },
+  },
+  {
+    id: 'tam-ur2-ssr-tuc-menh-luan-hoi',
+    tier: '3 Cổ',
+    requires: 'Túc Mệnh (UR) + Vĩnh Hằng Luân Hồi (UR) + Mộng Điệp / Băng Phách (SSR)',
+    matches: (j) =>
+      j.includes('túc mệnh') &&
+      j.includes('luân hồi') &&
+      (j.includes('mộng điệp') || j.includes('băng phách')),
+    move: {
+      name: 'Tam Cổ UR²×SSR: Thiên Mệnh Luân Hồi Mộng Giới Trận',
+      subtitle: 'Tam Cổ Liên Bậc 2 UR + 1 SSR • 300 Nộ',
+      desc: 'Đóng băng địch 1 lượt + 375% ATK toàn sân + Dựng Đại Hộ Thuẫn 35% Max HP cho cả đội!',
+      mult: 3.75,
+      vfxTheme: 'ice',
+      bonusEffect: 'team_shield',
+      maxParticipants: 3,
+    },
+  },
+  {
+    id: 'tam-ur2-ssr-hon-don-luan-hoi',
+    tier: '3 Cổ',
+    requires: 'Hỗn Độn Đế Hoàng (UR) + Vĩnh Hằng Luân Hồi (UR) + Hồng Liên / Toàn Lực (SSR)',
+    matches: (j) =>
+      j.includes('hỗn độn') &&
+      j.includes('luân hồi') &&
+      (j.includes('hồng liên') || j.includes('huyết lệ') || j.includes('toàn lực')),
+    move: {
+      name: 'Tam Cổ UR²×SSR: Đế Hoàng Luân Hồi Huyết Sát Trận',
+      subtitle: 'Tam Cổ Liên Bậc 2 UR + 1 SSR • 300 Nộ',
+      desc: 'Hắc Động và Lục Đạo cuốn huyết hải: 380% ATK + Gắn Độc 3 lượt & Hút 35% sinh lực toàn đội!',
+      mult: 3.8,
+      vfxTheme: 'blood',
+      bonusEffect: 'poison_lifesteal',
+      maxParticipants: 3,
+    },
+  },
+  // ==================== TAM CỔ LIÊN BẬC: UR + SSR + SSR ====================
+  {
+    id: 'tam-ur-ssr-thien-menh-quang-am-mong',
+    tier: '3 Cổ',
+    requires: 'Túc Mệnh Tiên Cổ (UR) + Xuân Thu Thiền (SSR) + Hư Không Mộng Điệp (SSR)',
+    matches: (j) =>
+      j.includes('túc mệnh') &&
+      j.includes('xuân thu') &&
+      (j.includes('mộng điệp') || j.includes('hư không')),
+    move: {
+      name: 'Tam Cổ UR×SSR²: Thiên Mệnh Quang Âm Đại Mộng Trận',
+      subtitle: 'Tam Cổ Liên Bậc UR + 2 SSR • 300 Nộ',
+      desc: 'Cắt đứt nhân quả trong giấc mộng thời không: 365% ATK xuyên giáp + Hồi +35 Nộ toàn đội!',
+      mult: 3.65,
+      vfxTheme: 'time',
+      bonusEffect: 'pierce_rage',
+      maxParticipants: 3,
+    },
+  },
+  {
+    id: 'tam-ur-ssr-hon-don-loi-toan-luc',
+    tier: '3 Cổ',
+    requires: 'Hỗn Độn Đế Hoàng (UR) + Toàn Lực Dĩ Phó (SSR) + Lôi Đình Diệt Hồn (SSR)',
+    matches: (j) => j.includes('hỗn độn') && j.includes('toàn lực') && j.includes('lôi đình'),
+    move: {
+      name: 'Tam Cổ UR×SSR²: Hỗn Độn Lôi Đình Toàn Lực Diệt Thế',
+      subtitle: 'Tam Cổ Liên Bậc UR + 2 SSR • 300 Nộ',
+      desc: 'Hắc Động nuốt chửng lôi kiếp & mãnh thú hư ảnh: 370% ATK bạo sát hủy diệt toàn sân!',
+      mult: 3.7,
+      vfxTheme: 'lightning',
+      bonusEffect: 'massive_nuke',
+      maxParticipants: 3,
+    },
+  },
+  {
+    id: 'tam-ur-ssr-luan-hoi-bang-huyet',
+    tier: '3 Cổ',
+    requires: 'Vĩnh Hằng Luân Hồi (UR) + Hồng Liên Huyết Lệ (SSR) + Băng Phách Tiên Cốt (SSR)',
+    matches: (j) =>
+      j.includes('luân hồi') &&
+      (j.includes('hồng liên') || j.includes('huyết lệ')) &&
+      j.includes('băng phách'),
+    move: {
+      name: 'Tam Cổ UR×SSR²: Luân Hồi Băng Huyết Bất Diệt Trận',
+      subtitle: 'Tam Cổ Liên Bậc UR + 2 SSR • 300 Nộ',
+      desc: 'Đóng băng địch 1 lượt + 355% ATK toàn sân + Gắn Độc 3 lượt & Hút 35% sinh lực!',
+      mult: 3.55,
+      vfxTheme: 'ice',
+      bonusEffect: 'poison_lifesteal',
+      maxParticipants: 3,
+    },
+  },
+  // ==================== TAM CỔ LIÊN BẬC: SSR + SSR/SR + SSR/SR ====================
+  {
+    id: 'tam-ssr-quang-am-loi-nguyet',
+    tier: '3 Cổ',
+    requires: 'Xuân Thu Thiền (SSR) + Lôi Đình Diệt Hồn (SSR) + Nguyệt Mang / Nguyệt Quang',
+    matches: (j) => j.includes('xuân thu') && j.includes('lôi đình') && j.includes('nguyệt'),
+    move: {
+      name: 'Tam Cổ SSR: Quang Âm Lôi Nguyệt Phá Thiên',
+      subtitle: 'Tam Cổ Liên Bậc SSR + SSR/SR • 300 Nộ',
+      desc: 'Thời gian gia tốc sấm sét & nguyệt nhận: 330% ATK xuyên giáp + Hồi +35 Nộ toàn đội!',
+      mult: 3.3,
+      vfxTheme: 'lightning',
+      bonusEffect: 'pierce_rage',
+      maxParticipants: 3,
+    },
+  },
+  {
+    id: 'tam-ssr-huyet-mong-van-doc',
+    tier: '3 Cổ',
+    requires: 'Hồng Liên Huyết Lệ (SSR) + Hư Không Mộng Điệp (SSR) + Bích Độc Xà (SR)',
+    matches: (j) =>
+      (j.includes('hồng liên') || j.includes('huyết lệ')) &&
+      j.includes('mộng điệp') &&
+      j.includes('bích độc'),
+    move: {
+      name: 'Tam Cổ SSR: Huyết Mộng Vạn Độc Thực Hồn',
+      subtitle: 'Tam Cổ Liên Bậc SSR + SSR/SR • 300 Nộ',
+      desc: 'Đánh thẳng thần thức gây 325% ATK + Gắn Độc 3 lượt & Hút 35% sinh lực cả đội!',
+      mult: 3.25,
+      vfxTheme: 'blood',
+      bonusEffect: 'poison_lifesteal',
+      maxParticipants: 3,
+    },
+  },
+  {
+    id: 'tam-ssr-bang-kim-tuyet-vuc',
+    tier: '3 Cổ',
+    requires: 'Băng Phách Tiên Cốt (SSR) + Kim Cang Bất Hoại (SR) + Hàn Sương Mị Điệp (SR)',
+    matches: (j) => j.includes('băng phách') && j.includes('kim cang') && j.includes('mị điệp'),
+    move: {
+      name: 'Tam Cổ SSR: Băng Phách Kim Cang Tuyết Vực',
+      subtitle: 'Tam Cổ Liên Bậc SSR + 2 SR • 300 Nộ',
+      desc: 'Đóng băng toàn bộ phe địch 1 lượt + 315% ATK + Dựng Khiên 35% Max HP toàn đội!',
+      mult: 3.15,
+      vfxTheme: 'ice',
+      bonusEffect: 'team_shield',
+      maxParticipants: 3,
+    },
+  },
+  {
+    id: 'tam-ssr-tuy-anh-toan-luc',
+    tier: '3 Cổ',
+    requires: 'Toàn Lực Dĩ Phó (SSR) + Ám Ảnh Độn (SR) + Tửu Trùng (SR)',
+    matches: (j) => j.includes('toàn lực') && j.includes('ám ảnh') && j.includes('tửu'),
+    move: {
+      name: 'Tam Cổ SSR: Túy Ảnh Toàn Lực Tuyệt Sát',
+      subtitle: 'Tam Cổ Liên Bậc SSR + 2 SR • 300 Nộ',
+      desc: 'Tinh lọc chân nguyên tung đòn ám sát bạo phát 325% ATK xuyên giáp + Hồi +30 Nộ!',
+      mult: 3.25,
+      vfxTheme: 'blade',
+      bonusEffect: 'pierce_rage',
+      maxParticipants: 3,
+    },
+  },
+  // ==================== TAM CỔ LIÊN BẬC: SR + SR/R + SR/R ====================
+  {
+    id: 'tam-sr-r-nguyet-phong-tuy-kiem',
+    tier: '3 Cổ',
+    requires: 'Nguyệt Mang/Quang (SR/R) + Tửu Trùng (SR) + Thanh Phong Dực / Kim Nhận (R)',
+    matches: (j) =>
+      j.includes('nguyệt') &&
+      j.includes('tửu') &&
+      (j.includes('thanh phong') || j.includes('kim nhận')),
+    move: {
+      name: 'Tam Cổ SR×R: Nguyệt Phong Túy Kiếm Trận',
+      subtitle: 'Tam Cổ Liên Bậc SR + SR/R • 300 Nộ',
+      desc: 'Gió trăng cuộn kiếm khí 290% ATK xuyên giáp toàn sân + Hồi +30 Nộ cho toàn đội!',
+      mult: 2.9,
+      vfxTheme: 'blade',
+      bonusEffect: 'pierce_rage',
+      maxParticipants: 3,
+    },
+  },
+  {
+    id: 'tam-sr-r-van-doc-xich-vu',
+    tier: '3 Cổ',
+    requires: 'Bích Độc Xà (SR) + Hắc Vụ Độc (R) + Tiểu Xà Độc / Xích Viêm (R)',
+    matches: (j) =>
+      j.includes('bích độc') &&
+      j.includes('hắc vụ') &&
+      (j.includes('tiểu xà') || j.includes('xích viêm')),
+    move: {
+      name: 'Tam Cổ SR×R: Vạn Độc Xích Vụ Độc Sát Trận',
+      subtitle: 'Tam Cổ Liên Bậc SR + 2 R • 300 Nộ',
+      desc: 'Sương độc lửa đỏ bao trùm 285% ATK + Gắn Độc 3 lượt & Hút 35% sinh lực!',
+      mult: 2.85,
+      vfxTheme: 'blood',
+      bonusEffect: 'poison_lifesteal',
+      maxParticipants: 3,
+    },
+  },
+  {
+    id: 'tam-sr-r-kim-cot-nham-thach',
+    tier: '3 Cổ',
+    requires: 'Kim Cang Bất Hoại (SR) + Bạch Cốt Thuẫn (SR) + Thạch Bì / Thiết Bì (R)',
+    matches: (j) =>
+      j.includes('kim cang') &&
+      j.includes('bạch cốt') &&
+      (j.includes('thạch bì') || j.includes('thiết bì')),
+    move: {
+      name: 'Tam Cổ SR×R: Kim Cốt Nham Thạch Bất Động Trận',
+      subtitle: 'Tam Cổ Liên Bậc SR + SR + R • 300 Nộ',
+      desc: 'Chấn động đại địa 280% ATK toàn sân + Dựng Đại Hộ Thuẫn 35% Max HP toàn đội!',
+      mult: 2.8,
+      vfxTheme: 'blade',
+      bonusEffect: 'team_shield',
+      maxParticipants: 3,
+    },
+  },
+  {
+    id: 'tam-sr-r-bang-lien-thao-moc',
+    tier: '3 Cổ',
+    requires: 'Thanh Liên Hồi Xuân (SR) + Hàn Sương Mị Điệp (SR) + Băng Châm / Mộc Linh / Hoa Ngọc (R)',
+    matches: (j) =>
+      j.includes('thanh liên') &&
+      j.includes('mị điệp') &&
+      (j.includes('băng châm') || j.includes('mộc linh') || j.includes('hoa ngọc')),
+    move: {
+      name: 'Tam Cổ SR×R: Băng Liên Thảo Mộc Hồi Xuân Trận',
+      subtitle: 'Tam Cổ Liên Bậc SR + SR + R • 300 Nộ',
+      desc: 'Đóng băng địch 1 lượt + 280% ATK toàn sân + Dựng Khiên 35% Max HP bảo vệ đội hình!',
+      mult: 2.8,
+      vfxTheme: 'ice',
+      bonusEffect: 'team_shield',
+      maxParticipants: 3,
+    },
+  },
+  {
+    id: 'song-ur-tuc-menh-hon-don',
+    tier: '2 Cổ',
+    requires: 'Túc Mệnh Tiên Cổ + Hỗn Độn Đế Hoàng Cổ',
+    matches: (j) => j.includes('túc mệnh') && j.includes('hỗn độn'),
+    move: {
+      name: 'Song Cổ UR: Túc Mệnh Hỗn Độn Diệt Đạo Trảm',
+      subtitle: 'Song Cổ UR Chí Tôn • Chỉ 2 Cổ Trùng UR xuất kích',
+      desc: 'Cắt đứt thiên mệnh rồi nuốt chửng bằng Hắc Động: 330% ATK xuyên giáp tuyệt đối + Phá Giáp!',
+      mult: 3.3,
+      vfxTheme: 'blood',
+      bonusEffect: 'massive_nuke',
+      participantKeywords: ['túc mệnh', 'hỗn độn'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-ur-tuc-menh-luan-hoi',
+    tier: '2 Cổ',
+    requires: 'Túc Mệnh Tiên Cổ + Vĩnh Hằng Luân Hồi Cổ',
+    matches: (j) => j.includes('túc mệnh') && j.includes('luân hồi'),
+    move: {
+      name: 'Song Cổ UR: Nhân Quả Luân Hồi Nghịch Thiên Trận',
+      subtitle: 'Song Cổ UR Chí Tôn • Chỉ 2 Cổ Trùng UR xuất kích',
+      desc: 'Đảo ngược nhân quả toàn chiến trường: 315% ATK + Hồi 28% HP & Tạo Khiên toàn đội!',
+      mult: 3.15,
+      vfxTheme: 'time',
+      bonusEffect: 'team_shield',
+      participantKeywords: ['túc mệnh', 'luân hồi'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-ur-hon-don-luan-hoi',
+    tier: '2 Cổ',
+    requires: 'Hỗn Độn Đế Hoàng Cổ + Vĩnh Hằng Luân Hồi Cổ',
+    matches: (j) => j.includes('hỗn độn') && j.includes('luân hồi'),
+    move: {
+      name: 'Song Cổ UR: Đế Hoàng Luân Hồi Phá Giới Sát',
+      subtitle: 'Song Cổ UR Chí Tôn • Chỉ 2 Cổ Trùng UR xuất kích',
+      desc: 'Đế Uy nghiền ép kết hợp vòng xoáy Lục Đạo: 325% ATK + Hút 35% sinh lực & hồi +35 Nộ!',
+      mult: 3.25,
+      vfxTheme: 'blood',
+      bonusEffect: 'pierce_rage',
+      participantKeywords: ['hỗn độn', 'luân hồi'],
+      maxParticipants: 2,
+    },
+  },
+  // ==================== COMBO LIÊN BẬC: UR PHỐI HỢP SSR ====================
+  {
+    id: 'song-ur-ssr-tuc-menh-xuan-thu',
+    tier: '2 Cổ',
+    requires: 'Túc Mệnh Tiên Cổ (UR) + Xuân Thu Thiền (SSR)',
+    matches: (j) => j.includes('túc mệnh') && j.includes('xuân thu'),
+    move: {
+      name: 'Song Cổ UR×SSR: Thiên Mệnh Quang Âm Nghịch Chuyển',
+      subtitle: 'Liên Bậc UR + SSR • 2 Cổ Trùng xuất kích',
+      desc: 'Tơ Mệnh đan xen dòng thời gian: 320% ATK xuyên giáp + Hồi +35 Nộ toàn đội!',
+      mult: 3.2,
+      vfxTheme: 'time',
+      bonusEffect: 'pierce_rage',
+      participantKeywords: ['túc mệnh', 'xuân thu'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-ur-ssr-tuc-menh-mong-diep',
+    tier: '2 Cổ',
+    requires: 'Túc Mệnh Tiên Cổ (UR) + Hư Không Mộng Điệp (SSR)',
+    matches: (j) => j.includes('túc mệnh') && (j.includes('mộng điệp') || j.includes('hư không')),
+    move: {
+      name: 'Song Cổ UR×SSR: Mệnh Tơ Đại Mộng Diệt Hồn',
+      subtitle: 'Liên Bậc UR + SSR • 2 Cổ Trùng xuất kích',
+      desc: 'Kéo thần thức địch vào lưới tơ mộng cảnh: 315% ATK xuyên giáp tuyệt đối!',
+      mult: 3.15,
+      vfxTheme: 'blood',
+      bonusEffect: 'massive_nuke',
+      participantKeywords: ['túc mệnh', 'mộng điệp', 'hư không'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-ur-ssr-hon-don-toan-luc',
+    tier: '2 Cổ',
+    requires: 'Hỗn Độn Đế Hoàng (UR) + Toàn Lực Dĩ Phó (SSR)',
+    matches: (j) => j.includes('hỗn độn') && j.includes('toàn lực'),
+    move: {
+      name: 'Song Cổ UR×SSR: Hỗn Độn Bá Vương Toàn Lực Phá',
+      subtitle: 'Liên Bậc UR + SSR • 2 Cổ Trùng xuất kích',
+      desc: 'Hư ảnh mãnh thú cộng hưởng Hắc Động Hỗn Độn: 330% ATK bạo sát hủy diệt!',
+      mult: 3.3,
+      vfxTheme: 'blood',
+      bonusEffect: 'massive_nuke',
+      participantKeywords: ['hỗn độn', 'toàn lực'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-ur-ssr-hon-don-loi-dinh',
+    tier: '2 Cổ',
+    requires: 'Hỗn Độn Đế Hoàng (UR) + Lôi Đình Diệt Hồn (SSR)',
+    matches: (j) => j.includes('hỗn độn') && j.includes('lôi đình'),
+    move: {
+      name: 'Song Cổ UR×SSR: Đế Hoàng Cửu Thiên Lôi Kiếp',
+      subtitle: 'Liên Bậc UR + SSR • 2 Cổ Trùng xuất kích',
+      desc: 'Lôi đình xé toạc Hắc Động Hỗn Độn: 325% ATK xuyên giáp + Hồi +30 Nộ!',
+      mult: 3.25,
+      vfxTheme: 'lightning',
+      bonusEffect: 'pierce_rage',
+      participantKeywords: ['hỗn độn', 'lôi đình'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-ur-ssr-luan-hoi-huyet-le',
+    tier: '2 Cổ',
+    requires: 'Vĩnh Hằng Luân Hồi (UR) + Hồng Liên Huyết Lệ (SSR)',
+    matches: (j) => j.includes('luân hồi') && (j.includes('hồng liên') || j.includes('huyết lệ')),
+    move: {
+      name: 'Song Cổ UR×SSR: Huyết Hải Luân Hồi Bất Diệt',
+      subtitle: 'Liên Bậc UR + SSR • 2 Cổ Trùng xuất kích',
+      desc: 'Bánh xe Lục Đạo cuốn sóng huyết hải: 310% ATK + Độc 3 lượt + Hút 35% sinh lực!',
+      mult: 3.1,
+      vfxTheme: 'blood',
+      bonusEffect: 'poison_lifesteal',
+      participantKeywords: ['luân hồi', 'hồng liên', 'huyết lệ'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-ur-ssr-luan-hoi-bang-phach',
+    tier: '2 Cổ',
+    requires: 'Vĩnh Hằng Luân Hồi (UR) + Băng Phách Tiên Cốt (SSR)',
+    matches: (j) => j.includes('luân hồi') && j.includes('băng phách'),
+    move: {
+      name: 'Song Cổ UR×SSR: Lục Đạo Băng Phong Thời Không',
+      subtitle: 'Liên Bậc UR + SSR • 2 Cổ Trùng xuất kích',
+      desc: 'Đóng băng địch 1 lượt + 305% ATK toàn sân + Dựng khiên 35% HP toàn đội!',
+      mult: 3.05,
+      vfxTheme: 'ice',
+      bonusEffect: 'team_shield',
+      participantKeywords: ['luân hồi', 'băng phách'],
+      maxParticipants: 2,
+    },
+  },
+  // ==================== COMBO LIÊN BẬC: SSR PHỐI HỢP SR / R ====================
+  {
+    id: 'song-ssr-r-loi-dinh-nguyet',
+    tier: '2 Cổ',
+    requires: 'Lôi Đình Diệt Hồn (SSR) + Nguyệt Quang / Nguyệt Mang (SR/R)',
+    matches: (j) => j.includes('lôi đình') && j.includes('nguyệt'),
+    move: {
+      name: 'Song Cổ SSR×SR/R: Lôi Nguyệt Phá Không Trảm',
+      subtitle: 'Liên Bậc SSR + SR/R • 2 Cổ Trùng xuất kích',
+      desc: 'Lưỡi trăng dẫn sét tím: 285% ATK xuyên giáp + Hồi +30 Nộ toàn đội!',
+      mult: 2.85,
+      vfxTheme: 'lightning',
+      bonusEffect: 'pierce_rage',
+      participantKeywords: ['lôi đình', 'nguyệt'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-ssr-sr-mong-diep-bach-hoa',
+    tier: '2 Cổ',
+    requires: 'Hư Không Mộng Điệp (SSR) + Hàn Sương Mị Điệp (SR) / Hoa Ngọc (R)',
+    matches: (j) => j.includes('mộng điệp') && (j.includes('mị điệp') || j.includes('hoa ngọc')),
+    move: {
+      name: 'Song Cổ SSR×SR/R: Bách Hoa Mộng Điệp Ảo Trận',
+      subtitle: 'Liên Bậc SSR + SR/R • 2 Cổ Trùng xuất kích',
+      desc: 'Cánh điệp ảo mộng bao phủ sân: 275% ATK + Dựng khiên 35% Max HP toàn đội!',
+      mult: 2.75,
+      vfxTheme: 'time',
+      bonusEffect: 'team_shield',
+      participantKeywords: ['mộng điệp', 'mị điệp', 'hoa ngọc'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-ssr-r-huyet-xich-viem',
+    tier: '2 Cổ',
+    requires: 'Hồng Liên Huyết Lệ (SSR) + Xích Viêm Hỏa Cổ (R)',
+    matches: (j) => (j.includes('hồng liên') || j.includes('huyết lệ')) && j.includes('xích viêm'),
+    move: {
+      name: 'Song Cổ SSR×R: Xích Huyết Phần Thiên Trận',
+      subtitle: 'Liên Bậc SSR + R • 2 Cổ Trùng xuất kích',
+      desc: 'Hỏa diễm thiêu đốt huyết hải: 270% ATK + Độc thiêu 3 lượt + Hút 35% HP!',
+      mult: 2.7,
+      vfxTheme: 'fire',
+      bonusEffect: 'poison_lifesteal',
+      participantKeywords: ['hồng liên', 'huyết lệ', 'xích viêm'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-ssr-r-toan-luc-hac-tru-kim-nhan',
+    tier: '2 Cổ',
+    requires: 'Toàn Lực Dĩ Phó (SSR) + Cường Lực Hắc Trư / Kim Nhận (R)',
+    matches: (j) => j.includes('toàn lực') && (j.includes('hắc trư') || j.includes('kim nhận')),
+    move: {
+      name: 'Song Cổ SSR×R: Cuồng Lực Kim Trư Xung Kích',
+      subtitle: 'Liên Bậc SSR + R • 2 Cổ Trùng xuất kích',
+      desc: 'Cộng hưởng lực đạo phá giáp: 275% ATK xuyên giáp toàn sân!',
+      mult: 2.75,
+      vfxTheme: 'blade',
+      bonusEffect: 'massive_nuke',
+      participantKeywords: ['toàn lực', 'hắc trư', 'kim nhận'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-ssr-r-bang-phach-bang-cham',
+    tier: '2 Cổ',
+    requires: 'Băng Phách Tiên Cốt (SSR) + Băng Châm (R) / Hàn Sương Mị Điệp (SR)',
+    matches: (j) => j.includes('băng phách') && (j.includes('băng châm') || j.includes('mị điệp')),
+    move: {
+      name: 'Song Cổ SSR×SR/R: Cực Hàn Băng Châm Bạo Tuyết',
+      subtitle: 'Liên Bậc SSR + SR/R • 2 Cổ Trùng xuất kích',
+      desc: 'Mưa kim băng đóng băng địch 1 lượt + 270% ATK + Khiên hộ thể!',
+      mult: 2.7,
+      vfxTheme: 'ice',
+      bonusEffect: 'team_shield',
+      participantKeywords: ['băng phách', 'băng châm', 'mị điệp'],
+      maxParticipants: 2,
+    },
+  },
+  // ==================== COMBO LIÊN BẬC: SR PHỐI HỢP R ====================
+  {
+    id: 'song-sr-r-kim-cang-thach-bi',
+    tier: '2 Cổ',
+    requires: 'Kim Cang Bất Hoại (SR) + Thạch Bì / Thiết Bì (R)',
+    matches: (j) => j.includes('kim cang') && (j.includes('thạch bì') || j.includes('thiết bì')),
+    move: {
+      name: 'Song Cổ SR×R: Kim Cang Nham Thạch Bất Phá',
+      subtitle: 'Liên Bậc SR + R • 2 Cổ Trùng xuất kích',
+      desc: 'Dựng đại thuẫn kim thạch 35% Max HP toàn đội + 255% ATK phản chấn!',
+      mult: 2.55,
+      vfxTheme: 'blade',
+      bonusEffect: 'team_shield',
+      participantKeywords: ['kim cang', 'thạch bì', 'thiết bì'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-sr-r-thanh-lien-moc-linh',
+    tier: '2 Cổ',
+    requires: 'Thanh Liên Hồi Xuân (SR) + Mộc Linh Dưỡng / Hoa Ngọc (R)',
+    matches: (j) => j.includes('thanh liên') && (j.includes('mộc linh') || j.includes('hoa ngọc')),
+    move: {
+      name: 'Song Cổ SR×R: Thanh Mộc Bách Hoa Hồi Sinh',
+      subtitle: 'Liên Bậc SR + R • 2 Cổ Trùng xuất kích',
+      desc: 'Linh khí thảo mộc tràn đầy: 250% ATK + Dựng khiên 35% Max HP toàn đội!',
+      mult: 2.5,
+      vfxTheme: 'time',
+      bonusEffect: 'team_shield',
+      participantKeywords: ['thanh liên', 'mộc linh', 'hoa ngọc'],
+      maxParticipants: 2,
+    },
+  },
+  {
+    id: 'song-sr-r-doc-xa-hac-vu',
+    tier: '2 Cổ',
+    requires: 'Bích Độc Xà (SR) + Hắc Vụ Độc / Tiểu Xà Độc (R)',
+    matches: (j) => j.includes('bích độc') && (j.includes('hắc vụ') || j.includes('tiểu xà')),
+    move: {
+      name: 'Song Cổ SR×R: Vạn Độc Hắc Vụ Thực Cốt',
+      subtitle: 'Liên Bậc SR + R • 2 Cổ Trùng xuất kích',
+      desc: 'Sương độc dày đặc gây 260% ATK + Gắn Độc 3 lượt + Hút 35% sinh lực!',
+      mult: 2.6,
+      vfxTheme: 'blood',
+      bonusEffect: 'poison_lifesteal',
+      participantKeywords: ['bích độc', 'hắc vụ', 'tiểu xà'],
+      maxParticipants: 2,
+    },
+  },
   {
     id: 'tam-thoi-khong-bang-nguyet',
     tier: '3 Cổ',
@@ -939,6 +1591,136 @@ export function resolvePetGuardianBonds(petNames: string[]): PetGuardianBond[] {
   const has = (kw: string) => lowers.some((n) => n.includes(kw));
   const bonds: PetGuardianBond[] = [];
 
+  // ==================== LIÊN KẾT UR CHÍ TÔN & LIÊN BẬC UR×SSR/SR/R ====================
+  const urBeasts = lowers.filter(
+    (n) => n.includes('tổ long') || n.includes('phượng hoàng') || n.includes('bạch trạch')
+  );
+  if (urBeasts.length >= 2) {
+    bonds.push({
+      id: 'ur-tam-dai-thai-co',
+      name: 'Thái Cổ Chí Tôn Hộ Mệnh (UR×UR)',
+      icon: '👑🔥',
+      requirementText: '≥2 Thần Thú UR (Tổ Long / Phượng Hoàng / Bạch Trạch)',
+      statSummary: '+28% ATK • +25% HP • +20% DEF',
+      skillUpgradeText: 'Cường hóa Tuyệt Kỹ & Đại Chiêu cá nhân +32% uy lực & +30 Nộ khởi đầu!',
+      atkPct: 0.28,
+      hpPct: 0.25,
+      defPct: 0.2,
+      skillMultBonus: 0.32,
+      startRageBonus: 30,
+      matchesUnit: (n) => n.includes('tổ long') || n.includes('phượng hoàng') || n.includes('bạch trạch'),
+    });
+  }
+
+  // UR Tổ Long + Long Tộc (SSR Thanh Long / Ứng Long / SR Xích Giao)
+  if (has('tổ long') && (has('thanh long') || has('ứng long') || has('xích giao'))) {
+    bonds.push({
+      id: 'ur-to-long-thong-ngu',
+      name: 'Tổ Long Thống Ngự (UR×SSR/SR)',
+      icon: '🐉⚡',
+      requirementText: 'Thái Cổ Tổ Long (UR) + Long Tộc (SSR/SR)',
+      statSummary: '+25% ATK • +18% HP',
+      skillUpgradeText: 'Long uy cộng hưởng +28% uy lực kỹ năng & khởi đầu +25 Nộ!',
+      atkPct: 0.25,
+      hpPct: 0.18,
+      defPct: 0,
+      skillMultBonus: 0.28,
+      startRageBonus: 25,
+      matchesUnit: (n) => n.includes('long') || n.includes('giao'),
+    });
+  }
+
+  // UR Phượng Hoàng + Vũ Tộc / Hỏa Tộc (SSR Chu Tước / Đại Bằng / SR Loan / R Ưng / Hỏa Hồ)
+  if (
+    has('phượng hoàng') &&
+    (has('chu tước') || has('đại bằng') || has('loan') || has('ưng') || has('hỏa hồ'))
+  ) {
+    bonds.push({
+      id: 'ur-phuong-hoang-niet-ban',
+      name: 'Phượng Hoàng Niết Bàn Duyên (UR×SSR/SR/R)',
+      icon: '🔥🦅',
+      requirementText: 'Bất Tử Phượng Hoàng (UR) + Vũ Tộc / Hỏa Thú',
+      statSummary: '+25% ATK • +15% HP',
+      skillUpgradeText: 'Phượng hỏa truyền thừa +28% uy lực kỹ năng & +20 Nộ khởi đầu!',
+      atkPct: 0.25,
+      hpPct: 0.15,
+      defPct: 0,
+      skillMultBonus: 0.28,
+      startRageBonus: 20,
+      matchesUnit: (n) =>
+        n.includes('phượng hoàng') ||
+        n.includes('chu tước') ||
+        n.includes('đại bằng') ||
+        n.includes('loan') ||
+        n.includes('ưng') ||
+        n.includes('hỏa hồ'),
+    });
+  }
+
+  // UR Bạch Trạch + Thụy Thú / Thủ Vệ (SSR Kỳ Lân / SR Huyền Quy / Huyền Hùng / R Lộc / Sơn Hùng)
+  if (
+    has('bạch trạch') &&
+    (has('kỳ lân') || has('huyền quy') || has('ngọc quy') || has('thạch quy') || has('lộc') || has('hùng'))
+  ) {
+    bonds.push({
+      id: 'ur-bach-trach-thien-co',
+      name: 'Bạch Trạch Thiên Cơ Hộ Pháp (UR×SSR/SR/R)',
+      icon: '☯️✨',
+      requirementText: 'Hỗn Độn Bạch Trạch (UR) + Thụy Thú / Thủ Vệ',
+      statSummary: '+22% HP • +22% DEF',
+      skillUpgradeText: 'Bát Quái hộ thể: Khiên 25% HP đầu trận, +25 Nộ & +22% kỹ năng!',
+      atkPct: 0,
+      hpPct: 0.22,
+      defPct: 0.22,
+      skillMultBonus: 0.22,
+      startShieldPct: 0.25,
+      startRageBonus: 25,
+      matchesUnit: (n) =>
+        n.includes('bạch trạch') ||
+        n.includes('kỳ lân') ||
+        n.includes('quy') ||
+        n.includes('lộc') ||
+        n.includes('hùng'),
+    });
+  }
+
+  // Liên bậc SR/SSR × R: Hổ Báo Lôi Phong
+  if ((has('bạch hổ') || has('lôi miêu')) && (has('lôi báo') || has('huyết nha') || has('phong hồ'))) {
+    bonds.push({
+      id: 'sr-r-ho-bao-loi-phong',
+      name: 'Hổ Báo Lôi Phong (SR×R)',
+      icon: '🐯⚡',
+      requirementText: 'Bạch Hổ / Lôi Miêu (SR) + Lôi Báo / Huyết Hổ / Phong Hồ (R)',
+      statSummary: '+16% ATK • +10% HP',
+      skillUpgradeText: 'Tốc chiến bạo phát: Kỹ năng cá nhân +18% uy lực!',
+      atkPct: 0.16,
+      hpPct: 0.1,
+      defPct: 0,
+      skillMultBonus: 0.18,
+      matchesUnit: (n) =>
+        n.includes('hổ') || n.includes('lôi miêu') || n.includes('báo') || n.includes('phong hồ'),
+    });
+  }
+
+  // Liên bậc SR × R: Băng Hỏa Song Tu
+  if ((has('băng loan') || has('huyền quy')) && (has('tuyết hồ') || has('băng sương') || has('xích hỏa'))) {
+    bonds.push({
+      id: 'sr-r-bang-hoa-song-tu',
+      name: 'Băng Hỏa Song Tu (SR×R)',
+      icon: '❄️🔥',
+      requirementText: 'Băng Loan / Huyền Quy (SR) + Tuyết Hồ / Băng Hùng / Hỏa Lộc (R)',
+      statSummary: '+15% HP • +15% DEF',
+      skillUpgradeText: 'Khởi đầu nhận Khiên 18% HP & kỹ năng cá nhân +15% uy lực!',
+      atkPct: 0,
+      hpPct: 0.15,
+      defPct: 0.15,
+      skillMultBonus: 0.15,
+      startShieldPct: 0.18,
+      matchesUnit: (n) =>
+        n.includes('băng') || n.includes('huyền quy') || n.includes('tuyết hồ') || n.includes('xích hỏa'),
+    });
+  }
+
   // 1. Long Phượng Trình Tường (Thanh Long / Ứng Long + Chu Tước)
   if ((has('thanh long') || has('ứng long') || has('xích giao')) && has('chu tước')) {
     bonds.push({
@@ -1054,4 +1836,128 @@ export function resolvePetGuardianBonds(petNames: string[]): PetGuardianBond[] {
   }
 
   return bonds;
+}
+
+// =========================================================================
+// ĐỀ XUẤT ĐỘI HÌNH COMBO TỰ ĐỘNG TỐI ƯU TỪ TẤT CẢ ĐƠN VỊ ĐANG SỞ HỮU
+// =========================================================================
+export interface SquadCandidateUnit {
+  id: string;
+  name: string;
+  atk: number;
+  def: number;
+  hp: number;
+  cp: number;
+}
+
+export interface SquadRecommendation {
+  unitIds: string[];       // Đã sắp xếp tối ưu: [0]=Tiền Phong (DEF/HP), [1]=Trung Quân (ATK), [2]=Hậu Vệ
+  unitNames: string[];
+  comboLabels: string[];
+  totalCp: number;
+  score: number;
+}
+
+export function suggestBestComboSquads(
+  allUnits: SquadCandidateUnit[],
+  faction: 'NguThu' | 'CoSu',
+  maxSlots: number = 3
+): SquadRecommendation[] {
+  if (allUnits.length === 0) return [];
+
+  // Giữ bản mạnh nhất (CP cao nhất) cho mỗi loài/tên gốc để tránh chọn trùng 2 con giống nhau
+  const bestByBase = new Map<string, SquadCandidateUnit>();
+  for (const u of allUnits) {
+    const base = u.name
+      .replace(/\s*\([^)]*\)/g, '')
+      .replace(/\s*\[[^\]]*\]/g, '')
+      .trim()
+      .toLowerCase();
+    const prev = bestByBase.get(base);
+    if (!prev || u.cp > prev.cp) {
+      bestByBase.set(base, u);
+    }
+  }
+
+  const pool = Array.from(bestByBase.values())
+    .sort((a, b) => b.cp - a.cp)
+    .slice(0, 16);
+
+  const pickSize = Math.min(maxSlots, pool.length);
+  const combosToEval: SquadCandidateUnit[][] = [];
+
+  if (pickSize === 1) {
+    pool.forEach((u) => combosToEval.push([u]));
+  } else if (pickSize === 2) {
+    for (let i = 0; i < pool.length; i++) {
+      for (let j = i + 1; j < pool.length; j++) {
+        combosToEval.push([pool[i], pool[j]]);
+      }
+    }
+  } else {
+    for (let i = 0; i < pool.length; i++) {
+      for (let j = i + 1; j < pool.length; j++) {
+        for (let k = j + 1; k < pool.length; k++) {
+          combosToEval.push([pool[i], pool[j], pool[k]]);
+        }
+      }
+    }
+  }
+
+  const orderOptimalSlots = (units: SquadCandidateUnit[]): SquadCandidateUnit[] => {
+    if (units.length <= 1) return units;
+    const rem = [...units];
+    // Slot 0 (Tiền Phong): DEF & HP cao nhất
+    rem.sort((a, b) => b.def * 2.2 + b.hp * 0.35 - (a.def * 2.2 + a.hp * 0.35));
+    const tank = rem.shift()!;
+    // Slot 1 (Trung Quân): ATK cao nhất
+    rem.sort((a, b) => b.atk - a.atk);
+    const carry = rem.shift()!;
+    return [tank, carry, ...rem];
+  };
+
+  const scored: SquadRecommendation[] = combosToEval.map((group) => {
+    const ordered = orderOptimalSlots(group);
+    const names = ordered.map((u) => u.name);
+    const totalCp = ordered.reduce((s, u) => s + u.cp, 0);
+    let score = totalCp * 0.25;
+    let comboLabels: string[] = [];
+
+    if (faction === 'CoSu') {
+      const moves = resolveAllTeamCombos(names, 'CoSu');
+      comboLabels = moves.map((m) => m.name);
+      for (const m of moves) {
+        const isThree = m.maxParticipants !== 2;
+        score += (isThree ? 4200 : 1900) + m.mult * 500;
+      }
+    } else {
+      const bonds = resolvePetGuardianBonds(names);
+      comboLabels = bonds.map((b) => `${b.icon} ${b.name}`);
+      for (const b of bonds) {
+        score += 2200 + (b.atkPct + b.hpPct + b.defPct + b.skillMultBonus) * 3200;
+      }
+    }
+
+    return {
+      unitIds: ordered.map((u) => u.id),
+      unitNames: names,
+      comboLabels,
+      totalCp,
+      score,
+    };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+
+  // Chọn tối đa 3 đội hình đề xuất đa dạng (khác nhau ít nhất 1 combo hoặc 1 đơn vị chủ lực)
+  const top: SquadRecommendation[] = [];
+  const seenSig = new Set<string>();
+  for (const rec of scored) {
+    const sig = [...rec.unitIds].sort().join('|');
+    if (seenSig.has(sig)) continue;
+    seenSig.add(sig);
+    top.push(rec);
+    if (top.length >= 3) break;
+  }
+  return top;
 }

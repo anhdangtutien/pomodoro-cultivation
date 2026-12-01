@@ -288,3 +288,78 @@ export const TuiDoIcon: React.FC<IconProps> = ({ className = 'w-9 h-9' }) => (
     <path d="M24 25.5V32.5M20.5 29H27.5" stroke="#e9d5ff" strokeWidth="1.3" strokeLinecap="round" />
   </svg>
 );
+
+/**
+ * 8A. LINH THẠCH — Tiên Giới Linh Tinh (Jade-Cyan Hexagonal Spirit Crystal — đồng nhất toàn game)
+ */
+export const LinhThachIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 36 36" fill="none" className={className} xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="lsGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.55" />
+        <stop offset="100%" stopColor="#083344" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="lsBody" x1="8" y1="4" x2="28" y2="32" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#cffafe" />
+        <stop offset="45%" stopColor="#22d3ee" />
+        <stop offset="100%" stopColor="#0e7490" />
+      </linearGradient>
+    </defs>
+    <circle cx="18" cy="18" r="16.5" fill="url(#lsGlow)" />
+    <polygon
+      points="18,3 28,11 26,26 18,33 10,26 8,11"
+      fill="url(#lsBody)"
+      stroke="#a5f3fc"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+    <polygon points="18,3 24,13 18,22 12,13" fill="#ecfeff" fillOpacity="0.65" />
+    <path d="M18 3V33M8 11L18 22L28 11" stroke="#083344" strokeOpacity="0.35" strokeWidth="1" />
+    <circle cx="26.5" cy="7.5" r="1.5" fill="#fef08a" />
+  </svg>
+);
+
+/**
+ * 8B. NGUYÊN THẠCH — Cổ Sư Nguyên Thạch (Primeval Essence Stone — đá tròn ánh vàng-ngọc đồng nhất toàn game)
+ */
+export const NguyenThachIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 36 36" fill="none" className={className} xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="nsGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.6" />
+        <stop offset="100%" stopColor="#451a03" stopOpacity="0" />
+      </radialGradient>
+      <radialGradient id="nsStone" cx="38%" cy="32%" r="68%">
+        <stop offset="0%" stopColor="#fef9c3" />
+        <stop offset="38%" stopColor="#fbbf24" />
+        <stop offset="78%" stopColor="#d97706" />
+        <stop offset="100%" stopColor="#78350f" />
+      </radialGradient>
+    </defs>
+    <circle cx="18" cy="18" r="16.5" fill="url(#nsGlow)" />
+    {/* Viên Nguyên Thạch bầu dục mài nhẵn óng ánh chân nguyên */}
+    <ellipse
+      cx="18"
+      cy="18.5"
+      rx="12.5"
+      ry="10.5"
+      transform="rotate(-14 18 18.5)"
+      fill="url(#nsStone)"
+      stroke="#fef08a"
+      strokeWidth="1.5"
+    />
+    {/* Vân chân nguyên xoáy bên trong viên Nguyên Thạch */}
+    <path
+      d="M11 19C13.5 14.5 21 13.5 25 16.5C22.5 21.5 15 22.5 11 19Z"
+      fill="#fef9c3"
+      fillOpacity="0.45"
+    />
+    <ellipse cx="14.5" cy="13.5" rx="3.2" ry="1.6" transform="rotate(-22 14.5 13.5)" fill="#ffffff" fillOpacity="0.78" />
+    <circle cx="27" cy="9" r="1.4" fill="#fde047" />
+  </svg>
+);
+
+export const CurrencyIcon: React.FC<{ faction: 'NguThu' | 'CoSu'; className?: string }> = ({
+  faction,
+  className = 'w-4 h-4',
+}) => (faction === 'NguThu' ? <LinhThachIcon className={className} /> : <NguyenThachIcon className={className} />);

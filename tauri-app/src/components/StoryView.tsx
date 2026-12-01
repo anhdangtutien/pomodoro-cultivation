@@ -6,12 +6,10 @@ import {
   getAptitudeDisplayName,
   getAptitudeMeta,
   getMaTinhPenalty,
-  getNextAptitudeTier,
   resolveFinalEnding,
   StoryChoice,
 } from '../data/storyEngine';
 import {
-  Sparkles,
   Flame,
   Compass,
   RefreshCw,
@@ -29,6 +27,13 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { TopDownBossArena, BattleVictoryStats } from './TopDownBossArena';
+import {
+  getUnitFiveElement,
+  FIVE_ELEMENT_META,
+  getElementAdvantage,
+  FiveElement,
+  suggestBestComboSquads,
+} from '../data/combatSkills';
 import { getPetArt, getGuArt, getCharacterAvatar } from '../utils/petAssets';
 import {
   getUpcomingBreakthroughArtifact,
@@ -73,8 +78,8 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
   const [lastEarnedStars, setLastEarnedStars] = useState<number>(0);
   const [duelState, setDuelState] = useState<'map' | 'dialogue' | 'fighting' | 'won' | 'lost'>('map');
   const [dialogueStep, setDialogueStep] = useState<number>(0);
-  const [showAptitudeDrawer, setShowAptitudeDrawer] = useState(false);
   const [showChronicle, setShowChronicle] = useState(false);
+  const [swapStorySlot, setSwapStorySlot] = useState<number | null>(null);
 
   const isReplayingCleared = selectedStageNum < currentStage;
   const stageStarsMap = story.stage_stars || {};
@@ -204,8 +209,6 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
 
   const aptitude = getAptitudeMeta(profile.aptitude_tier);
   const aptitudeName = getAptitudeDisplayName(profile.faction, profile.aptitude_tier);
-  const nextTier = getNextAptitudeTier(profile.aptitude_tier);
-  const nextTierName = nextTier ? getAptitudeDisplayName(profile.faction, nextTier) : null;
 
   const isEndingReached = story.destiny_points >= 100;
   const finalEnding = isEndingReached ? resolveFinalEnding(profile) : null;
@@ -217,53 +220,158 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
     chapter.boss.faction === 'NguThu'
       ? getPetArt(chapter.boss.unitName)
       : getGuArt(chapter.boss.unitName);
+  const bossElement = getUnitFiveElement(chapter.boss.unitName, chapter.boss.faction);
+  const bossElMeta = FIVE_ELEMENT_META[bossElement];
+  const counterBossElement = (
+    ['Kim', 'Moc', 'Tho', 'Thuy', 'Hoa'] as FiveElement[]
+  ).find((e) => FIVE_ELEMENT_META[e].counters === bossElement)!;
+  const counterBossMeta = FIVE_ELEMENT_META[counterBossElement];
+
+  const activeStoryPreset: 1 | 2 | 3 = profile.active_squad_preset || 1;
+
+  const handleSwitchStoryPreset = (targetSlot: 1 | 2 | 3) => {
+    if (targetSlot === activeStoryPreset) return;
+    const curIds = isNguThu
+      ? profile.active_pets.slice(0, 3).map((p) => p.id)
+      : profile.active_gus.slice(0, 3).map((g) => g.id);
+
+    setProfile((prev) => {
+      const nextPresets: Record<number, string[]> = {
+        ...(prev.squad_presets || {}),
+        [activeStoryPreset]: curIds,
+      };
+      const targetIds = nextPresets[targetSlot];
+      if (!targetIds || targetIds.length === 0) {
+        nextPresets[targetSlot] = curIds;
+        return { ...prev, active_squad_preset: targetSlot, squad_presets: nextPresets };
+      }
+      const idSet = new Set(targetIds);
+      if (prev.faction === 'NguThu') {
+        const all = [...prev.active_pets, ...(prev.pet_storage || [])];
+        const loaded = targetIds
+          .map((id) => all.find((u) => u.id === id))
+          .filter((u): u is NonNullable<typeof u> => Boolean(u));
+        if (loaded.length === 0) {
+          return { ...prev, active_squad_preset: targetSlot, squad_presets: nextPresets };
+        }
+        return {
+          ...prev,
+          active_squad_preset: targetSlot,
+          squad_presets: nextPresets,
+          active_pets: loaded,
+          pet_storage: all.filter((u) => !idSet.has(u.id)),
+        };
+      } else {
+        const all = [...prev.active_gus, ...(prev.gu_storage || [])];
+        const loaded = targetIds
+          .map((id) => all.find((u) => u.id === id))
+          .filter((u): u is NonNullable<typeof u> => Boolean(u));
+        if (loaded.length === 0) {
+          return { ...prev, active_squad_preset: targetSlot, squad_presets: nextPresets };
+        }
+        return {
+          ...prev,
+          active_squad_preset: targetSlot,
+          squad_presets: nextPresets,
+          active_gus: loaded,
+          gu_storage: all.filter((u) => !idSet.has(u.id)),
+        };
+      }
+    });
+    setSwapStorySlot(null);
+    addToast(`🔄 Đã chuyển sang [Đội ${targetSlot}${targetSlot === 1 ? ' • Chính' : ' • Phụ'}]!`);
+  };
+
+  const handleAutoSuggestStorySquad = () => {
+    const allUnits = isNguThu
+      ? [...profile.active_pets, ...(profile.pet_storage || [])].map((p) => ({
+          id: p.id,
+          name: p.name || p.species,
+          atk: p.atk,
+          def: p.def,
+          hp: p.max_hp,
+          cp: Math.floor(p.max_hp / 2 + p.atk * 3 + p.def * 2 + p.spd * 2),
+        }))
+      : [...profile.active_gus, ...(profile.gu_storage || [])].map((g) => ({
+          id: g.id,
+          name: g.name,
+          atk: g.atk_bonus,
+          def: g.def_bonus,
+          hp: g.hp_bonus,
+          cp: Math.floor(g.hp_bonus / 2 + g.atk_bonus * 3 + g.def_bonus * 2 + g.chuyen * 50),
+        }));
+    const best = suggestBestComboSquads(allUnits, profile.faction, 3)[0];
+    if (!best) return;
+    const idSet = new Set(best.unitIds);
+    setProfile((prev) => {
+      if (prev.faction === 'NguThu') {
+        const all = [...prev.active_pets, ...(prev.pet_storage || [])];
+        return {
+          ...prev,
+          active_pets: best.unitIds
+            .map((id) => all.find((u) => u.id === id))
+            .filter((u): u is NonNullable<typeof u> => Boolean(u)),
+          pet_storage: all.filter((u) => !idSet.has(u.id)),
+        };
+      } else {
+        const all = [...prev.active_gus, ...(prev.gu_storage || [])];
+        return {
+          ...prev,
+          active_gus: best.unitIds
+            .map((id) => all.find((u) => u.id === id))
+            .filter((u): u is NonNullable<typeof u> => Boolean(u)),
+          gu_storage: all.filter((u) => !idSet.has(u.id)),
+        };
+      }
+    });
+    setSwapStorySlot(null);
+    addToast(
+      `✨ Đã tự động xếp đội hình Combo tối ưu (${
+        best.comboLabels.length > 0 ? best.comboLabels.join(' • ') : `⚔️ ${best.totalCp} CP`
+      })!`
+    );
+  };
+
+  const handleSwapStorySquad = (slotIdx: number, storageIdx: number) => {
+    if (isNguThu) {
+      setProfile((prev) => {
+        const active = [...prev.active_pets];
+        const storage = [...(prev.pet_storage || [])];
+        const chosen = storage[storageIdx];
+        if (!chosen) return prev;
+        if (slotIdx < active.length) {
+          const displaced = active[slotIdx];
+          active[slotIdx] = chosen;
+          storage[storageIdx] = displaced;
+        } else if (active.length < 3) {
+          active.push(chosen);
+          storage.splice(storageIdx, 1);
+        }
+        return { ...prev, active_pets: active, pet_storage: storage };
+      });
+    } else {
+      setProfile((prev) => {
+        const active = [...prev.active_gus];
+        const storage = [...(prev.gu_storage || [])];
+        const chosen = storage[storageIdx];
+        if (!chosen) return prev;
+        if (slotIdx < active.length) {
+          const displaced = active[slotIdx];
+          active[slotIdx] = chosen;
+          storage[storageIdx] = displaced;
+        } else if (active.length < 3) {
+          active.push(chosen);
+          storage.splice(storageIdx, 1);
+        }
+        return { ...prev, active_gus: active, gu_storage: storage };
+      });
+    }
+    setSwapStorySlot(null);
+    addToast(`🔄 Đã cập nhật đội hình Cốt Truyện tại Trận ${slotIdx + 1}!`);
+  };
 
   const tayTuyCount = profile.breakthrough_items?.tay_tuy_linh_dich || 0;
-  const huyetChauCount = profile.breakthrough_items?.huyet_tinh_ma_chau || 0;
   const maPenalty = getMaTinhPenalty(story.ma_tinh);
-
-  // Luyện chế Vật Phẩm Cải Mệnh từ Thảo Dược / Thức Ăn (không dùng Linh Thạch)
-  const handleCraftAptitudeItem = (kind: 'tay_tuy' | 'huyet_chau') => {
-    if (kind === 'tay_tuy') {
-      const petDan = profile.pet_food_bag?.linh_thu_dan || 0;
-      const nguyetLan = profile.inventory.food_nguyet_lan || 0;
-      if (isNguThu && petDan < 3) {
-        addToast('⚠️ Cần 3 💊 Linh Thú Đan để luyện 1 🌿 Tẩy Tủy Linh Dịch (kiếm từ Vượt Ải hoặc Bế Quan)!');
-        return;
-      }
-      if (!isNguThu && nguyetLan < 3) {
-        addToast('⚠️ Cần 3 🍃 Nguyệt Lan Diệp để luyện 1 🌿 Tẩy Tủy Linh Dịch (kiếm từ Vượt Ải hoặc Bế Quan)!');
-        return;
-      }
-      setProfile((prev) => {
-        let next = { ...prev };
-        if (prev.faction === 'NguThu') {
-          const bag = prev.pet_food_bag || { linh_thu_dan: 3, chu_qua: 1, huyet_nhuc: 0 };
-          next.pet_food_bag = { ...bag, linh_thu_dan: Math.max(0, bag.linh_thu_dan - 3) };
-        } else {
-          next.inventory = { ...prev.inventory, food_nguyet_lan: Math.max(0, prev.inventory.food_nguyet_lan - 3) };
-        }
-        return modifyBreakthroughItem(next, 'tay_tuy_linh_dich', 1);
-      });
-      addToast('🌿 Luyện chế thành công +1 Tẩy Tủy Linh Dịch!');
-    } else {
-      if (profile.inventory.food_thien_nien_doc < 2) {
-        addToast('⚠️ Cần 2 ☠️ Thiên Niên Độc Thảo để ngưng tụ 1 🩸 Huyết Tinh Ma Châu!');
-        return;
-      }
-      setProfile((prev) => {
-        const next = {
-          ...prev,
-          inventory: {
-            ...prev.inventory,
-            food_thien_nien_doc: Math.max(0, prev.inventory.food_thien_nien_doc - 2),
-          },
-        };
-        return modifyBreakthroughItem(next, 'huyet_tinh_ma_chau', 1);
-      });
-      addToast('🩸 Ngưng tụ thành công +1 Huyết Tinh Ma Châu!');
-    }
-  };
 
   // Tịnh Tâm Trừ Ma (giảm -15 Ma Tính bằng 1 Tẩy Tủy Linh Dịch)
   const handlePurifyMaTinh = () => {
@@ -288,68 +396,6 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
       };
     });
     addToast('🪷 Tịnh Tâm Trừ Ma thành công! Giảm -15 Ma Tính & tăng +8 Đạo Tâm!');
-  };
-
-  // Nâng bậc Linh Căn / Tư Chất — ĐÒI HỎI VẬT PHẨM ĐẶC BIỆT (không dùng Linh Thạch)
-  const handleUpgradeAptitude = (method: 'chinh' | 'ma') => {
-    if (!nextTier) {
-      addToast('✨ Tư chất của bạn đã đạt tới đỉnh phong Cực Phẩm!');
-      return;
-    }
-
-    if (method === 'chinh' && tayTuyCount < 1) {
-      addToast('⚠️ Tẩy Tủy Chính Đạo cần 1 🌿 [Tẩy Tủy Linh Dịch]! Hãy săn 3★ Vượt Ải, Bế Quan 50p hoặc luyện từ thảo dược!');
-      return;
-    }
-    if (method === 'ma' && huyetChauCount < 1) {
-      addToast('⚠️ Huyết Lệ Cấm Thuật cần 1 🩸 [Huyết Tinh Ma Châu]! Hãy hạ Boss Ải hoặc ngưng tụ từ 2 Thiên Niên Độc Thảo!');
-      return;
-    }
-
-    confetti({ particleCount: 110, spread: 75, origin: { y: 0.5 } });
-
-    setProfile((prev) => {
-      const consumed = modifyBreakthroughItem(
-        prev,
-        method === 'chinh' ? 'tay_tuy_linh_dich' : 'huyet_tinh_ma_chau',
-        -1
-      );
-
-      const curStory = consumed.story || createInitialStoryState();
-      const newStory = {
-        ...curStory,
-        dao_tam: curStory.dao_tam + (method === 'chinh' ? 15 : 0),
-        ma_tinh: curStory.ma_tinh + (method === 'ma' ? 25 : 0),
-        destiny_points: Math.min(100, curStory.destiny_points + 10),
-        chronicle: [
-          {
-            id: crypto.randomUUID(),
-            chapter: curStory.chapters_completed,
-            title: method === 'chinh' ? 'Nghi Thức Tẩy Tủy Phạt Mao' : 'Huyết Lệ Cấm Thuật Cải Mệnh',
-            choiceText: method === 'chinh' ? 'Dùng Tẩy Tủy Linh Dịch (Chính Đạo)' : 'Dùng Huyết Tinh Ma Châu (Ma Đạo)',
-            outcome: `Tư chất nghịch thiên cải mệnh, thăng cấp lên [${getAptitudeDisplayName(
-              consumed.faction,
-              nextTier
-            )}]!`,
-            alignment: method,
-          },
-          ...curStory.chronicle,
-        ].slice(0, 20),
-      };
-
-      return {
-        ...consumed,
-        aptitude_tier: nextTier,
-        linh_can: getAptitudeDisplayName(consumed.faction, nextTier),
-        story: newStory,
-      };
-    });
-
-    addToast(
-      method === 'chinh'
-        ? `🌿 Tẩy Tủy Thành Công! Tư chất thăng lên [${nextTierName}] (+15 Đạo Tâm)!`
-        : `🩸 Huyết Lệ Cấm Thuật Thành Công! Tư chất thăng lên [${nextTierName}] (+25 Ma Tính — cẩn thận Ma Khí Phản Phệ)!`
-    );
   };
 
   // Chọn nhánh cốt truyện sau khi phá ải
@@ -383,16 +429,23 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
 
       const inv = { ...prev.inventory };
       if (choice.deltas.stones) {
-        inv.linh_thach += choice.deltas.stones;
-        inv.nguyen_thach += choice.deltas.stones;
+        inv.linh_thach = Math.max(0, inv.linh_thach + choice.deltas.stones);
+        inv.nguyen_thach = Math.max(0, inv.nguyen_thach + choice.deltas.stones);
       }
 
-      const nextProfile: PlayerProfile = {
+      let nextProfile: PlayerProfile = {
         ...prev,
         tu_vi_exp: prev.tu_vi_exp + (choice.deltas.exp || 0),
+        free_gacha_tickets: (prev.free_gacha_tickets || 0) + (choice.deltas.tickets || 0),
         inventory: inv,
         story: nextStory,
       };
+      if (choice.deltas.tay_tuy) {
+        nextProfile = modifyBreakthroughItem(nextProfile, 'tay_tuy_linh_dich', choice.deltas.tay_tuy);
+      }
+      if (choice.deltas.huyet_chau) {
+        nextProfile = modifyBreakthroughItem(nextProfile, 'huyet_tinh_ma_chau', choice.deltas.huyet_chau);
+      }
 
       const nextStageNum = nextStory.chapters_completed + 1;
       setSelectedStageNum(nextStageNum);
@@ -441,18 +494,6 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
             <span className={`text-xs font-extrabold px-2.5 py-1 rounded-lg border ${aptitude.badgeClass}`}>
               {aptitudeName} ({aptitude.multiplier.toFixed(2)}x)
             </span>
-            {nextTier && (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAptitudeDrawer(!showAptitudeDrawer);
-                  setShowChronicle(false);
-                }}
-                className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 transition flex items-center gap-1"
-              >
-                <Sparkles className="w-3 h-3" /> Cải Mệnh / Tẩy Tủy
-              </button>
-            )}
           </div>
 
           <div className="flex items-center gap-3 text-[11px] text-slate-300 border-l border-slate-800 pl-3">
@@ -487,7 +528,6 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
             type="button"
             onClick={() => {
               setShowChronicle(!showChronicle);
-              setShowAptitudeDrawer(false);
             }}
             className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 flex items-center gap-1 transition"
           >
@@ -513,74 +553,6 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
           >
             🪷 Tịnh Tâm (-15 Ma Tính • 1 🌿)
           </button>
-        </div>
-      )}
-
-      {/* Drawer Tẩy Tủy / Cải Mệnh (chỉ mở khi bấm — dùng Vật Phẩm Đặc Biệt!) */}
-      {showAptitudeDrawer && nextTier && (
-        <div className="rounded-2xl border border-amber-500/40 bg-gradient-to-r from-[#0a1815] to-[#140b18] p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-extrabold text-amber-200 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-amber-400" />
-              Nghịch Thiên Cải Mệnh ➔ [{nextTierName}] (Dùng Vật Phẩm Đặc Biệt)
-            </h3>
-            <div className="flex items-center gap-2 text-[11px]">
-              <span className="px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/40 text-emerald-200 font-mono">
-                🌿 Tẩy Tủy Dịch: x{tayTuyCount}
-              </span>
-              <span className="px-2 py-0.5 rounded bg-rose-950/70 border border-rose-500/40 text-rose-200 font-mono">
-                🩸 Huyết Tinh Châu: x{huyetChauCount}
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-3 rounded-xl bg-emerald-950/50 border border-emerald-500/50 space-y-2">
-              <button
-                type="button"
-                onClick={() => handleUpgradeAptitude('chinh')}
-                className="w-full text-left"
-              >
-                <div className="text-xs font-bold text-emerald-200 flex items-center justify-between">
-                  <span>🌿 Tẩy Tủy Chính Đạo</span>
-                  <span className="font-mono text-amber-300">1 🌿 Tẩy Tủy Linh Dịch</span>
-                </div>
-                <p className="text-[11px] text-emerald-300/80 mt-1">
-                  Thanh tẩy kinh mạch an toàn. Tăng +15 Đạo Tâm, không chịu hình phạt Ma Khí. (Rớt ở Quà 3★ hoặc Bế Quan 50p)
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCraftAptitudeItem('tay_tuy')}
-                className="w-full py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-[10px] font-bold transition"
-              >
-                ⚗️ Luyện 1 Tẩy Tủy Linh Dịch (từ 3 {isNguThu ? '💊 Linh Thú Đan' : '🍃 Nguyệt Lan Diệp'})
-              </button>
-            </div>
-
-            <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-500/50 space-y-2">
-              <button
-                type="button"
-                onClick={() => handleUpgradeAptitude('ma')}
-                className="w-full text-left"
-              >
-                <div className="text-xs font-bold text-rose-200 flex items-center justify-between">
-                  <span>🩸 Huyết Lệ Cấm Thuật (Ma Đạo)</span>
-                  <span className="font-mono text-amber-300">1 🩸 Huyết Tinh Ma Châu</span>
-                </div>
-                <p className="text-[11px] text-rose-300/80 mt-1">
-                  Cưỡng ép cải mệnh (+25 Ma Tính). ⚠️ Ma Tính ≥ 30 sẽ bị <strong>Ma Khí Phản Phệ</strong> mất HP mỗi lượt &amp; giảm DEF/Tu Vi!
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCraftAptitudeItem('huyet_chau')}
-                className="w-full py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-[10px] font-bold transition"
-              >
-                🩸 Ngưng Tụ 1 Huyết Tinh Ma Châu (từ 2 ☠️ Thiên Niên Độc Thảo)
-              </button>
-            </div>
-          </div>
         </div>
       )}
 
@@ -871,8 +843,23 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
             }
           }}
           onDefeat={() => {
+            const actualLoss = Math.max(1, Math.round(stageStaminaCost * 0.4));
+            const refund = Math.max(0, stageStaminaCost - actualLoss);
+            if (refund > 0) {
+              const nowMs = Date.now();
+              setProfile((prev) => {
+                const cur = computeCurrentStamina(prev, nowMs);
+                return {
+                  ...prev,
+                  stamina: cur.current + refund,
+                  stamina_updated_at: nowMs,
+                };
+              });
+            }
             setDuelState('lost');
-            addToast(`💀 Bại trận trước ${chapter.boss.bossName}! Hãy tu luyện Pomodoro thêm để mạnh hơn!`);
+            addToast(
+              `💀 Bại trận trước ${chapter.boss.bossName}! Đã hoàn lại +${refund} ⚡ Thể Lực (chỉ trừ ${actualLoss} ⚡ = 40%).`
+            );
           }}
           onExit={() => setDuelState('map')}
         />
@@ -1240,11 +1227,337 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                 <ChevronRight className="w-4 h-4" />
               </button>
               <span className="text-[10px] text-amber-300/90 font-mono font-bold">
-                Tiêu hao: -{stageStaminaCost} ⚡ Thể Lực (Hiện có: {staminaInfo.current}/{staminaInfo.max})
+                Tiêu hao: -{stageStaminaCost} ⚡ Thể Lực (Thua chỉ trừ 40% • Hiện có: {staminaInfo.current}/{staminaInfo.max})
               </span>
               <span className="text-[10px] text-slate-400">
                 Đối thoại Địch – Ta ➔ Đấu trường World Art 3v3
               </span>
+            </div>
+          </div>
+
+          {/* =============================================================== */}
+          {/* BẢNG NGŨ HÀNH KHẮC CHẾ & CHỌN ĐỘI HÌNH TRỰC TIẾP TRONG CỐT TRUYỆN */}
+          {/* =============================================================== */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            {/* Bảng Khắc Chế Hệ Ngũ Hành */}
+            <div className="lg:col-span-5 rounded-2xl border border-cyan-500/30 bg-[#071216]/90 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-[11px] font-black uppercase tracking-wider text-cyan-200">
+                  ☯️ Bảng Khắc Chế Ngũ Hành ({isNguThu ? 'Linh Thú' : 'Cổ Trùng'})
+                </h4>
+                <span className="text-[10px] font-bold text-emerald-300">Khắc +30% • Bị Khắc -15%</span>
+              </div>
+
+              {/* Vòng Ngũ Giác Ngũ Hành Tương Khắc (5 đỉnh chuẩn: Kim -> Mộc -> Thổ -> Thủy -> Hỏa -> Kim) */}
+              {(() => {
+                const orderedEls: FiveElement[] = ['Kim', 'Moc', 'Tho', 'Thuy', 'Hoa'];
+                // 5 đỉnh ngũ giác đều trên viewBox 260x180 (tâm cx=130, cy=94, bán kính R=66)
+                const cx = 130;
+                const cy = 94;
+                const R = 64;
+                const verts = orderedEls.map((el, idx) => {
+                  const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / 5;
+                  return {
+                    el,
+                    meta: FIVE_ELEMENT_META[el],
+                    x: cx + R * Math.cos(angle),
+                    y: cy + R * Math.sin(angle),
+                  };
+                });
+
+                const nodeColorHex: Record<FiveElement, { fill: string; stroke: string; text: string }> = {
+                  Kim: { fill: '#422006', stroke: '#fbbf24', text: '#fde68a' },
+                  Moc: { fill: '#064e3b', stroke: '#34d399', text: '#a7f3d0' },
+                  Tho: { fill: '#451a03', stroke: '#f59e0b', text: '#fed7aa' },
+                  Thuy: { fill: '#0c4a6e', stroke: '#38bdf8', text: '#bae6fd' },
+                  Hoa: { fill: '#4c0519', stroke: '#fb7185', text: '#fecdd3' },
+                };
+
+                return (
+                  <div className="rounded-xl bg-black/55 border border-slate-800/90 py-1 px-2 flex justify-center">
+                    <svg viewBox="0 0 260 184" className="w-full max-w-[260px] h-[156px] select-none">
+                      <defs>
+                        <marker
+                          id="nhArrowGold"
+                          viewBox="0 0 10 10"
+                          refX="8"
+                          refY="5"
+                          markerWidth="5.5"
+                          markerHeight="5.5"
+                          orient="auto-start-reverse"
+                        >
+                          <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+                        </marker>
+                        <marker
+                          id="nhArrowCounter"
+                          viewBox="0 0 10 10"
+                          refX="8"
+                          refY="5"
+                          markerWidth="6.5"
+                          markerHeight="6.5"
+                          orient="auto-start-reverse"
+                        >
+                          <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+                        </marker>
+                      </defs>
+
+                      {/* Vòng tròn nền Ngũ Hành mờ */}
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={R}
+                        fill="none"
+                        stroke="rgba(251, 191, 36, 0.14)"
+                        strokeWidth="1"
+                        strokeDasharray="3 4"
+                      />
+
+                      {/* 5 cạnh mũi tên theo chiều kim đồng hồ: Kim -> Mộc -> Thổ -> Thủy -> Hỏa -> Kim */}
+                      {verts.map((from, idx) => {
+                        const to = verts[(idx + 1) % 5];
+                        const dx = to.x - from.x;
+                        const dy = to.y - from.y;
+                        const dist = Math.hypot(dx, dy);
+                        const pad = 24;
+                        const sx = from.x + (dx / dist) * pad;
+                        const sy = from.y + (dy / dist) * pad;
+                        const ex = to.x - (dx / dist) * pad;
+                        const ey = to.y - (dy / dist) * pad;
+                        const isCounterEdge = from.el === counterBossElement && to.el === bossElement;
+                        return (
+                          <line
+                            key={`${from.el}-${to.el}`}
+                            x1={sx}
+                            y1={sy}
+                            x2={ex}
+                            y2={ey}
+                            stroke={isCounterEdge ? '#34d399' : '#f59e0b'}
+                            strokeWidth={isCounterEdge ? 2.8 : 1.7}
+                            strokeOpacity={isCounterEdge ? 1 : 0.72}
+                            markerEnd={isCounterEdge ? 'url(#nhArrowCounter)' : 'url(#nhArrowGold)'}
+                          />
+                        );
+                      })}
+
+                      {/* Tâm Ngũ Hành */}
+                      <text
+                        x={cx}
+                        y={cy - 3}
+                        textAnchor="middle"
+                        fill="#fde68a"
+                        fontSize="10"
+                        fontWeight="900"
+                        opacity="0.85"
+                      >
+                        NGŨ HÀNH
+                      </text>
+                      <text
+                        x={cx}
+                        y={cy + 10}
+                        textAnchor="middle"
+                        fill="#34d399"
+                        fontSize="8.5"
+                        fontWeight="700"
+                      >
+                        +30% / -15%
+                      </text>
+
+                      {/* 5 Đỉnh Hệ (Mỗi hệ xuất hiện đúng 1 lần duy nhất!) */}
+                      {verts.map(({ el, meta, x, y }) => {
+                        const colors = nodeColorHex[el];
+                        const isBossEl = el === bossElement;
+                        const isCounterEl = el === counterBossElement;
+                        return (
+                          <g key={el} transform={`translate(${x}, ${y})`}>
+                            {(isBossEl || isCounterEl) && (
+                              <circle
+                                r="22.5"
+                                fill="none"
+                                stroke={isCounterEl ? '#34d399' : '#f43f5e'}
+                                strokeWidth="2.2"
+                                strokeDasharray={isCounterEl ? 'none' : '4 2'}
+                              />
+                            )}
+                            <circle
+                              r="19"
+                              fill={colors.fill}
+                              stroke={isCounterEl ? '#34d399' : isBossEl ? '#f43f5e' : colors.stroke}
+                              strokeWidth={isCounterEl || isBossEl ? 2.2 : 1.5}
+                            />
+                            <text y="-2" textAnchor="middle" fontSize="11">
+                              {meta.icon}
+                            </text>
+                            <text
+                              y="11"
+                              textAnchor="middle"
+                              fill={colors.text}
+                              fontSize="8.5"
+                              fontWeight="800"
+                            >
+                              {meta.label}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  </div>
+                );
+              })()}
+
+              <div className="flex items-center justify-between text-[11px] bg-black/45 rounded-xl px-3 py-2 border border-slate-800">
+                <span className="text-slate-300">
+                  Boss Ải {selectedStageNum}:{' '}
+                  <strong className="text-rose-300">
+                    {bossElMeta.icon} Hệ {bossElMeta.label}
+                  </strong>
+                </span>
+                <span className="text-emerald-300 font-bold">
+                  Nên dùng: {counterBossMeta.icon} Hệ {counterBossMeta.label} (+30%)
+                </span>
+              </div>
+            </div>
+
+            {/* Chọn Đội Hình Xuất Chiến (3 Slot) Ngay Trong Cốt Truyện */}
+            <div className="lg:col-span-7 rounded-2xl border border-amber-500/30 bg-[#091210]/90 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h4 className="text-[11px] font-black uppercase tracking-wider text-amber-200">
+                    ⚔️ Đội Hình Ra Trận
+                  </h4>
+                  {([1, 2, 3] as const).map((slotNum) => (
+                    <button
+                      key={slotNum}
+                      type="button"
+                      onClick={() => handleSwitchStoryPreset(slotNum)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-black border transition ${
+                        activeStoryPreset === slotNum
+                          ? 'bg-amber-400 text-slate-950 border-amber-200'
+                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-amber-400/50'
+                      }`}
+                    >
+                      Đội {slotNum}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAutoSuggestStorySquad}
+                  className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-emerald-600/85 to-cyan-600/85 hover:brightness-110 border border-emerald-300/50 text-white text-[10px] font-black transition"
+                >
+                  ✨ Đề Xuất Combo
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[0, 1, 2].map((slotIdx) => {
+                  const slotLabel =
+                    slotIdx === 0 ? 'Tiền Phong' : slotIdx === 1 ? 'Trung Quân' : 'Hậu Vệ';
+                  const unit = isNguThu ? profile.active_pets[slotIdx] : profile.active_gus[slotIdx];
+                  const unitName = unit ? unit.name : null;
+                  const unitArt = unit
+                    ? isNguThu
+                      ? getPetArt(unit.name, unit.evolution_stage)
+                      : getGuArt(unit.name, unit.evolution_stage)
+                    : null;
+                  const unitEl = unitName
+                    ? getUnitFiveElement(unitName, isNguThu ? 'NguThu' : 'CoSu')
+                    : null;
+                  const unitElMeta = unitEl ? FIVE_ELEMENT_META[unitEl] : null;
+                  const adv = unitEl ? getElementAdvantage(unitEl, bossElement) : null;
+
+                  return (
+                    <div
+                      key={slotIdx}
+                      className={`rounded-xl border p-2 flex flex-col justify-between gap-1.5 ${
+                        swapStorySlot === slotIdx
+                          ? 'border-amber-400 bg-amber-950/35'
+                          : 'border-slate-800 bg-black/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[9px]">
+                        <span className="font-bold text-slate-400">Trận {slotIdx + 1} • {slotLabel}</span>
+                        {adv && adv.mult > 1 && (
+                          <span className="text-emerald-300 font-black">⚡ +30%</span>
+                        )}
+                        {adv && adv.mult < 1 && (
+                          <span className="text-rose-400 font-black">⚠️ -15%</span>
+                        )}
+                      </div>
+
+                      {unit && unitArt && unitElMeta ? (
+                        <div className="flex items-center gap-2">
+                          <img
+                            src={unitArt.src}
+                            style={unitArt.filter ? { filter: unitArt.filter } : undefined}
+                            alt={unit.name}
+                            className="w-9 h-9 rounded-lg object-cover border border-white/15 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-bold text-white truncate">{unit.name}</div>
+                            <div className="text-[9px] text-slate-300">
+                              {unitElMeta.icon} {unitElMeta.label}
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-[10px] text-slate-500 py-2 text-center">Trống</div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setSwapStorySlot(swapStorySlot === slotIdx ? null : slotIdx)}
+                        className="w-full py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-200 text-[10px] font-bold transition"
+                      >
+                        {swapStorySlot === slotIdx ? 'Đóng Chọn ▲' : '🔄 Đổi Từ Kho'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Ngăn chọn nhanh từ Kho cho Slot đang chọn */}
+              {swapStorySlot !== null && (
+                <div className="rounded-xl border border-amber-500/40 bg-black/65 p-2.5 space-y-2">
+                  <div className="text-[10px] font-bold text-amber-200">
+                    Chọn {isNguThu ? 'Linh Thú' : 'Cổ Trùng'} từ Kho để đưa vào Trận {swapStorySlot + 1}:
+                  </div>
+                  {(() => {
+                    const bench = isNguThu ? profile.pet_storage || [] : profile.gu_storage || [];
+                    if (bench.length === 0) {
+                      return (
+                        <div className="text-[10px] text-slate-400">
+                          Kho dự bị đang trống! Hãy quay thêm tại Tụ Bảo Bồn.
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+                        {bench.map((b, bIdx) => {
+                          const bEl = getUnitFiveElement(b.name, isNguThu ? 'NguThu' : 'CoSu');
+                          const bMeta = FIVE_ELEMENT_META[bEl];
+                          const bAdv = getElementAdvantage(bEl, bossElement);
+                          return (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => handleSwapStorySquad(swapStorySlot, bIdx)}
+                              className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1.5 transition ${
+                                bAdv.mult > 1
+                                  ? 'border-emerald-400/70 bg-emerald-950/50 text-emerald-100 hover:bg-emerald-900/60'
+                                  : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/50'
+                              }`}
+                            >
+                              <span>{bMeta.icon}</span>
+                              <span>{b.name}</span>
+                              {bAdv.mult > 1 && <span className="text-emerald-300 text-[9px]">+30%</span>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
             </div>
           </div>
         </div>

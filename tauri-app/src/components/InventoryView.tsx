@@ -1,6 +1,7 @@
 import React from 'react';
 import { Inventory, PlayerProfile } from '../types';
-import { Sparkles, Diamond, Coins, Flame } from 'lucide-react';
+import { Sparkles, Flame } from 'lucide-react';
+import { LinhThachIcon, NguyenThachIcon } from './XianxiaIcons';
 import {
   getFactionBreakthroughArtifacts,
   getOwnedBreakthroughItemCount,
@@ -111,25 +112,37 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Currency Cards */}
+      {/* Currency Card (chỉ hiển thị đúng loại tiền của phái + Vé Quay Miễn Phí) */}
       <div className="grid grid-cols-2 gap-4">
-        <div className="rounded-xl border border-cyan-500/30 bg-gradient-to-r from-[#0c2220] to-[#071614] p-4 flex items-center gap-3">
-          <div className="p-3 rounded-lg bg-cyan-950 border border-cyan-800 text-cyan-400">
-            <Diamond className="w-6 h-6" />
+        {isNguThu ? (
+          <div className="rounded-xl border border-cyan-500/35 bg-gradient-to-r from-[#0c2220] to-[#071614] p-4 flex items-center gap-3">
+            <div className="p-2.5 rounded-lg bg-cyan-950 border border-cyan-800">
+              <LinhThachIcon className="w-7 h-7" />
+            </div>
+            <div>
+              <span className="text-xs text-slate-400 font-medium">Linh Thạch (Tu Sĩ)</span>
+              <h3 className="text-xl font-bold font-mono text-cyan-300">{inventory.linh_thach}</h3>
+            </div>
           </div>
-          <div>
-            <span className="text-xs text-slate-400 font-medium">Linh Thạch (Tu Sĩ)</span>
-            <h3 className="text-xl font-bold font-mono text-cyan-300">{inventory.linh_thach}</h3>
+        ) : (
+          <div className="rounded-xl border border-amber-500/40 bg-gradient-to-r from-[#221c0c] to-[#161207] p-4 flex items-center gap-3">
+            <div className="p-2.5 rounded-lg bg-amber-950 border border-amber-800">
+              <NguyenThachIcon className="w-7 h-7" />
+            </div>
+            <div>
+              <span className="text-xs text-slate-400 font-medium">Nguyên Thạch (Cổ Sư)</span>
+              <h3 className="text-xl font-bold font-mono text-amber-300">{inventory.nguyen_thach}</h3>
+            </div>
           </div>
-        </div>
+        )}
 
-        <div className="rounded-xl border border-amber-500/30 bg-gradient-to-r from-[#221c0c] to-[#161207] p-4 flex items-center gap-3">
-          <div className="p-3 rounded-lg bg-amber-950 border border-amber-800 text-amber-400">
-            <Coins className="w-6 h-6" />
+        <div className="rounded-xl border border-purple-500/35 bg-gradient-to-r from-[#1a1026] to-[#0f0a17] p-4 flex items-center gap-3">
+          <div className="p-2.5 rounded-lg bg-purple-950 border border-purple-800 text-2xl leading-none flex items-center justify-center w-12 h-12">
+            🎟️
           </div>
           <div>
-            <span className="text-xs text-slate-400 font-medium">Nguyên Thạch (Cổ Sư Phái)</span>
-            <h3 className="text-xl font-bold font-mono text-amber-300">{inventory.nguyen_thach}</h3>
+            <span className="text-xs text-slate-400 font-medium">Vé Triệu Hồi Miễn Phí</span>
+            <h3 className="text-xl font-bold font-mono text-purple-200">{profile.free_gacha_tickets || 0}</h3>
           </div>
         </div>
       </div>

@@ -40,7 +40,7 @@ import {
   fetchCloudLeaderboard,
   supabaseSignOut,
 } from './services/supabaseClient';
-import { createEmptyProfile } from './data/gachaPool';
+import { createEmptyProfile, normalizeProfileGuLevels } from './data/gachaPool';
 import { getCharacterAvatar } from './utils/petAssets';
 import {
   rollInitialAptitude,
@@ -68,6 +68,7 @@ import {
   LoiDaiIcon,
   PhongThanIcon,
   TuiDoIcon,
+  CurrencyIcon,
 } from './components/XianxiaIcons';
 import confetti from 'canvas-confetti';
 
@@ -172,6 +173,14 @@ export function App() {
   // null = Đang ở Động Phủ Mặc Định (Home)
   const [activeModal, setActiveModal] = useState<ModalId>(null);
   const [aiStatus, setAiStatus] = useState<AiFocusStatus>('NhapDinh');
+  const [cameraReady, setCameraReady] = useState<boolean>(false);
+  const [showPatchNotes, setShowPatchNotes] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('dao_tam_seen_patch_1_0_2') !== '1';
+    } catch {
+      return false;
+    }
+  });
   const [pendingTribulation, setPendingTribulation] = useState<{
     artifactId: string;
     artifactName: string;
@@ -182,6 +191,21 @@ export function App() {
   const [toast, setToast] = useState<string | null>(
     'Chào mừng đạo hữu trở về Động Phủ! Bấm vào Pet để vuốt ve hoặc chọn icon bên phải.'
   );
+
+  // Tự động chuẩn hóa các Cổ Trùng từ bản lưu cũ về đúng hệ thống Chuyển & 5 Tiểu Giai chuẩn hiện tại
+  useEffect(() => {
+    if (!account) return;
+    const { profile: normalizedProfile, normalizedCount, adjustedLevelCount } =
+      normalizeProfileGuLevels(account.profile);
+    if (normalizedCount > 0) {
+      setAccount((prev) => (prev ? { ...prev, profile: normalizedProfile } : null));
+      if (adjustedLevelCount > 0) {
+        setToast(
+          `⚖️ Đã tự động chuẩn hóa ${adjustedLevelCount} Cổ Trùng về đúng cấp Chuyển & Tiểu Giai chuẩn hiện tại!`
+        );
+      }
+    }
+  }, [account]);
 
   // Tự động lưu local + đồng bộ Supabase Cloud (debounce 1s) — tách riêng theo từng Server!
   useEffect(() => {
@@ -653,11 +677,20 @@ export function App() {
           ⚔️ {currentCp.toLocaleString()}
         </div>
 
-        <div className="px-3 py-1.5 rounded-xl bg-black/70 border border-cyan-500/35 text-cyan-300 font-mono font-bold backdrop-blur-xl shadow-lg">
-          💎{' '}
-          {profile.faction === 'NguThu'
-            ? profile.inventory.linh_thach
-            : profile.inventory.nguyen_thach}
+        <div
+          className={`px-3 py-1.5 rounded-xl bg-black/70 border font-mono font-bold backdrop-blur-xl shadow-lg flex items-center gap-1.5 ${
+            profile.faction === 'NguThu'
+              ? 'border-cyan-500/40 text-cyan-300'
+              : 'border-amber-500/45 text-amber-300'
+          }`}
+          title={profile.faction === 'NguThu' ? 'Linh Thạch' : 'Nguyên Thạch'}
+        >
+          <CurrencyIcon faction={profile.faction} className="w-4 h-4 shrink-0" />
+          <span>
+            {profile.faction === 'NguThu'
+              ? profile.inventory.linh_thach
+              : profile.inventory.nguyen_thach}
+          </span>
         </div>
 
         <div className="px-2.5 py-1.5 rounded-xl bg-black/70 border border-orange-500/35 text-orange-300 font-mono font-semibold backdrop-blur-xl shadow-lg">
@@ -764,12 +797,17 @@ export function App() {
                 profile={profile}
                 setProfile={setProfile}
                 aiStatus={aiStatus}
+                cameraReady={cameraReady}
                 addToast={addToast}
                 onBreakthrough={handleBreakthrough}
               />
             </div>
             <div className="md:col-span-1">
-              <CameraFeed status={aiStatus} onStatusChange={setAiStatus} />
+              <CameraFeed
+                status={aiStatus}
+                onStatusChange={setAiStatus}
+                onCameraReadyChange={setCameraReady}
+              />
             </div>
           </div>
         </div>
@@ -943,6 +981,73 @@ export function App() {
               className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:brightness-110 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/25 transition"
             >
               ✅ Xác Nhận Đạo Hiệu Mới
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* THÔNG BÁO CẬP NHẬT TOÀN SERVER — PHIÊN BẢN v1.0.2 (1 LẦN DUY NHẤT) */}
+      {!needsForcedRename && showPatchNotes && (
+        <div className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className="xianxia-panel rounded-2xl w-full max-w-lg p-6 space-y-4 border border-amber-400/60 shadow-2xl">
+            <div className="text-center space-y-1.5 border-b border-amber-500/25 pb-3">
+              <span className="inline-block text-[10px] font-black uppercase tracking-widest px-3 py-0.5 rounded-full badge-ur-crimson">
+                Thông Báo Toàn Server • v1.0.2
+              </span>
+              <h2 className="text-lg font-black text-amber-200 font-xianxia">
+                📢 CẬP NHẬT ĐẠI PHIÊN BẢN v1.0.2
+              </h2>
+              <p className="text-xs text-slate-300">
+                Toàn bộ dữ liệu Cổ Trùng &amp; Linh Thú đã được tự động chuẩn hóa cân bằng giữa 2 phái!
+              </p>
+            </div>
+
+            <ul className="space-y-2 text-xs text-slate-200 leading-relaxed max-h-[55vh] overflow-y-auto pr-1">
+              <li className="flex items-start gap-2">
+                <span className="text-red-400 shrink-0">🔴</span>
+                <span>
+                  <strong>Tư chất UR (Đỏ) &amp; LR (Đa Sắc):</strong> Thêm <strong>3 Cổ Trùng UR</strong> &amp; <strong>3 Linh Thú UR</strong> Chí Tôn với artwork riêng, truyền thuyết, siêu kỹ năng &amp; 6 hiệu ứng 2D 60fps độc quyền (tỉ lệ hiếm 0.5%).
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-amber-300 shrink-0">📖</span>
+                <span>
+                  <strong>Bể Triệu Hồi 29 Đơn Vị (12R • 8SR • 6SSR • 3UR) &amp; Đồ Giám:</strong> Mở khóa lần đầu nhận thưởng Thạch + Vé Quay + 4 mốc sưu tầm; màu viền Kho phân biệt theo tư chất gốc; Hợp Nhất cân bằng 8 phần.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-emerald-300 shrink-0">⚔️</span>
+                <span>
+                  <strong>Đội Hình &amp; Combo Liên Bậc:</strong> Thêm hàng loạt Sát Chiêu <code>UR×UR×SSR</code>, <code>UR×SSR</code>, <code>SSR×SR/R</code>, lọc Bách Khoa Combo 2/3, <strong>Đề Xuất Đội Hình Tự Động</strong>, nút <strong>⚡ Xếp Nhanh</strong> &amp; lưu sẵn <strong>3 Bộ Đội Hình</strong>.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-cyan-300 shrink-0">🍵</span>
+                <span>
+                  <strong>Nuôi Cổ EXP 3 Bậc &amp; Bế Quan 25p/5p:</strong> Thức ăn Sơ/Trung/Cao Cấp, đội hình hưởng ké EXP khi Bế Quan, Chuông Thiền &amp; 5p nghỉ miễn phạt, bắt buộc bật Thiên Nhãn AI (lọc bỏ lon nước/remote).
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="text-purple-300 shrink-0">☯️</span>
+                <span>
+                  <strong>Cốt Truyện &amp; Lôi Đài:</strong> Ngũ Giác Ngũ Hành, chọn đội hình trực tiếp, thua ải chỉ trừ 40% thể lực, 3 nhánh Chính/Trung/Ma ảnh hưởng chương sau, AI chọn mục tiêu thông minh &amp; biết tung Combo!
+                </span>
+              </li>
+            </ul>
+
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  localStorage.setItem('dao_tam_seen_patch_1_0_2', '1');
+                } catch {
+                  // ignore
+                }
+                setShowPatchNotes(false);
+              }}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:brightness-110 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/25 transition"
+            >
+              ✨ Đã Rõ • Vào Tu Luyện!
             </button>
           </div>
         </div>

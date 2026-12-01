@@ -2,7 +2,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
 const GITHUB_REPO = 'anhdangtutien/pomodoro-cultivation';
-const FALLBACK_VERSION = '1.0.0';
+const FALLBACK_VERSION = '1.0.2';
 
 export interface UpdateInfo {
   currentVersion: string;

@@ -258,6 +258,56 @@
   100% { transform: translateX(0); filter: brightness(1); }
 }
 
+/* ========================================================================= */
+/* UR (CRIMSON RED) & LR (PRISMATIC RAINBOW) DIVINE QUALITY STYLES           */
+/* ========================================================================= */
+@keyframes prismaticShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes urPulse {
+  0%, 100% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.55), inset 0 0 8px rgba(248, 113, 113, 0.25); }
+  50% { box-shadow: 0 0 24px rgba(220, 38, 38, 0.9), inset 0 0 14px rgba(252, 165, 165, 0.45); }
+}
+
+.badge-ur-crimson {
+  background: linear-gradient(135deg, #991b1b 0%, #dc2626 48%, #f87171 100%);
+  color: #fff5f5;
+  border: 1px solid rgba(252, 165, 165, 0.8);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.7);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.badge-lr-prismatic {
+  background: linear-gradient(
+    120deg,
+    #ff3b5c 0%,
+    #ffb800 20%,
+    #22e58b 40%,
+    #00d4ff 60%,
+    #a855f7 80%,
+    #ff3b5c 100%
+  );
+  background-size: 260% 260%;
+  animation: prismaticShift 3.2s ease infinite;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.75), 0 0 10px rgba(34, 211, 238, 0.65);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+
+.card-ur-glow {
+  border-color: rgba(239, 68, 68, 0.78) !important;
+  animation: urPulse 2.6s ease-in-out infinite;
+}
+
+.card-lr-glow {
+  border-color: rgba(244, 114, 182, 0.9) !important;
+  box-shadow: 0 0 26px rgba(168, 85, 247, 0.5), 0 0 14px rgba(34, 211, 238, 0.45);
+}
+
 @keyframes arenaShakeHard {
   0%, 100% { transform: translate(0, 0); }
   20% { transform: translate(-7px, 4px); }

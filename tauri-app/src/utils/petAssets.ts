@@ -67,6 +67,52 @@ export function getPetArt(name: string, evolutionStage?: number): ArtAsset {
     lower.includes('thần hóa');
   const evoBoost = isEvolved ? ' brightness(1.14) contrast(1.1) saturate(1.32)' : '';
 
+  // ==================== 3 LINH THÚ UR CHÍ TÔN ====================
+  if (lower.includes('tổ long')) {
+    return {
+      src: '/assets/pet-to-long.jpg',
+      filter: isEvolved ? 'brightness(1.16) saturate(1.38) contrast(1.12)' : undefined,
+    };
+  }
+  if (lower.includes('phượng hoàng') || lower.includes('bất tử')) {
+    return {
+      src: '/assets/pet-phuong-hoang.jpg',
+      filter: isEvolved ? 'brightness(1.16) saturate(1.38) contrast(1.12)' : undefined,
+    };
+  }
+  if (lower.includes('bạch trạch')) {
+    return {
+      src: '/assets/pet-bach-trach.jpg',
+      filter: isEvolved ? 'brightness(1.16) saturate(1.38) contrast(1.12)' : undefined,
+    };
+  }
+
+  // Biến thể đổi màu của các Linh Thú R / SR mới (xào lại artwork R/SR với sắc tố nguyên tố riêng)
+  if (lower.includes('kim giáp') || lower.includes('huyền hùng')) {
+    return { src: '/assets/pet-son-hung.jpg', filter: `sepia(0.45) saturate(2.1) hue-rotate(-10deg) brightness(1.12)${evoBoost}` };
+  }
+  if (lower.includes('tử điện') && lower.includes('loan')) {
+    return { src: '/assets/pet-dai-bang.jpg', filter: `hue-rotate(255deg) saturate(1.45) contrast(1.08)${evoBoost}` };
+  }
+  if (lower.includes('thanh phong') && lower.includes('hồ')) {
+    return { src: '/assets/pet-hoa-ho.jpg', filter: `hue-rotate(115deg) saturate(1.3) brightness(1.06)${evoBoost}` };
+  }
+  if (lower.includes('xích hỏa') && lower.includes('lộc')) {
+    return { src: '/assets/pet-linh-loc.jpg', filter: `hue-rotate(-85deg) saturate(1.6) brightness(1.08)${evoBoost}` };
+  }
+  if (lower.includes('băng sương') && lower.includes('hùng')) {
+    return { src: '/assets/pet-son-hung.jpg', filter: `hue-rotate(175deg) saturate(1.35) brightness(1.14)${evoBoost}` };
+  }
+  if (lower.includes('kim phong') && lower.includes('ưng')) {
+    return { src: '/assets/pet-dai-bang.jpg', filter: `hue-rotate(18deg) saturate(1.5) brightness(1.12)${evoBoost}` };
+  }
+  if (lower.includes('bích ngọc') && lower.includes('quy')) {
+    return { src: '/assets/pet-huyen-quy.jpg', filter: `hue-rotate(-75deg) saturate(1.5) brightness(1.08)${evoBoost}` };
+  }
+  if (lower.includes('huyết nha') && lower.includes('hổ')) {
+    return { src: '/assets/pet-bach-ho.jpg', filter: `hue-rotate(-45deg) sepia(0.35) saturate(2.2) contrast(1.1)${evoBoost}` };
+  }
+
   // Phoenix / Bird types (có ảnh Dạng Tiến Hóa Thần Hóa riêng!)
   if (lower.includes('chu tước')) {
     return isEvolved
@@ -139,6 +185,58 @@ export function getGuArt(name: string, evolutionStage?: number): ArtAsset {
     lower.includes('cổ vương') ||
     lower.includes('tiên cổ');
   const evoBoost = isEvolved ? ' brightness(1.14) contrast(1.1) saturate(1.32)' : '';
+
+  // ==================== 3 CỔ TRÙNG UR CHÍ TÔN ====================
+  if (lower.includes('túc mệnh')) {
+    return {
+      src: '/assets/gu-tuc-menh.jpg',
+      filter: isEvolved ? 'brightness(1.16) saturate(1.38) contrast(1.12)' : undefined,
+    };
+  }
+  if (lower.includes('hỗn độn') || lower.includes('đế hoàng')) {
+    return {
+      src: '/assets/gu-hon-don.jpg',
+      filter: isEvolved ? 'brightness(1.16) saturate(1.38) contrast(1.12)' : undefined,
+    };
+  }
+  if (lower.includes('luân hồi') || lower.includes('vĩnh hằng')) {
+    return {
+      src: '/assets/gu-luan-hoi.jpg',
+      filter: isEvolved ? 'brightness(1.16) saturate(1.38) contrast(1.12)' : undefined,
+    };
+  }
+
+  // Biến thể đổi màu của các Cổ Trùng R / SR / SSR mới (xào lại artwork với sắc tố riêng)
+  if (lower.includes('lôi đình')) {
+    return { src: '/assets/gu-nguyet-quang.jpg', filter: `hue-rotate(80deg) saturate(1.7) brightness(1.15) contrast(1.12)${evoBoost}` };
+  }
+  if (lower.includes('kim cang')) {
+    return { src: '/assets/gu-thiet-bi.jpg', filter: `sepia(0.55) saturate(2.3) hue-rotate(-5deg) brightness(1.16)${evoBoost}` };
+  }
+  if (lower.includes('hàn sương') && lower.includes('điệp')) {
+    return { src: '/assets/gu-huyet-lien.jpg', filter: `hue-rotate(195deg) saturate(1.35) brightness(1.14)${evoBoost}` };
+  }
+  if (lower.includes('xích viêm')) {
+    return { src: '/assets/gu-huyet-lien.jpg', filter: `hue-rotate(24deg) saturate(1.65) brightness(1.12)${evoBoost}` };
+  }
+  if (lower.includes('thanh phong') && lower.includes('dực')) {
+    return { src: '/assets/gu-nguyet-quang.jpg', filter: `hue-rotate(-55deg) saturate(1.4) brightness(1.1)${evoBoost}` };
+  }
+  if (lower.includes('băng châm')) {
+    return { src: '/assets/gu-doc-xa.jpg', filter: `hue-rotate(95deg) saturate(1.35) brightness(1.15)${evoBoost}` };
+  }
+  if (lower.includes('thạch bì')) {
+    return { src: '/assets/gu-thiet-bi.jpg', filter: `hue-rotate(-25deg) saturate(0.85) brightness(0.95) contrast(1.15)${evoBoost}` };
+  }
+  if (lower.includes('mộc linh') && lower.includes('dưỡng')) {
+    return { src: '/assets/gu-tuu-trung.jpg', filter: `hue-rotate(55deg) saturate(1.45) brightness(1.08)${evoBoost}` };
+  }
+  if (lower.includes('hắc vụ')) {
+    return { src: '/assets/gu-doc-xa.jpg', filter: `hue-rotate(165deg) saturate(1.4) brightness(0.85) contrast(1.2)${evoBoost}` };
+  }
+  if (lower.includes('kim nhận')) {
+    return { src: '/assets/gu-nguyet-quang.jpg', filter: `sepia(0.6) saturate(2.2) hue-rotate(5deg) brightness(1.16)${evoBoost}` };
+  }
 
   if (lower.includes('xuân thu')) {
     return isEvolved

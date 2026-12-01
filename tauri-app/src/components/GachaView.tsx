@@ -6,7 +6,8 @@ import { getUnitSkillKit, getUnitVfxTheme, getUnitFiveElement } from '../data/co
 import { AnimatedUnitSprite } from './AnimatedUnitSprite';
 import { BattleVfxCanvas, VfxBurstEvent, resolveUnitVfxStyle } from './BattleVfxCanvas';
 import { sfx } from '../utils/soundEngine';
-import { Sparkles, Diamond, Coins, Star, Eye, Zap, Swords } from 'lucide-react';
+import { CurrencyIcon } from './XianxiaIcons';
+import { Sparkles, Star, Eye, Zap, Swords } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 interface GachaViewProps {
@@ -29,14 +30,18 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
   const isNguThu = profile.faction === 'NguThu';
   const ssrShowcase = isNguThu
-    ? PET_POOL.filter((p) => p.rarity === 'SSR').map((p) => ({
+    ? PET_POOL.filter((p) => p.rarity === 'UR' || p.rarity === 'SSR').map((p) => ({
         name: p.name,
         subtitle: p.skill_name,
+        rarity: p.rarity,
+        lore: p.lore,
         art: getPetArt(p.name),
       }))
-    : GU_POOL.filter((g) => g.rarity === 'SSR').map((g) => ({
+    : GU_POOL.filter((g) => g.rarity === 'UR' || g.rarity === 'SSR').map((g) => ({
         name: g.name,
         subtitle: g.skill_name,
+        rarity: g.rarity,
+        lore: g.lore,
         art: getGuArt(g.name),
       }));
 
@@ -134,8 +139,18 @@ export const GachaView: React.FC<GachaViewProps> = ({
       setLastResults(rewards);
       setIsRolling(false);
 
+      const hasUR = rewards.some((r) => r.rarity === 'UR' || r.rarity === 'LR');
       const hasSSR = rewards.some((r) => r.rarity === 'SSR');
-      if (hasSSR) {
+      if (hasUR) {
+        sfx.playUltimate();
+        confetti({
+          particleCount: 280,
+          spread: 120,
+          origin: { y: 0.4 },
+          colors: ['#ef4444', '#dc2626', '#fbbf24', '#ffffff', '#f472b6'],
+        });
+        addToast('🔥🔴 THIÊN ĐỊA BIẾN SẮC! Chúc mừng đạo hữu triệu hồi được CỔ TRÙNG CHÍ TÔN UR (Tỉ lệ siêu hiếm 0.8%)!');
+      } else if (hasSSR) {
         confetti({ particleCount: 200, spread: 100, origin: { y: 0.45 } });
         addToast('🌟 KINH THIÊN ĐỘNG ĐỊA! Chúc mừng đạo hữu triệu hồi được phẩm chất SSR!');
       } else {
@@ -222,8 +237,8 @@ export const GachaView: React.FC<GachaViewProps> = ({
             </h2>
             <p className="text-xs text-slate-300 max-w-xl">
               {isNguThu
-                ? `Bể Triệu Hồi gồm ${PET_POOL.length} Linh Thú (6 SSR • 6 SR • 6 R): Chu Tước, Thanh Long, Cửu Vĩ Thiên Hồ, Hỏa Kỳ Lân, Kim Sí Đại Bằng, Ứng Long...`
-                : `Bể Triệu Hồi gồm ${GU_POOL.length} Cổ Trùng (5 SSR • 6 SR • 5 R): Xuân Thu Thiền, Toàn Lực Dĩ Phó Cổ, Băng Phách Tiên Cốt Cổ, Hồng Liên Huyết Lệ Cổ...`}
+                ? `Bể Triệu Hồi gồm ${PET_POOL.length} Linh Thú (3 UR Chí Tôn • 6 SSR • 8 SR • 12 R): Thái Cổ Tổ Long, Bất Tử Phượng Hoàng, Hỗn Độn Bạch Trạch, Chu Tước, Thanh Long...`
+                : `Bể Triệu Hồi gồm ${GU_POOL.length} Cổ Trùng (3 UR Chí Tôn • 6 SSR • 8 SR • 12 R): Túc Mệnh Tiên Cổ, Hỗn Độn Đế Hoàng Cổ, Vĩnh Hằng Luân Hồi Cổ, Xuân Thu Thiền...`}
             </p>
           </div>
 
@@ -236,11 +251,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 <span className="font-mono font-black text-amber-300 text-sm">{freeTickets}</span>
               </div>
               <div className="px-3.5 py-1.5 rounded-xl bg-black/50 border border-slate-800 flex items-center gap-2 text-xs">
-                {isNguThu ? (
-                  <Diamond className="w-4 h-4 text-cyan-400" />
-                ) : (
-                  <Coins className="w-4 h-4 text-amber-400" />
-                )}
+                <CurrencyIcon faction={profile.faction} className="w-4 h-4 shrink-0" />
                 <span className="text-slate-400">{currencyLabel}:</span>
                 <span className="font-mono font-bold text-white text-sm">{currency}</span>
               </div>
@@ -291,14 +302,14 @@ export const GachaView: React.FC<GachaViewProps> = ({
             </span>
           </button>
 
-          <span className="text-[11px] text-slate-500 ml-auto">
-            Tỉ lệ: SSR 6% • SR 24% • R 70%
+          <span className="text-[11px] text-slate-400 ml-auto">
+            Tỉ lệ: UR 0.5% (Siêu Hiếm) • SSR 4% • SR 20% • R 75.5%
           </span>
         </div>
       </div>
 
       {/* ================================================================= */}
-      {/* SÂN KHẤU XEM THỬ CHIÊU THỨC & ULTI 60FPS CỦA CÁC SSR              */}
+      {/* SÂN KHẤU XEM THỬ CHIÊU THỨC & ULTI 60FPS CỦA CÁC UR / SSR         */}
       {/* ================================================================= */}
       {activePreview && previewKit && (
         <div className="rounded-2xl border border-amber-500/35 bg-gradient-to-br from-[#0a131a] via-[#0c1018] to-[#120d16] p-4 space-y-3 shadow-xl">
@@ -306,10 +317,10 @@ export const GachaView: React.FC<GachaViewProps> = ({
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
                 <Eye className="w-4 h-4 text-amber-400" />
-                Xem Thử Hiệu Ứng Tấn Công & Đại Chiêu SSR (60FPS Preview)
+                Xem Thử Hiệu Ứng Tấn Công Độc Quyền UR / SSR & Truyền Thuyết (60FPS)
               </h3>
               <p className="text-[11px] text-slate-400">
-                Chọn bất kỳ {isNguThu ? 'Linh Thú SSR' : 'Cổ Trùng SSR'} nào bên dưới để xem trước animation & hiệu ứng 2D!
+                Chọn bất kỳ {isNguThu ? 'Linh Thú UR (Đỏ) hoặc SSR' : 'Cổ Trùng UR (Đỏ) hoặc SSR'} nào bên dưới để xem trước hiệu ứng tấn công đặc biệt & đọc truyền thuyết!
               </p>
             </div>
             <button
@@ -321,7 +332,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
             </button>
           </div>
 
-          {/* Thanh chọn nhanh các SSR */}
+          {/* Thanh chọn nhanh các UR & SSR */}
           <div className="flex flex-wrap gap-2">
             {ssrShowcase.map((u, idx) => (
               <button
@@ -333,7 +344,11 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 }}
                 className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-2 transition ${
                   previewIdx === idx && showPreviewStage
-                    ? 'border-amber-400 bg-amber-500/25 text-amber-100 shadow'
+                    ? u.rarity === 'UR'
+                      ? 'border-red-400 bg-red-600/30 text-red-100 shadow-lg shadow-red-500/25'
+                      : 'border-amber-400 bg-amber-500/25 text-amber-100 shadow'
+                    : u.rarity === 'UR'
+                    ? 'border-red-500/55 bg-red-950/35 text-red-200 hover:border-red-400'
                     : 'border-slate-800 bg-black/45 text-slate-300 hover:border-amber-500/40'
                 }`}
               >
@@ -343,10 +358,24 @@ export const GachaView: React.FC<GachaViewProps> = ({
                   alt={u.name}
                   className="w-6 h-6 rounded-md object-cover"
                 />
+                {u.rarity === 'UR' && (
+                  <span className="badge-ur-crimson text-[9px] font-black px-1.5 py-0.5 rounded">UR</span>
+                )}
                 <span>{u.name}</span>
               </button>
             ))}
           </div>
+
+          {activePreview.lore && (
+            <div className="rounded-xl border border-red-500/40 bg-gradient-to-r from-red-950/50 via-rose-950/30 to-amber-950/25 px-3.5 py-2.5">
+              <div className="text-[10px] font-black uppercase tracking-wider text-red-300 mb-0.5">
+                📖 Truyền Thuyết {isNguThu ? 'Thái Cổ Thần Thú UR' : 'Cổ Trùng Chí Tôn UR'} — {activePreview.name}
+              </div>
+              <p className="text-[11px] text-rose-100/90 leading-relaxed italic">
+                "{activePreview.lore}"
+              </p>
+            </div>
+          )}
 
           {/* Mini-Arena World Art + 60fps Canvas VFX */}
           {showPreviewStage && (
@@ -478,7 +507,11 @@ export const GachaView: React.FC<GachaViewProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
             {lastResults.map((item) => {
               const cardStyle =
-                item.rarity === 'SSR'
+                item.rarity === 'LR'
+                  ? 'card-lr-glow bg-gradient-to-b from-fuchsia-950/70 via-cyan-950/50 to-black'
+                  : item.rarity === 'UR'
+                  ? 'card-ur-glow bg-gradient-to-b from-red-950/80 via-rose-950/50 to-black'
+                  : item.rarity === 'SSR'
                   ? 'border-amber-400 bg-gradient-to-b from-amber-950/60 to-black shadow-lg shadow-amber-500/20'
                   : item.rarity === 'SR'
                   ? 'border-purple-500/70 bg-gradient-to-b from-purple-950/50 to-black'
@@ -491,7 +524,11 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 >
                   <span
                     className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                      item.rarity === 'SSR'
+                      item.rarity === 'LR'
+                        ? 'badge-lr-prismatic'
+                        : item.rarity === 'UR'
+                        ? 'badge-ur-crimson'
+                        : item.rarity === 'SSR'
                         ? 'bg-amber-400 text-slate-950'
                         : item.rarity === 'SR'
                         ? 'bg-purple-600 text-white'

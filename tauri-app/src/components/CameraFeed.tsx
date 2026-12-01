@@ -16,15 +16,20 @@ import '@tensorflow/tfjs';
 interface CameraFeedProps {
   status: AiFocusStatus;
   onStatusChange: (status: AiFocusStatus) => void;
+  onCameraReadyChange?: (ready: boolean) => void;
 }
 
-export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }) => {
+export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange, onCameraReadyChange }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const missingPersonFramesRef = useRef<number>(0);
+  const phoneConfirmFramesRef = useRef<number>(0);
+  const phoneHoldFramesRef = useRef<number>(0);
 
   const [hasCamera, setHasCamera] = useState<boolean>(false);
   const [cameraActive, setCameraActive] = useState<boolean>(true);
+  const [highSensitivity, setHighSensitivity] = useState<boolean>(true);
   const [modelLoading, setModelLoading] = useState<boolean>(true);
   const [model, setModel] = useState<cocoSsd.ObjectDetection | null>(null);
   const [phoneConfidence, setPhoneConfidence] = useState<number>(0);
@@ -50,13 +55,18 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
     };
   }, []);
 
-  // 2. Mở Camera Webcam
+  // Báo trạng thái Camera đang bật & có tín hiệu về App để bắt buộc bật Cam khi Bế Quan Pomodoro
+  useEffect(() => {
+    onCameraReadyChange?.(cameraActive && hasCamera);
+  }, [cameraActive, hasCamera, onCameraReadyChange]);
+
+  // 2. Mở Camera Webcam (640x480 nét hơn để nhận diện điện thoại chính xác hơn)
   useEffect(() => {
     let stream: MediaStream | null = null;
     if (cameraActive) {
       navigator.mediaDevices
         ?.getUserMedia({
-          video: { width: 480, height: 360, facingMode: 'user' },
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
         })
         .then((s) => {
           stream = s;
@@ -77,22 +87,54 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
     };
   }, [cameraActive]);
 
-  // 3. Vòng lặp nhận diện vật thể thời gian thực (Điện thoại & Người ngồi tại ghế)
+  // 3. Vòng lặp nhận diện vật thể thời gian thực (tăng sáng/tương phản + hạ minScore + bắt cả 'cell phone' & 'remote')
   useEffect(() => {
     if (!model || !cameraActive || !hasCamera) return;
 
     let animFrame: number;
     let lastDetect = 0;
 
+    // CHỈ bắt đúng nhãn 'cell phone' (bỏ 'remote' & lọc bỏ vật thể trùng khung với chai/lon nước/cốc!)
+    const phoneThreshold = highSensitivity ? 0.32 : 0.44;
+
+    const computeIoU = (
+      a: [number, number, number, number],
+      b: [number, number, number, number]
+    ): number => {
+      const x1 = Math.max(a[0], b[0]);
+      const y1 = Math.max(a[1], b[1]);
+      const x2 = Math.min(a[0] + a[2], b[0] + b[2]);
+      const y2 = Math.min(a[1] + a[3], b[1] + b[3]);
+      const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+      const union = a[2] * a[3] + b[2] * b[3] - inter;
+      return union > 0 ? inter / union : 0;
+    };
+
     const detectFrame = async (timestamp: number) => {
-      // Quét mỗi 250ms để tiết kiệm CPU và chạy mượt
-      if (timestamp - lastDetect > 250 && videoRef.current && videoRef.current.readyState === 4) {
+      // Quét mỗi 180ms để phản hồi nhanh và mượt
+      if (timestamp - lastDetect > 180 && videoRef.current && videoRef.current.readyState === 4) {
         lastDetect = timestamp;
         try {
-          const predictions = await model.detect(videoRef.current);
+          const video = videoRef.current;
+          // Tạo khung hình offscreen tăng nhẹ độ sáng & tương phản giúp AI nhìn rõ trong phòng tối
+          if (!offscreenCanvasRef.current) {
+            offscreenCanvasRef.current = document.createElement('canvas');
+          }
+          const off = offscreenCanvasRef.current;
+          off.width = video.videoWidth || 640;
+          off.height = video.videoHeight || 480;
+          const offCtx = off.getContext('2d');
+          let detectSource: HTMLVideoElement | HTMLCanvasElement = video;
+          if (offCtx) {
+            offCtx.filter = 'brightness(1.22) contrast(1.18)';
+            offCtx.drawImage(video, 0, 0, off.width, off.height);
+            detectSource = off;
+          }
+
+          // Truyền minScore = 0.25 để bắt được điện thoại thật nhưng hạn chế nhiễu
+          const predictions = await model.detect(detectSource, 20, 0.25);
 
           const canvas = canvasRef.current;
-          const video = videoRef.current;
           if (canvas && video) {
             canvas.width = video.videoWidth;
             canvas.height = video.videoHeight;
@@ -104,12 +146,30 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
               let personFound = false;
               let bestPhoneScore = 0;
 
+              // Thu thập các vật thể dễ gây nhầm (lon nước / chai / cốc / remote / sách) để loại trừ trùng khung!
+              const nonPhoneBoxes = predictions.filter(
+                (p) =>
+                  (p.class === 'bottle' ||
+                    p.class === 'cup' ||
+                    p.class === 'wine glass' ||
+                    p.class === 'remote' ||
+                    p.class === 'book') &&
+                  p.score >= 0.28
+              );
+
               for (const pred of predictions) {
-                if (pred.class === 'person' && pred.score > 0.4) {
+                if (pred.class === 'person' && pred.score > 0.35) {
                   personFound = true;
                 }
 
-                if (pred.class === 'cell phone' && pred.score > 0.45) {
+                if (pred.class === 'cell phone' && pred.score >= phoneThreshold) {
+                  // Nếu khung này trùng mạnh (IoU > 0.35) với lon nước / cốc / remote có điểm tương đương -> bỏ qua!
+                  const overlapsNonPhone = nonPhoneBoxes.some(
+                    (np) =>
+                      computeIoU(pred.bbox, np.bbox) > 0.35 && np.score >= pred.score * 0.75
+                  );
+                  if (overlapsNonPhone) continue;
+
                   phoneFound = true;
                   bestPhoneScore = Math.max(bestPhoneScore, pred.score);
 
@@ -118,12 +178,12 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
                   ctx.lineWidth = 3;
                   ctx.strokeRect(x, y, width, height);
 
-                  ctx.fillStyle = 'rgba(239, 68, 68, 0.85)';
-                  ctx.fillRect(x, Math.max(0, y - 24), 160, 24);
+                  ctx.fillStyle = 'rgba(239, 68, 68, 0.88)';
+                  ctx.fillRect(x, Math.max(0, y - 24), 175, 24);
                   ctx.fillStyle = '#ffffff';
                   ctx.font = 'bold 12px sans-serif';
                   ctx.fillText(
-                    `TÂM MA: ${(pred.score * 100).toFixed(0)}%`,
+                    `📱 TÂM MA: ${(pred.score * 100).toFixed(0)}%`,
                     x + 6,
                     Math.max(16, y - 7)
                   );
@@ -132,16 +192,27 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
 
               if (phoneFound) {
                 missingPersonFramesRef.current = 0;
-                setPhoneConfidence(bestPhoneScore);
+                phoneConfirmFramesRef.current += 1;
+                // Cần 2 frame liên tiếp (~0.36s) xác nhận đúng điện thoại mới báo Tâm Ma (loại bỏ nhận nhầm thoáng qua!)
+                if (phoneConfirmFramesRef.current >= 2) {
+                  phoneHoldFramesRef.current = 3;
+                  setPhoneConfidence(bestPhoneScore);
+                  onStatusChange('TamMaXamNhap');
+                }
+              } else if (phoneHoldFramesRef.current > 0) {
+                phoneConfirmFramesRef.current = 0;
+                phoneHoldFramesRef.current -= 1;
                 onStatusChange('TamMaXamNhap');
               } else if (!personFound) {
+                phoneConfirmFramesRef.current = 0;
                 setPhoneConfidence(0);
                 missingPersonFramesRef.current += 1;
-                // Cần 3 frame liên tiếp (~0.75s) không thấy người mới tính là Rời Ghế để tránh giật
-                if (missingPersonFramesRef.current >= 3) {
+                // Cần 4 frame liên tiếp (~0.75s) không thấy người mới tính là Rời Ghế để tránh giật
+                if (missingPersonFramesRef.current >= 4) {
                   onStatusChange('LyKhaiViTri');
                 }
               } else {
+                phoneConfirmFramesRef.current = 0;
                 missingPersonFramesRef.current = 0;
                 setPhoneConfidence(0);
                 onStatusChange('NhapDinh');
@@ -158,7 +229,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
 
     animFrame = requestAnimationFrame(detectFrame);
     return () => cancelAnimationFrame(animFrame);
-  }, [model, cameraActive, hasCamera, onStatusChange]);
+  }, [model, cameraActive, hasCamera, highSensitivity, onStatusChange]);
 
   const isTamMa = status === 'TamMaXamNhap';
   const isAway = status === 'LyKhaiViTri';
@@ -242,6 +313,19 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ status, onStatusChange }
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               <span>TRỰC TIẾP</span>
             </div>
+            {/* Nút chỉnh độ nhạy đặt gọn góc trên phải khung video (không che tiêu đề Thiên Nhãn AI) */}
+            <button
+              type="button"
+              onClick={() => setHighSensitivity((v) => !v)}
+              className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold border backdrop-blur-sm transition ${
+                highSensitivity
+                  ? 'bg-amber-950/80 border-amber-400/60 text-amber-200'
+                  : 'bg-black/70 border-slate-600 text-slate-300'
+              }`}
+              title="Đổi độ nhạy nhận diện điện thoại (chỉ bắt cell phone, lọc lon nước & remote)"
+            >
+              {highSensitivity ? '⚡ Nhạy Cao' : '⚖️ Cân Bằng'}
+            </button>
           </>
         ) : (
           <div className="text-center p-5 space-y-2">
