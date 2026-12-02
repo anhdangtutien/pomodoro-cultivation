@@ -8,6 +8,7 @@ import {
   GachaReward,
 } from './types';
 import { AuthScreen } from './components/AuthScreen';
+import { WebLandingPage } from './components/WebLandingPage';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { SanctuaryHome } from './components/SanctuaryHome';
 import { CameraFeed } from './components/CameraFeed';
@@ -171,6 +172,20 @@ export function App() {
     isSupabaseConfigured() ? 'synced' : 'local'
   );
 
+  const isDesktopTauri =
+    typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  const [showWebLanding, setShowWebLanding] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    if ('__TAURI_INTERNALS__' in window) return false;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('play') === '1') return false;
+    } catch {
+      // ignore
+    }
+    return true;
+  });
+
   // null = Đang ở Động Phủ Mặc Định (Home)
   const [activeModal, setActiveModal] = useState<ModalId>(null);
   const [aiStatus, setAiStatus] = useState<AiFocusStatus>('NhapDinh');
@@ -274,64 +289,79 @@ export function App() {
     setActiveModal(null);
   };
 
+  if (showWebLanding) {
+    return <WebLandingPage onPlayWeb={() => setShowWebLanding(false)} />;
+  }
+
   if (!account || !hasEnteredGame) {
     return (
-      <AuthScreen
-        loggedInAccount={account}
-        onLoginSuccess={(acc) => {
-          setAccount(acc);
-          setHasEnteredGame(false); // Chuyển sang Màn Hình Chờ (Chọn Server + Bắt Đầu)
-        }}
-        onStartGame={async (serverName) => {
-          setCurrentServer(serverName);
-          if (account) {
-            const baseSub = account.authSubject || `local:${account.username.toLowerCase()}`;
-            const serverSubject = buildServerSubject(baseSub, serverName);
-            const serverCode = getServerCode(serverName);
+      <div className="relative">
+        {!isDesktopTauri && (
+          <button
+            type="button"
+            onClick={() => setShowWebLanding(true)}
+            className="fixed top-4 left-4 z-50 px-3.5 py-2 rounded-xl bg-black/75 hover:bg-black/90 border border-amber-400/45 text-amber-200 text-xs font-bold backdrop-blur-md shadow-lg transition cursor-pointer"
+          >
+            🌐 Trang Chủ &amp; Tải Game
+          </button>
+        )}
+        <AuthScreen
+          loggedInAccount={account}
+          onLoginSuccess={(acc) => {
+            setAccount(acc);
+            setHasEnteredGame(false); // Chuyển sang Màn Hình Chờ (Chọn Server + Bắt Đầu)
+          }}
+          onStartGame={async (serverName) => {
+            setCurrentServer(serverName);
+            if (account) {
+              const baseSub = account.authSubject || `local:${account.username.toLowerCase()}`;
+              const serverSubject = buildServerSubject(baseSub, serverName);
+              const serverCode = getServerCode(serverName);
 
-            // 1. Kiểm tra bản lưu riêng của Server này (Local & Supabase Cloud)
-            const localServerAcc = loadLocalAccountForServer(account.username, serverName);
-            const cloudServerAcc = isSupabaseConfigured()
-              ? await loadAccountFromSupabase(serverSubject)
-              : null;
+              // 1. Kiểm tra bản lưu riêng của Server này (Local & Supabase Cloud)
+              const localServerAcc = loadLocalAccountForServer(account.username, serverName);
+              const cloudServerAcc = isSupabaseConfigured()
+                ? await loadAccountFromSupabase(serverSubject)
+                : null;
 
-            if (cloudServerAcc) {
-              const mergedAcc: UserAccount = {
-                ...cloudServerAcc,
-                password: account.password,
-                authSubject: serverSubject,
-                profile: { ...cloudServerAcc.profile, server_id: serverCode },
-              };
-              setAccount(mergedAcc);
-            } else if (localServerAcc) {
-              setAccount({
-                ...localServerAcc,
-                authSubject: serverSubject,
-                profile: { ...localServerAcc.profile, server_id: serverCode },
-              });
-            } else {
-              // Server mới chưa có nhân vật -> tạo tài khoản/nhân vật hoàn toàn mới cho Server này!
-              const freshProfile = createEmptyProfile(account.username, 'NguThu');
-              freshProfile.server_id = serverCode;
-              const freshAcc: UserAccount = {
-                username: account.username,
-                password: account.password,
-                authSubject: serverSubject,
-                authProvider: account.authProvider,
-                onboardingStep: 'role',
-                profile: freshProfile,
-                gachaPity: 0,
-              };
-              saveUserAccount(freshAcc, serverName);
-              setAccount(freshAcc);
+              if (cloudServerAcc) {
+                const mergedAcc: UserAccount = {
+                  ...cloudServerAcc,
+                  password: account.password,
+                  authSubject: serverSubject,
+                  profile: { ...cloudServerAcc.profile, server_id: serverCode },
+                };
+                setAccount(mergedAcc);
+              } else if (localServerAcc) {
+                setAccount({
+                  ...localServerAcc,
+                  authSubject: serverSubject,
+                  profile: { ...localServerAcc.profile, server_id: serverCode },
+                });
+              } else {
+                // Server mới chưa có nhân vật -> tạo tài khoản/nhân vật hoàn toàn mới cho Server này!
+                const freshProfile = createEmptyProfile(account.username, 'NguThu');
+                freshProfile.server_id = serverCode;
+                const freshAcc: UserAccount = {
+                  username: account.username,
+                  password: account.password,
+                  authSubject: serverSubject,
+                  authProvider: account.authProvider,
+                  onboardingStep: 'role',
+                  profile: freshProfile,
+                  gachaPity: 0,
+                };
+                saveUserAccount(freshAcc, serverName);
+                setAccount(freshAcc);
+              }
             }
-          }
-          setHasEnteredGame(true);
-          setActiveModal(null);
-          addToast(`Chào mừng đạo hữu bước vào [${serverName}]! (Tài khoản độc lập theo Server)`);
-        }}
-        onLogout={handleLogout}
-      />
+            setHasEnteredGame(true);
+            setActiveModal(null);
+            addToast(`Chào mừng đạo hữu bước vào [${serverName}]! (Tài khoản độc lập theo Server)`);
+          }}
+          onLogout={handleLogout}
+        />
+      </div>
     );
   }
 
