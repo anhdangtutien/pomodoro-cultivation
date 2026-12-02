@@ -108,6 +108,24 @@ export const GachaView: React.FC<GachaViewProps> = ({
   const currencyLabel = isNguThu ? 'Linh Thạch' : 'Nguyên Thạch';
   const freeTickets = profile.free_gacha_tickets || 0;
 
+  const handleBuyTickets = (qty: number, cost: number) => {
+    if (currency < cost) {
+      addToast(`⚠️ Không đủ ${currencyLabel}! Cần ${cost} ${currencyLabel} để mua ${qty} Vé Triệu Hồi.`);
+      return;
+    }
+    setProfile((prev) => {
+      const inv = { ...prev.inventory };
+      if (prev.faction === 'NguThu') inv.linh_thach = Math.max(0, inv.linh_thach - cost);
+      else inv.nguyen_thach = Math.max(0, inv.nguyen_thach - cost);
+      return {
+        ...prev,
+        inventory: inv,
+        free_gacha_tickets: (prev.free_gacha_tickets || 0) + qty,
+      };
+    });
+    addToast(`🎟️ Đã mua thành công +${qty} Vé Triệu Hồi (-${cost} ${currencyLabel})!`);
+  };
+
   const getMaxSlots = (): number => {
     if (isNguThu) {
       const r = JSON.stringify(profile.nguthu_realm);
@@ -306,6 +324,39 @@ export const GachaView: React.FC<GachaViewProps> = ({
             Tỉ lệ: UR 0.5% (Siêu Hiếm) • SSR 4% • SR 20% • R 75.5%
           </span>
         </div>
+
+        {/* Đổi Linh Thạch / Nguyên Thạch lấy Vé Triệu Hồi */}
+        <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 relative z-10">
+          <span className="text-[11px] font-bold text-amber-200 flex items-center gap-1.5">
+            🎟️ Đổi {currencyLabel} lấy Vé Triệu Hồi:
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleBuyTickets(1, 100)}
+              disabled={isRolling || currency < 100}
+              className="px-3 py-1.5 rounded-lg bg-black/55 hover:bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-bold disabled:opacity-40 transition"
+            >
+              Mua 1 Vé (100 {currencyLabel})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleBuyTickets(5, 475)}
+              disabled={isRolling || currency < 475}
+              className="px-3 py-1.5 rounded-lg bg-black/55 hover:bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-bold disabled:opacity-40 transition"
+            >
+              Mua 5 Vé (475 {currencyLabel})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleBuyTickets(10, 900)}
+              disabled={isRolling || currency < 900}
+              className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/60 text-amber-100 text-[11px] font-extrabold disabled:opacity-40 transition"
+            >
+              Mua 10 Vé (900 {currencyLabel} • -10%)
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* ================================================================= */}
@@ -317,7 +368,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
                 <Eye className="w-4 h-4 text-amber-400" />
-                Xem Thử Hiệu Ứng Tấn Công Độc Quyền UR / SSR & Truyền Thuyết (60FPS)
+                Xem Thử Hiệu Ứng Tấn Công Độc Quyền UR / SSR & Truyền Thuyết
               </h3>
               <p className="text-[11px] text-slate-400">
                 Chọn bất kỳ {isNguThu ? 'Linh Thú UR (Đỏ) hoặc SSR' : 'Cổ Trùng UR (Đỏ) hoặc SSR'} nào bên dưới để xem trước hiệu ứng tấn công đặc biệt & đọc truyền thuyết!
@@ -367,11 +418,33 @@ export const GachaView: React.FC<GachaViewProps> = ({
           </div>
 
           {activePreview.lore && (
-            <div className="rounded-xl border border-red-500/40 bg-gradient-to-r from-red-950/50 via-rose-950/30 to-amber-950/25 px-3.5 py-2.5">
-              <div className="text-[10px] font-black uppercase tracking-wider text-red-300 mb-0.5">
-                📖 Truyền Thuyết {isNguThu ? 'Thái Cổ Thần Thú UR' : 'Cổ Trùng Chí Tôn UR'} — {activePreview.name}
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 ${
+                activePreview.rarity === 'UR'
+                  ? 'border-red-500/40 bg-gradient-to-r from-red-950/50 via-rose-950/30 to-amber-950/25'
+                  : 'border-amber-500/40 bg-gradient-to-r from-amber-950/45 via-yellow-950/25 to-slate-950/40'
+              }`}
+            >
+              <div
+                className={`text-[10px] font-black uppercase tracking-wider mb-0.5 ${
+                  activePreview.rarity === 'UR' ? 'text-red-300' : 'text-amber-300'
+                }`}
+              >
+                📖 Truyền Thuyết{' '}
+                {activePreview.rarity === 'UR'
+                  ? isNguThu
+                    ? 'Thái Cổ Thần Thú UR'
+                    : 'Cổ Trùng Chí Tôn UR'
+                  : isNguThu
+                  ? 'Linh Thú SSR'
+                  : 'Cổ Trùng SSR'}{' '}
+                — {activePreview.name}
               </div>
-              <p className="text-[11px] text-rose-100/90 leading-relaxed italic">
+              <p
+                className={`text-[11px] leading-relaxed italic ${
+                  activePreview.rarity === 'UR' ? 'text-rose-100/90' : 'text-amber-100/90'
+                }`}
+              >
                 "{activePreview.lore}"
               </p>
             </div>
@@ -437,8 +510,14 @@ export const GachaView: React.FC<GachaViewProps> = ({
                     size="md"
                     state={previewDash ? 'attack' : 'idle'}
                   />
-                  <span className="mt-1 px-2.5 py-0.5 rounded-full bg-black/80 border border-amber-400/50 text-[10px] font-bold text-amber-200">
-                    {activePreview.name} (SSR)
+                  <span
+                    className={`mt-1 px-2.5 py-0.5 rounded-full bg-black/80 border text-[10px] font-bold ${
+                      activePreview.rarity === 'UR'
+                        ? 'border-red-500/70 text-red-200'
+                        : 'border-amber-400/50 text-amber-200'
+                    }`}
+                  >
+                    {activePreview.name} ({activePreview.rarity})
                   </span>
                 </div>
 

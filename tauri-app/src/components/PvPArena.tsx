@@ -4,6 +4,7 @@ import { getPetArt, getGuArt } from '../utils/petAssets';
 import { TopDownBossArena, CustomEnemySpec } from './TopDownBossArena';
 import { StoryBoss } from '../data/storyEngine';
 import { resolveTeamCombo } from '../data/combatSkills';
+import { getTodayAutoBattleCharges, consumeAutoBattleCharge } from '../data/realmSystem';
 import { Swords, Trophy, Flame, Shield, Sparkles } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -138,10 +139,14 @@ export const PvPArena: React.FC<PvPArenaProps> = ({ profile, setProfile, addToas
   const isNguThu = profile.faction === 'NguThu';
   const currencyLabel = isNguThu ? 'Linh Thạch' : 'Nguyên Thạch';
 
-  // Đội hình 3 đơn vị hiện tại của người chơi
-  const playerUnitNames = isNguThu
-    ? profile.active_pets.slice(0, 3).map((p) => p.name || p.species)
-    : profile.active_gus.slice(0, 3).map((g) => g.name);
+  // Đội hình 4 đơn vị ra sân + 1 Trận Vị Phụ Trợ của người chơi
+  const onFieldNames = isNguThu
+    ? profile.active_pets.slice(0, 4).map((p) => p.name || p.species)
+    : profile.active_gus.slice(0, 4).map((g) => g.name);
+  const assistName = isNguThu
+    ? profile.assist_pet?.name || profile.assist_pet?.species
+    : profile.assist_gu?.name;
+  const playerUnitNames = assistName ? [...onFieldNames, assistName] : onFieldNames;
   const activeCombo = resolveTeamCombo(playerUnitNames, profile.faction);
 
   // Độ khó Lôi Đài tăng mạnh & thử thách hơn sau mỗi lần khiêu chiến thành công
@@ -235,6 +240,15 @@ export const PvPArena: React.FC<PvPArenaProps> = ({ profile, setProfile, addToas
         arenaBadge={`LÔI ĐÀI CẤP ${challengeTier + 1} • VS ${activeRival.ownerName.toUpperCase()}`}
         victoryTitle={`🏆 LUẬN ĐẠO TOÀN THẮNG!`}
         victorySubtitle={`+${activeRival.rewardElo} ELO • +${Math.round(activeRival.rewardStones * rewardScale)} ${currencyLabel} • Lần sau đối thủ sẽ mạnh hơn!`}
+        onConsumeAutoBattle={() => {
+          const tk = new Date().toISOString().slice(0, 10);
+          if (getTodayAutoBattleCharges(profile, tk) <= 0) {
+            addToast('⚠️ Đã hết lượt AI Tự Đánh hôm nay! Hãy tự đánh tay hoặc học 25p nhận +2 lượt!');
+            return false;
+          }
+          setProfile((prev) => consumeAutoBattleCharge(prev, tk) || prev);
+          return true;
+        }}
         onVictory={() => handleVictory(activeRival)}
         onDefeat={() => handleDefeat(activeRival)}
         onExit={() => setActiveRival(null)}

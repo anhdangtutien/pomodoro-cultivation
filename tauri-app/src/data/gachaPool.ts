@@ -118,6 +118,7 @@ export const PET_POOL: PetTemplate[] = [
     spd: 40,
     skill_name: 'Niết Bàn Phần Thiên',
     skill_description: 'Hỏa diễm thánh khiết thiêu rụi toàn bộ tâm ma',
+    lore: 'Trấn giữ Nam Phương Ly Hỏa Giới, Chu Tước Thánh Điểu mang đôi cánh rực cháy ánh lửa tinh khiết đốt sạch tà ma. Tương truyền mỗi lần vỗ cánh tại Cửu Thiên, tàn tro rơi xuống hóa thành linh thảo cứu sống vạn sinh linh.',
   },
   {
     name: 'Thái Cổ Thanh Long',
@@ -130,7 +131,8 @@ export const PET_POOL: PetTemplate[] = [
     def: 36,
     spd: 34,
     skill_name: 'Cửu Thiên Lôi Kiếp',
-    skill_description: 'Triệu hồi thiên lôi trấn áp đối thủ',
+    skill_description: 'Triệu hồi thiên lôi trấn áp đối thủ & cổ vũ đồng đội',
+    lore: 'Đứng đầu Tứ Thánh Thú Đông Phương, Thái Cổ Thanh Long ẩn mình trong tầng mây sấm sét ngàn năm. Tiếng long ngâm của nó vang vọng khiến đồng đội hưng phấn tăng mạnh chiến lực và uy lực xuyên giáp.',
   },
   {
     name: 'Cửu Vĩ Thiên Hồ',
@@ -143,7 +145,8 @@ export const PET_POOL: PetTemplate[] = [
     def: 22,
     spd: 46,
     skill_name: 'Huyễn Mộng Khuynh Thành',
-    skill_description: 'Tạo ảo ảnh tăng tỉ lệ bạo kích cực đại',
+    skill_description: 'Mê hồn câm lặng địch & buff xuyên giáp bạo kích toàn đội',
+    lore: 'Tu luyện suốt chín ngàn năm trên đỉnh Thanh Khâu, Cửu Vĩ Thiên Hồ có thể dệt nên mộng cảnh khiến cường địch câm lặng mất phương hướng. Ánh mắt phong tình của nó còn thổi bùng sát ý chí mạng cho cả đội hình.',
   },
   {
     name: 'Hỏa Kỳ Lân Thánh Thú',
@@ -156,7 +159,8 @@ export const PET_POOL: PetTemplate[] = [
     def: 40,
     spd: 30,
     skill_name: 'Thụy Thú Phần Nguyên',
-    skill_description: 'Phóng thích thánh hỏa vừa công phá vừa hộ thể',
+    skill_description: 'Khiêu khích hút đòn vào mình & dựng hộ trận phòng thủ toàn đội',
+    lore: 'Thụy thú tối cao chỉ xuất thế khi minh chủ chân chính ra đời. Thân khoác vảy hỏa kim bất hoại, Hỏa Kỳ Lân sẵn sàng lao lên tuyến đầu hứng trọn hỏa lực địch và ban phước hộ thể cho toàn đội.',
   },
   {
     name: 'Kim Sí Đại Bằng Vương',
@@ -170,6 +174,7 @@ export const PET_POOL: PetTemplate[] = [
     spd: 50,
     skill_name: 'Phá Không Kim Vũ',
     skill_description: 'Tốc độ cực hạn xuyên thủng mọi phòng ngự',
+    lore: 'Vỗ cánh một cái vượt chín vạn dặm, Kim Sí Đại Bằng Vương là bá chủ bầu trời Nam Cương. Lông vũ vàng ròng sắc bén như tiên kiếm có thể xé rách hộ thuẫn kiên cố nhất của các đại năng.',
   },
   {
     name: 'Thái Huyền Ứng Long',
@@ -182,7 +187,8 @@ export const PET_POOL: PetTemplate[] = [
     def: 34,
     spd: 38,
     skill_name: 'Tử Tiêu Thần Lôi',
-    skill_description: 'Gọi sấm tím diệt trừ tà niệm trên chiến trường',
+    skill_description: 'Giáng lôi ấn khiến địch câm lặng bỏ lượt & phá giáp',
+    lore: 'Thần long có cánh từng hộ tống cổ hoàng bình định thiên hạ thời thượng cổ. Tử Tiêu Lôi Ấn từ sừng rồng giáng xuống có thể phong ấn linh hải khiến kẻ địch câm lặng không kịp thi triển sát chiêu.',
   },
 
   // ==================== 6 SR — LINH THÚ THƯỢNG PHẨM ====================
@@ -518,7 +524,7 @@ export const GU_POOL: GuTemplate[] = [
     food_needed: 5,
   },
 
-  // ==================== 5 SSR — CỔ TRÙNG TRUYỀN KỲ / TIÊN CỔ PHÔI ====================
+  // ==================== 6 SSR — CỔ TRÙNG TRUYỀN KỲ / TIÊN CỔ PHÔI ====================
   {
     name: 'Xuân Thu Thiền (Tàn Ảnh)',
     chuyen: 3,
@@ -530,9 +536,10 @@ export const GU_POOL: GuTemplate[] = [
     def_bonus: 36,
     spd_bonus: 32,
     skill_name: 'Quang Âm Nghịch Chuyển',
-    skill_description: 'Điều khiển dòng chảy thời gian, khuếch đại toàn bộ sát chiêu',
+    skill_description: 'Cổ vũ toàn đội tăng mạnh ATK & Xuyên Giáp, hồi HP toàn sân',
     favorite_food: 'LacPhachThuy',
     food_needed: 4,
+    lore: 'Chứa đựng một tia tàn ảnh của Thập Đại Kỳ Cổ — Xuân Thu Thiền. Dù chưa đạt Lục Chuyển Tiên Cổ, tiếng ve rung động Dòng Chảy Quang Âm vẫn đủ sức cổ vũ đồng đội tăng mạnh công phá và đảo ngược sinh tử trên chiến trường.',
   },
   {
     name: 'Toàn Lực Dĩ Phó Cổ',
@@ -548,6 +555,7 @@ export const GU_POOL: GuTemplate[] = [
     skill_description: 'Phóng thích hư ảnh mãnh thú gây sát thương bạo kích khổng lồ',
     favorite_food: 'HoangKimDiep',
     food_needed: 4,
+    lore: 'Thánh vật của Lực Đạo thời thượng cổ từng một thời thống trị Trung Châu. Khi Cổ Sư dốc cạn tinh lực, Toàn Lực Dĩ Phó Cổ lập tức hiển hóa hư ảnh mãnh thú xé toạc mọi lớp giáp phòng ngự của đối phương.',
   },
   {
     name: 'Băng Phách Tiên Cốt Cổ',
@@ -560,9 +568,10 @@ export const GU_POOL: GuTemplate[] = [
     def_bonus: 60,
     spd_bonus: 18,
     skill_name: 'Bắc Minh Băng Phong',
-    skill_description: 'Đóng băng sát thương địch và phản đòn hàn khí',
+    skill_description: 'Khiêu khích hút đòn & dựng Thế Thủ giáp băng, đóng băng câm lặng địch',
     favorite_food: 'LacPhachThuy',
     food_needed: 4,
+    lore: 'Kết tinh từ hàn tủy nghìn năm nơi Bắc Nguyên Băng Cốc. Băng Phách Tiên Cốt Cổ đứng vững ở tuyến đầu thu hút hỏa lực địch, dùng hàn khí Bắc Minh phong ấn thanh âm khiến kẻ thù câm lặng bỏ lượt.',
   },
   {
     name: 'Hồng Liên Huyết Lệ Cổ',
@@ -578,6 +587,7 @@ export const GU_POOL: GuTemplate[] = [
     skill_description: 'Hút sinh lực đối thủ chuyển hóa thành chân nguyên bản thân',
     favorite_food: 'ThienNienDoc',
     food_needed: 4,
+    lore: 'Tương truyền nở rộ từ giọt lệ máu của Hồng Liên Ma Tôn bên bờ Thời Gian Trường Hà. Từng cánh sen huyết lệ xoay tròn hút cạn sinh cơ kẻ địch để bồi bổ lại cho chủ nhân.',
   },
   {
     name: 'Hư Không Mộng Điệp Cổ',
@@ -590,9 +600,10 @@ export const GU_POOL: GuTemplate[] = [
     def_bonus: 30,
     spd_bonus: 45,
     skill_name: 'Nhập Mộng Diệt Hồn',
-    skill_description: 'Xuyên qua phòng ngự đánh thẳng vào thần thức đối thủ',
+    skill_description: 'Ru ngủ Câm Lặng địch bỏ lượt & buff Xuyên Giáp + Bạo Kích toàn đội',
     favorite_food: 'BachHoaMat',
     food_needed: 4,
+    lore: 'Sinh linh thần bí du hành giữa mộng giới và thực tại. Chỉ một cái vỗ cánh phấn hoa đủ khiến cường địch chìm vào mộng mị câm lặng bỏ lượt, đồng thời mở ra khe nứt hư không cho toàn đội xuyên giáp bạo sát.',
   },
   {
     name: 'Lôi Đình Diệt Hồn Cổ',
@@ -605,9 +616,10 @@ export const GU_POOL: GuTemplate[] = [
     def_bonus: 28,
     spd_bonus: 36,
     skill_name: 'Cửu Tiêu Thần Lôi Cổ',
-    skill_description: 'Giáng sét tím đánh lan gây choáng và phá giáp địch',
+    skill_description: 'Lôi âm phong hồn khiến địch Câm Lặng bỏ lượt & giáng sét phá giáp',
     favorite_food: 'HoangKimDiep',
     food_needed: 4,
+    lore: 'Ngưng tụ từ tia Lôi Kiếp cuối cùng của Lục Chuyển Cổ Tiên độ kiếp thất bại. Tiếng sấm tím gầm vang từ Lôi Đình Diệt Hồn Cổ trực tiếp làm tê liệt thần thức khiến kẻ địch câm lặng không thể ra tay.',
   },
 
   // ==================== 8 SR — CỔ TRÙNG THƯỢNG PHẨM ====================
@@ -937,14 +949,20 @@ function instantiatePet(t: PetTemplate): LinhThu {
   };
 }
 
-export function getPetLoreByName(name: string): string | undefined {
-  const cleanLower = name
+export function getPetLoreByName(name: string): string {
+  const clean = name
     .replace(/\s*\([^)]*\)/g, '')
     .replace(/\s*\[[^\]]*\]/g, '')
-    .trim()
-    .toLowerCase();
-  const found = PET_POOL.find((t) => t.name.toLowerCase() === cleanLower || cleanLower.includes(t.species.toLowerCase()));
-  return found?.lore;
+    .trim();
+  const cleanLower = clean.toLowerCase();
+  const found = PET_POOL.find(
+    (t) => t.name.toLowerCase() === cleanLower || cleanLower.includes(t.species.toLowerCase())
+  );
+  if (found?.lore) return found.lore;
+  if (found) {
+    return `${found.name} thuộc dòng dõi ${found.species} mang linh khí hệ ${found.element} (${found.rarity}). Thuở hồng hoang từng ẩn tu nơi sơn mạch linh tuyền, mỗi khi xuất trận thường thi triển [${found.skill_name}] — ${found.skill_description.toLowerCase()}, trở thành trợ thủ trung thành trên con đường chứng đạo.`;
+  }
+  return `${clean} là Linh Thú hữu duyên đồng hành cùng tu sĩ, hấp thu linh khí thiên địa mà trưởng thành qua từng trận chiến.`;
 }
 
 function instantiateGu(t: GuTemplate): CoTrung {
@@ -962,7 +980,7 @@ function instantiateGu(t: GuTemplate): CoTrung {
     spd_bonus: t.spd_bonus,
     skill_name: t.skill_name,
     skill_description: t.skill_description,
-    lore: t.lore,
+    lore: t.lore || getGuLoreByName(t.name),
     favorite_food: t.favorite_food,
     current_food_eaten: 0,
     food_needed_for_evolution: t.food_needed,
@@ -973,10 +991,25 @@ function instantiateGu(t: GuTemplate): CoTrung {
   };
 }
 
-export function getGuLoreByName(name: string): string | undefined {
-  const cleanLower = stripGuDecorators(name).toLowerCase();
+export function getGuLoreByName(name: string): string {
+  const clean = stripGuDecorators(name);
+  const cleanLower = clean.toLowerCase();
   const found = GU_POOL.find((t) => stripGuDecorators(t.name).toLowerCase() === cleanLower);
-  return found?.lore;
+  if (found?.lore) return found.lore;
+  if (found) {
+    const roleLabel =
+      found.role === 'TanCong'
+        ? 'công sát chủ lực'
+        : found.role === 'PhongThu'
+        ? 'hộ thể kiên cố'
+        : found.role === 'TriLieu'
+        ? 'chữa lành & dưỡng hồn'
+        : found.role === 'DocSat'
+        ? 'độc công ăn mòn'
+        : 'hỗ trợ chiến thuật';
+    return `${found.name} là loại kỳ cổ phẩm chất ${found.rarity} chuyên về ${roleLabel}, từng được luyện chế từ tinh hoa thảo mộc và sát khí cổ giới. Khi Cổ Sư rót chân nguyên thúc động [${found.skill_name}], nó bộc phát uy năng "${found.skill_description}", cực kỳ lợi hại khi phối hợp thành Sát Chiêu hợp kích.`;
+  }
+  return `${clean} là Cổ Trùng ẩn chứa đạo ngân cổ giới, càng cho ăn đúng kỳ vật càng bộc phát uy lực kinh người trong Không Khiếu.`;
 }
 
 export const GU_SUB_STAGES = [

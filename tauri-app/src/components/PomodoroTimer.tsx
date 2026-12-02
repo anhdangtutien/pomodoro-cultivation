@@ -15,6 +15,8 @@ import {
   getUpcomingBreakthroughArtifact,
   modifyBreakthroughItem,
   computeCurrentStamina,
+  addAutoBattleCharges,
+  POMODORO_25M_AUTO_BATTLE_BONUS,
 } from '../data/realmSystem';
 
 interface PomodoroTimerProps {
@@ -283,43 +285,47 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
       const nowMs = Date.now();
       const stam = computeCurrentStamina(prev, nowMs);
 
-      // Đội hình đang ra sân (active_pets / active_gus) hưởng ké EXP cùng chủ nhân khi Bế Quan!
+      // Đội hình đang ra sân + Trận Vị Phụ Trợ đều hưởng ké EXP cùng chủ nhân khi Bế Quan!
+      const applyPetSessionExp = (p: (typeof prev.active_pets)[number]) => {
+        const np = { ...p, exp: p.exp + companionExp };
+        while (np.exp >= np.max_exp) {
+          np.exp -= np.max_exp;
+          np.level += 1;
+          np.max_exp = computePetMaxExp(np.level, np.rarity);
+          np.max_hp += 20;
+          np.hp = np.max_hp;
+          np.atk += 6;
+          np.def += 4;
+          np.spd += 2;
+        }
+        if (np.level >= 35) np.tier = 'HoaHinh';
+        else if (np.level >= 20) np.tier = 'TruongThanh';
+        else if (np.level >= 10) np.tier = 'ThieuNien';
+        return np;
+      };
+
+      const applyGuSessionExp = (g: (typeof prev.active_gus)[number]) => {
+        const maxExp = g.max_exp || computeGuMaxExp(g.chuyen, g.sub_stage || 0, g.rarity);
+        const newExp = Math.min(maxExp, (g.exp || 0) + companionExp);
+        return {
+          ...g,
+          exp: newExp,
+          max_exp: maxExp,
+          current_food_eaten: Math.round((newExp / maxExp) * g.food_needed_for_evolution),
+          is_dormant: false,
+          level_schema_version: 5,
+        };
+      };
+
       const nextActivePets =
-        prev.faction === 'NguThu'
-          ? prev.active_pets.map((p) => {
-              const np = { ...p, exp: p.exp + companionExp };
-              while (np.exp >= np.max_exp) {
-                np.exp -= np.max_exp;
-                np.level += 1;
-                np.max_exp = computePetMaxExp(np.level, np.rarity);
-                np.max_hp += 20;
-                np.hp = np.max_hp;
-                np.atk += 6;
-                np.def += 4;
-                np.spd += 2;
-              }
-              if (np.level >= 35) np.tier = 'HoaHinh';
-              else if (np.level >= 20) np.tier = 'TruongThanh';
-              else if (np.level >= 10) np.tier = 'ThieuNien';
-              return np;
-            })
-          : prev.active_pets;
+        prev.faction === 'NguThu' ? prev.active_pets.map(applyPetSessionExp) : prev.active_pets;
+      const nextAssistPet =
+        prev.faction === 'NguThu' && prev.assist_pet ? applyPetSessionExp(prev.assist_pet) : prev.assist_pet;
 
       const nextActiveGus =
-        prev.faction === 'CoSu'
-          ? prev.active_gus.map((g) => {
-              const maxExp = g.max_exp || computeGuMaxExp(g.chuyen, g.sub_stage || 0, g.rarity);
-              const newExp = Math.min(maxExp, (g.exp || 0) + companionExp);
-              return {
-                ...g,
-                exp: newExp,
-                max_exp: maxExp,
-                current_food_eaten: Math.round((newExp / maxExp) * g.food_needed_for_evolution),
-                is_dormant: false,
-                level_schema_version: 5,
-              };
-            })
-          : prev.active_gus;
+        prev.faction === 'CoSu' ? prev.active_gus.map(applyGuSessionExp) : prev.active_gus;
+      const nextAssistGu =
+        prev.faction === 'CoSu' && prev.assist_gu ? applyGuSessionExp(prev.assist_gu) : prev.assist_gu;
 
       // Rớt thêm Thức Ăn Cổ Trùng Trung Cấp (mốc 25p) / Cao Cấp (mốc 50p+) cho thức ăn ưa thích của Cổ đầu tiên
       const nextGuFoodBag = { ...(prev.gu_food_tier_bag || {}) };
@@ -338,7 +344,9 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
         focus_sessions_completed: prev.focus_sessions_completed + (isGrandMilestone ? 1 : 0),
         tu_vi_exp: prev.tu_vi_exp + totalExp,
         active_pets: nextActivePets,
+        assist_pet: nextAssistPet,
         active_gus: nextActiveGus,
+        assist_gu: nextAssistGu,
         stamina: stam.current + staminaGain,
         stamina_updated_at: nowMs,
         inventory: nextInv,
@@ -366,8 +374,11 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
       if (droppedArtifact) {
         nextProfile = modifyBreakthroughItem(nextProfile, droppedArtifact.id, 1);
       }
-      if (isGrandMilestone && grandCycle >= 2) {
-        nextProfile = modifyBreakthroughItem(nextProfile, 'tay_tuy_linh_dich', 1);
+      if (isGrandMilestone) {
+        nextProfile = addAutoBattleCharges(nextProfile, POMODORO_25M_AUTO_BATTLE_BONUS, todayKey);
+        if (grandCycle >= 2) {
+          nextProfile = modifyBreakthroughItem(nextProfile, 'tay_tuy_linh_dich', 1);
+        }
       }
 
       return nextProfile;
@@ -382,7 +393,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
       const artifactBonusText = droppedArtifact
         ? ` & 🎁 RỚT HIẾM +1 ${droppedArtifact.icon} ${droppedArtifact.name}!`
         : '';
-      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (${grandTierLabel})! +${staminaGain} ⚡ Thể Lực, +${totalExp} Tu Vi, Đội Hình Hưởng Ké +${companionExp} EXP, +${totalStone} ${currencyLabel}${artifactBonusText}`;
+      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (${grandTierLabel})! +${staminaGain} ⚡ Thể Lực, +${totalExp} Tu Vi, Đội Hình Hưởng Ké +${companionExp} EXP, +${totalStone} ${currencyLabel}, +${POMODORO_25M_AUTO_BATTLE_BONUS} 🤖 Lượt Tự Đánh${artifactBonusText}`;
       setLastRewardBanner(msg);
       addToast(msg);
 

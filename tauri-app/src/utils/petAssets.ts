@@ -55,17 +55,108 @@ export function getCharacterAvatar(faction: Faction, avatarId?: string): Charact
   return faction === 'NguThu' ? CHARACTER_AVATARS[0] : CHARACTER_AVATARS[1];
 }
 
+export interface SanctuaryBgOption {
+  id: string;
+  name: string;
+  src: string;
+  factionHint?: Faction;
+}
+
+export const SANCTUARY_BACKGROUNDS: SanctuaryBgOption[] = [
+  { id: 'dong-phu', name: 'Động Phủ Thanh Vân', src: '/assets/dong-phu-bg.jpg', factionHint: 'NguThu' },
+  { id: 'co-quang', name: 'Không Khiếu Cổ Động', src: '/assets/co-quang-bg.jpg', factionHint: 'CoSu' },
+  { id: 'lien-hoa', name: 'Liên Hoa Tiên Cảnh', src: '/assets/home-lien-hoa-tien-canh.jpg' },
+  { id: 'van-hai', name: 'Cửu Thiên Vân Hải', src: '/assets/home-cuu-thien-van-hai.jpg' },
+  { id: 'co-dien', name: 'Huyền Âm Cổ Điện', src: '/assets/home-huyen-am-co-dien.jpg' },
+];
+
 export function getSanctuaryBg(faction: Faction): string {
   return faction === 'NguThu' ? '/assets/dong-phu-bg.jpg' : '/assets/co-quang-bg.jpg';
 }
 
-export function getPetArt(name: string, evolutionStage?: number): ArtAsset {
+export interface PentagonSlotPosition {
+  left: number;
+  top: number;
+  bubbleBelow?: boolean;
+}
+
+export function getPentagonSlotPositions(count: number): PentagonSlotPosition[] {
+  if (count <= 1) {
+    return [{ left: 50, top: 54 }];
+  }
+  if (count === 2) {
+    return [
+      { left: 34, top: 54 },
+      { left: 66, top: 54 },
+    ];
+  }
+  if (count === 3) {
+    return [
+      { left: 50, top: 24, bubbleBelow: true },
+      { left: 26, top: 72 },
+      { left: 74, top: 72 },
+    ];
+  }
+  if (count === 4) {
+    return [
+      { left: 50, top: 20, bubbleBelow: true },
+      { left: 20, top: 52 },
+      { left: 80, top: 52 },
+      { left: 50, top: 80 },
+    ];
+  }
+  return [
+    { left: 50, top: 18, bubbleBelow: true },
+    { left: 19, top: 44 },
+    { left: 81, top: 44 },
+    { left: 31, top: 79 },
+    { left: 69, top: 79 },
+  ];
+}
+
+export function getPetArt(name: string, evolutionStage?: number, allowCrossFallback: boolean = true): ArtAsset {
   const lower = name.toLowerCase();
   const isEvolved =
     (evolutionStage !== undefined && evolutionStage >= 1) ||
     lower.includes('giác tỉnh') ||
     lower.includes('thần hóa');
   const evoBoost = isEvolved ? ' brightness(1.14) contrast(1.1) saturate(1.32)' : '';
+
+  // Đặc biệt: Xuân Thu Thiền hóa thân Thời Quang Linh Thú
+  if (lower.includes('xuân thu')) {
+    return isEvolved
+      ? { src: '/assets/gu-xuan-thu-evo.jpg', filter: 'saturate(1.18) brightness(1.06)' }
+      : { src: '/assets/gu-xuan-thu.jpg', filter: 'saturate(1.15) brightness(1.06)' };
+  }
+
+  // Hỗ trợ đồng hành từ Luyện Cổ nghịch chuyển sang Ngự Thú
+  if (
+    allowCrossFallback &&
+    (lower.includes('cổ') ||
+      lower.includes('túc mệnh') ||
+      lower.includes('hỗn độn đ') ||
+      lower.includes('luân hồi') ||
+      lower.includes('tửu trùng') ||
+      lower.includes('độc xà') ||
+      lower.includes('hồng liên') ||
+      lower.includes('nguyệt') ||
+      lower.includes('thiết bì') ||
+      lower.includes('bạch cốt') ||
+      lower.includes('hoa ngọc') ||
+      lower.includes('mộng điệp') ||
+      lower.includes('thanh liên') ||
+      lower.includes('băng phách') ||
+      lower.includes('băng châm') ||
+      lower.includes('xích viêm') ||
+      lower.includes('kim cang') ||
+      lower.includes('thạch bì') ||
+      lower.includes('hắc trư') ||
+      lower.includes('mộc linh dưỡng') ||
+      lower.includes('kim nhận') ||
+      lower.includes('hắc vụ'))
+  ) {
+    return getGuArt(name, evolutionStage, false);
+  }
 
   // ==================== 3 LINH THÚ UR CHÍ TÔN ====================
   if (lower.includes('tổ long')) {
@@ -178,13 +269,44 @@ export function getPetImage(name: string): string {
   return getPetArt(name).src;
 }
 
-export function getGuArt(name: string, evolutionStage?: number): ArtAsset {
+export function getGuArt(name: string, evolutionStage?: number, allowCrossFallback: boolean = true): ArtAsset {
   const lower = name.toLowerCase();
   const isEvolved =
     (evolutionStage !== undefined && evolutionStage >= 1) ||
     lower.includes('cổ vương') ||
-    lower.includes('tiên cổ');
+    lower.includes('tiên cổ') ||
+    lower.includes('giác tỉnh') ||
+    lower.includes('thần hóa');
   const evoBoost = isEvolved ? ' brightness(1.14) contrast(1.1) saturate(1.32)' : '';
+
+  // Hỗ trợ Linh Thú từ Ngự Thú nghịch chuyển sang Luyện Cổ
+  if (
+    allowCrossFallback &&
+    (lower.includes('tổ long') ||
+      lower.includes('phượng hoàng') ||
+      lower.includes('bạch trạch') ||
+      lower.includes('chu tước') ||
+      lower.includes('thanh long') ||
+      lower.includes('thiên hồ') ||
+      lower.includes('kỳ lân') ||
+      lower.includes('đại bằng') ||
+      lower.includes('ứng long') ||
+      lower.includes('huyền quy') ||
+      lower.includes('bạch hổ') ||
+      lower.includes('sơn hùng') ||
+      lower.includes('huyền hùng') ||
+      lower.includes('linh lộc') ||
+      lower.includes('hỏa hồ') ||
+      lower.includes('tuyết hồ') ||
+      lower.includes('thạch quy') ||
+      lower.includes('tiểu báo') ||
+      lower.includes('tiểu ưng') ||
+      lower.includes('thương lang') ||
+      lower.includes('linh miêu') ||
+      lower.includes('loan'))
+  ) {
+    return getPetArt(name, evolutionStage, false);
+  }
 
   // ==================== 3 CỔ TRÙNG UR CHÍ TÔN ====================
   if (lower.includes('túc mệnh')) {

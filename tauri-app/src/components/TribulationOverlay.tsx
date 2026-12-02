@@ -9,6 +9,8 @@ interface TribulationOverlayProps {
   artifactName: string;
   artifactIcon: string;
   isLegendary: boolean;
+  succeeded?: boolean;
+  successChancePct?: number;
   onComplete: () => void;
 }
 
@@ -38,9 +40,11 @@ export const TribulationOverlay: React.FC<TribulationOverlayProps> = ({
   artifactName,
   artifactIcon,
   isLegendary,
+  succeeded = true,
+  successChancePct,
   onComplete,
 }) => {
-  const [boltIndex, setBoltIndex] = useState<number>(0); // 0 = chuẩn bị, 1..3 = đang đánh sét, 4 = thành công
+  const [boltIndex, setBoltIndex] = useState<number>(0); // 0 = chuẩn bị, 1..3 = đang đánh sét, 4 = thành công/thất bại
   const [flash, setFlash] = useState<boolean>(false);
   const [shake, setShake] = useState<boolean>(false);
 
@@ -61,12 +65,18 @@ export const TribulationOverlay: React.FC<TribulationOverlayProps> = ({
     const t3 = window.setTimeout(() => triggerBolt(3), 2550);
     const t4 = window.setTimeout(() => {
       setBoltIndex(4);
-      sfx.playVictory();
-      confetti({
-        particleCount: isLegendary ? 260 : 180,
-        spread: 115,
-        origin: { y: 0.45 },
-      });
+      if (succeeded) {
+        sfx.playVictory();
+        confetti({
+          particleCount: isLegendary ? 260 : 180,
+          spread: 115,
+          origin: { y: 0.45 },
+        });
+      } else {
+        setShake(true);
+        sfx.playThunder();
+        window.setTimeout(() => setShake(false), 450);
+      }
     }, 3350);
     const t5 = window.setTimeout(() => {
       onComplete();
@@ -79,7 +89,7 @@ export const TribulationOverlay: React.FC<TribulationOverlayProps> = ({
       window.clearTimeout(t4);
       window.clearTimeout(t5);
     };
-  }, [isLegendary, onComplete]);
+  }, [isLegendary, onComplete, succeeded]);
 
   const currentStep = boltIndex >= 1 && boltIndex <= 3 ? BOLT_STEPS[boltIndex - 1] : null;
 
@@ -128,14 +138,27 @@ export const TribulationOverlay: React.FC<TribulationOverlayProps> = ({
       <div className="relative z-10 max-w-xl w-full px-6 text-center space-y-5">
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-950/80 border border-amber-400/50 text-amber-200 text-xs font-extrabold shadow-xl">
           <span>{artifactIcon}</span>
-          <span>Đang hấp thu {artifactName} • Độ Kiếp Đại Cảnh Giới</span>
+          <span>
+            Đang hấp thu {artifactName} • Độ Kiếp Đại Cảnh Giới
+            {typeof successChancePct === 'number' ? ` (${successChancePct}%)` : ''}
+          </span>
         </div>
 
         {/* Vòng Trận Độ Kiếp */}
-        <div className="relative mx-auto w-40 h-40 rounded-full flex items-center justify-center border-2 border-amber-400/70 bg-black/70 shadow-[0_0_60px_rgba(251,191,36,0.45)]">
+        <div
+          className={`relative mx-auto w-40 h-40 rounded-full flex items-center justify-center border-2 bg-black/70 ${
+            boltIndex === 4 && !succeeded
+              ? 'border-rose-500/80 shadow-[0_0_60px_rgba(244,63,94,0.55)]'
+              : 'border-amber-400/70 shadow-[0_0_60px_rgba(251,191,36,0.45)]'
+          }`}
+        >
           <div className="absolute inset-2 rounded-full border border-dashed border-cyan-400/50 animate-spin" style={{ animationDuration: '8s' }} />
           {boltIndex === 4 ? (
-            <Crown className="w-16 h-16 text-yellow-300 animate-bounce" />
+            succeeded ? (
+              <Crown className="w-16 h-16 text-yellow-300 animate-bounce" />
+            ) : (
+              <span className="text-5xl animate-pulse">💥</span>
+            )
           ) : (
             <Zap
               className="w-16 h-16 transition-transform duration-150"
@@ -172,17 +195,31 @@ export const TribulationOverlay: React.FC<TribulationOverlayProps> = ({
         )}
 
         {boltIndex === 4 && (
-          <div className="space-y-1.5 animate-fade-in">
-            <div className="inline-flex items-center gap-1.5 text-emerald-300 text-xs font-extrabold uppercase tracking-widest">
-              <Sparkles className="w-4 h-4" /> ĐỘ KIẾP VIÊN MÃN
+          succeeded ? (
+            <div className="space-y-1.5 animate-fade-in">
+              <div className="inline-flex items-center gap-1.5 text-emerald-300 text-xs font-extrabold uppercase tracking-widest">
+                <Sparkles className="w-4 h-4" /> ĐỘ KIẾP VIÊN MÃN
+              </div>
+              <h2 className="text-3xl font-black bg-gradient-to-r from-amber-300 via-yellow-200 to-cyan-300 bg-clip-text text-transparent font-xianxia">
+                {targetRealmLabel}
+              </h2>
+              <p className="text-xs text-amber-100/90">
+                Kinh mạch toàn thân rực sáng, chiến lực tăng vọt!
+              </p>
             </div>
-            <h2 className="text-3xl font-black bg-gradient-to-r from-amber-300 via-yellow-200 to-cyan-300 bg-clip-text text-transparent font-xianxia">
-              {targetRealmLabel}
-            </h2>
-            <p className="text-xs text-amber-100/90">
-              Kinh mạch toàn thân rực sáng, chiến lực tăng vọt!
-            </p>
-          </div>
+          ) : (
+            <div className="space-y-1.5 animate-fade-in">
+              <div className="inline-flex items-center gap-1.5 text-rose-400 text-xs font-extrabold uppercase tracking-widest">
+                💀 THIÊN KIẾP PHẢN PHỆ • ĐỘ KIẾP THẤT BẠI!
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-black text-rose-300 font-xianxia">
+                Chưa Thể Phá Cảnh {targetRealmLabel}
+              </h2>
+              <p className="text-xs text-rose-200/90">
+                Đạo cơ bị chấn động (-25% thanh Tu Vi, giữ nguyên cảnh giới). Hãy tích lũy thêm vật phẩm đột phá để tăng tỉ lệ thành công!
+              </p>
+            </div>
+          )
         )}
 
         {/* 3 Mốc Đạo Thiên Lôi */}

@@ -1,14 +1,24 @@
-import React from 'react';
-import { PlayerProfile } from '../types';
+import React, { useState } from 'react';
+import { CoTrung, Faction, LinhThu, PlayerProfile } from '../types';
 import {
   CHARACTER_AVATARS,
   getCharacterAvatar,
   getPetArt,
   getGuArt,
 } from '../utils/petAssets';
-import { Heart, Sword, Shield, Sparkles, Trophy, Flame, Clock, Award, Check } from 'lucide-react';
+import { Heart, Sword, Shield, Sparkles, Trophy, Flame, Clock, Award, Check, RotateCcw } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { TIEN_REALMS, CO_REALMS, getRealmInfo, modifyBreakthroughItem } from '../data/realmSystem';
+import {
+  TIEN_REALMS,
+  CO_REALMS,
+  formatPetRealm,
+  getRealmInfo,
+  modifyBreakthroughItem,
+  TIME_REVERSAL_ITEM_ID,
+  TIME_REVERSAL_CRAFT_COST,
+  canUnlockTimeReversal,
+  executeTimeReversal,
+} from '../data/realmSystem';
 import {
   getAptitudeMeta,
   getAptitudeDisplayName,
@@ -35,6 +45,103 @@ export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
   const avatar = getCharacterAvatar(profile.faction, profile.avatar_id);
   const isNguThu = profile.faction === 'NguThu';
   const realmInfo = getRealmInfo(profile);
+
+  // State cho Nghịch Chuyển Thời Không (Quay lại từ đầu mang theo 1 UR/SSR/SR đặc biệt)
+  const reversalStatus = canUnlockTimeReversal(profile);
+  const reversalItemCount = profile.breakthrough_items?.[TIME_REVERSAL_ITEM_ID] || 0;
+  const eligibleReversalUnits: Array<{
+    key: string;
+    kind: 'pet' | 'gu';
+    unit: LinhThu | CoTrung;
+    locLabel: string;
+  }> = [
+    ...profile.active_pets.map((p) => ({ key: `pet-${p.id}`, kind: 'pet' as const, unit: p, locLabel: 'Xuất Chiến' })),
+    ...(profile.assist_pet
+      ? [{ key: `pet-${profile.assist_pet.id}`, kind: 'pet' as const, unit: profile.assist_pet, locLabel: 'Phụ Trợ' }]
+      : []),
+    ...(profile.pet_storage || []).map((p) => ({ key: `pet-${p.id}`, kind: 'pet' as const, unit: p, locLabel: 'Trong Kho' })),
+    ...profile.active_gus.map((g) => ({ key: `gu-${g.id}`, kind: 'gu' as const, unit: g, locLabel: 'Xuất Chiến' })),
+    ...(profile.assist_gu
+      ? [{ key: `gu-${profile.assist_gu.id}`, kind: 'gu' as const, unit: profile.assist_gu, locLabel: 'Phụ Trợ' }]
+      : []),
+    ...(profile.gu_storage || []).map((g) => ({ key: `gu-${g.id}`, kind: 'gu' as const, unit: g, locLabel: 'Trong Kho' })),
+  ].filter((item) => {
+    const r = item.unit.rarity || 'R';
+    return r === 'LR' || r === 'UR' || r === 'SSR' || r === 'SR';
+  });
+
+  const [selectedCarryKey, setSelectedCarryKey] = useState<string>(
+    () => eligibleReversalUnits[0]?.key || ''
+  );
+  const [targetReversalFaction, setTargetReversalFaction] = useState<Faction>(profile.faction);
+  const [confirmReversal, setConfirmReversal] = useState(false);
+
+  const selectedCarry =
+    eligibleReversalUnits.find((c) => c.key === selectedCarryKey) || eligibleReversalUnits[0] || null;
+  const isSpecialXuanThuTransform =
+    selectedCarry?.kind === 'gu' &&
+    selectedCarry.unit.name.toLowerCase().includes('xuân thu') &&
+    targetReversalFaction === 'NguThu';
+
+  const handleCraftReversalItem = () => {
+    const curStones = isNguThu ? profile.inventory.linh_thach : profile.inventory.nguyen_thach;
+    if (curStones < TIME_REVERSAL_CRAFT_COST) {
+      addToast(
+        `⚠️ Cần ${TIME_REVERSAL_CRAFT_COST} ${isNguThu ? 'Linh Thạch' : 'Nguyên Thạch'} để ngưng tụ ⏳ Quang Âm Nghịch Chuyển Lệnh!`
+      );
+      return;
+    }
+    setProfile((prev) => {
+      const next: PlayerProfile = {
+        ...prev,
+        inventory: {
+          ...prev.inventory,
+          linh_thach:
+            prev.faction === 'NguThu'
+              ? Math.max(0, prev.inventory.linh_thach - TIME_REVERSAL_CRAFT_COST)
+              : prev.inventory.linh_thach,
+          nguyen_thach:
+            prev.faction === 'CoSu'
+              ? Math.max(0, prev.inventory.nguyen_thach - TIME_REVERSAL_CRAFT_COST)
+              : prev.inventory.nguyen_thach,
+        },
+      };
+      return modifyBreakthroughItem(next, TIME_REVERSAL_ITEM_ID, 1);
+    });
+    addToast('⏳ Ngưng tụ thành công +1 Quang Âm Nghịch Chuyển Lệnh!');
+  };
+
+  const handleTriggerTimeReversal = () => {
+    if (!reversalStatus.unlocked) {
+      addToast('⚠️ Cần đạt Bậc 6–10 (6→10 Chuyển / Luyện Hư→Tiên Đế) hoặc phá đảo 10/10 Ải Cốt Truyện!');
+      return;
+    }
+    if (reversalItemCount <= 0) {
+      addToast('⚠️ Cần sở hữu ít nhất 1 ⏳ Quang Âm Nghịch Chuyển Lệnh!');
+      return;
+    }
+    if (!selectedCarry) {
+      addToast('⚠️ Cần chọn 1 Cổ Trùng / Linh Thú bậc UR, SSR hoặc SR để mang theo!');
+      return;
+    }
+    if (!confirmReversal) {
+      setConfirmReversal(true);
+      return;
+    }
+
+    confetti({ particleCount: 180, spread: 105, origin: { y: 0.45 } });
+    const carriedPayload =
+      selectedCarry.kind === 'pet'
+        ? ({ kind: 'pet', unit: selectedCarry.unit as LinhThu } as const)
+        : ({ kind: 'gu', unit: selectedCarry.unit as CoTrung } as const);
+    setProfile((prev) => executeTimeReversal(prev, carriedPayload, targetReversalFaction, createInitialStoryState()));
+    setConfirmReversal(false);
+    addToast(
+      isSpecialXuanThuTransform
+        ? '⏳ NGHỊCH CHUYỂN THÀNH CÔNG! Xuân Thu Thiền đã hóa thân thành Thời Quang Linh Thú đồng hành cùng bạn quay về khởi nguyên!'
+        : `⏳ NGHỊCH CHUYỂN THỜI KHÔNG THÀNH CÔNG! Mang theo [${selectedCarry.unit.name}] bắt đầu kiếp mới!`
+    );
+  };
 
   // Tính chỉ số bản thể tổng hợp (Chủ nhân + Linh thú / Cổ trùng)
   const totalHp = isNguThu
@@ -542,7 +649,7 @@ export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
                       <div>
                         <p className="text-xs font-bold text-white">{pet.name}</p>
                         <p className="text-[10px] text-amber-300">
-                          Lv.{pet.level} • Hệ {pet.element}
+                          {formatPetRealm(pet.level)} • Hệ {pet.element}
                         </p>
                       </div>
                     </div>
@@ -572,6 +679,201 @@ export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
                     </div>
                   );
                 })}
+          </div>
+        </div>
+
+        {/* NGHỊCH CHUYỂN THỜI KHÔNG (QUAY LẠI TỪ ĐẦU • MANG THEO 1 CỔ/LINH THÚ UR/SSR/SR) */}
+        <div className="xianxia-panel rounded-2xl p-5 border border-amber-400/45 bg-gradient-to-br from-[#160b24]/90 via-[#0b1018]/90 to-[#0f1a16]/90 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 pb-3">
+            <div>
+              <h3 className="text-sm font-black uppercase tracking-wider text-amber-200 flex items-center gap-2">
+                <RotateCcw className="w-4 h-4 text-amber-300" />
+                Nghịch Chuyển Thời Không (Quay Về Khởi Nguyên)
+              </h3>
+              <p className="text-[11px] text-slate-300 mt-0.5">
+                Khi đạt <strong>Bậc 6–10</strong> (6→10 Chuyển / Luyện Hư→Tiên Đế) hoặc <strong>xong Cốt Truyện 10/10</strong>, dùng <strong>Quang Âm Nghịch Chuyển Lệnh</strong> để mang theo duy nhất 1 đồng hành UR/SSR/SR (reset toàn bộ phần còn lại) và chọn lại con đường tu đạo!
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="px-2.5 py-1 rounded-lg bg-amber-950/70 border border-amber-400/45 text-[11px] font-black text-amber-200">
+                Kiếp thứ {(profile.reincarnation_count || 0) + 1}
+              </span>
+              <span
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
+                  reversalStatus.unlocked
+                    ? 'bg-emerald-950/70 border-emerald-400/50 text-emerald-200'
+                    : 'bg-slate-900 border-slate-700 text-slate-400'
+                }`}
+              >
+                {reversalStatus.unlocked
+                  ? '✅ Đủ Điều Kiện'
+                  : `🔒 Đang Bậc ${reversalStatus.majorTier}/10 • ${profile.story?.chapters_completed || 0}/10 Ải`}
+              </span>
+            </div>
+          </div>
+
+          {profile.last_reincarnation_companion && (profile.reincarnation_count || 0) > 0 && (
+            <div className="text-[11px] px-3 py-1.5 rounded-lg bg-purple-950/50 border border-purple-400/35 text-purple-200">
+              ✨ Di sản kiếp trước: Đã nghịch chuyển cùng <strong>{profile.last_reincarnation_companion}</strong>!
+            </div>
+          )}
+
+          {/* Vật phẩm đặc biệt: Quang Âm Nghịch Chuyển Lệnh */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-black/50 p-3">
+            <div>
+              <div className="text-xs font-bold text-amber-200">
+                ⏳ Vật Phẩm Đặc Biệt: Quang Âm Nghịch Chuyển Lệnh{' '}
+                <span className="font-mono text-cyan-300">(Đang có: {reversalItemCount})</span>
+              </div>
+              <p className="text-[10px] text-slate-400 mt-0.5">
+                Nhận miễn phí +1 khi phá đảo Ải 10 Cốt Truyện, hoặc tiêu hao {TIME_REVERSAL_CRAFT_COST.toLocaleString()} {isNguThu ? 'Linh Thạch' : 'Nguyên Thạch'} để ngưng tụ.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!reversalStatus.unlocked}
+              onClick={handleCraftReversalItem}
+              className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/60 text-amber-200 text-[11px] font-black disabled:opacity-40 transition"
+            >
+              ⏳ Ngưng Tụ Lệnh Bài ({TIME_REVERSAL_CRAFT_COST.toLocaleString()} {isNguThu ? 'Linh Thạch' : 'Nguyên Thạch'})
+            </button>
+          </div>
+
+          {/* Bước 1: Chọn 1 Đồng Hành UR / SSR / SR mang theo */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-black text-cyan-200 uppercase tracking-wider">
+              1. Chọn 1 Cổ Trùng / Linh Thú Đặc Biệt Mang Theo (UR • SSR • SR)
+            </div>
+            {eligibleReversalUnits.length === 0 ? (
+              <div className="text-xs text-slate-400 bg-black/40 border border-slate-800 rounded-xl p-3">
+                Chưa có Cổ Trùng hoặc Linh Thú bậc SR / SSR / UR nào để mang theo khi nghịch chuyển.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1">
+                {eligibleReversalUnits.map((item) => {
+                  const isSel = selectedCarry?.key === item.key;
+                  const art =
+                    item.kind === 'pet'
+                      ? getPetArt(item.unit.name, item.unit.evolution_stage)
+                      : getGuArt(item.unit.name, item.unit.evolution_stage);
+                  const isXuanThuItem = item.unit.name.toLowerCase().includes('xuân thu');
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCarryKey(item.key);
+                        setConfirmReversal(false);
+                      }}
+                      className={`p-2 rounded-xl border text-left flex items-center gap-2.5 transition ${
+                        isSel
+                          ? 'border-amber-400 bg-amber-950/45 ring-1 ring-amber-400/60'
+                          : isXuanThuItem
+                          ? 'border-emerald-500/45 bg-emerald-950/20 hover:border-amber-400/60'
+                          : 'border-slate-800 bg-black/45 hover:border-slate-600'
+                      }`}
+                    >
+                      <img
+                        src={art.src}
+                        style={art.filter ? { filter: art.filter } : undefined}
+                        alt={item.unit.name}
+                        className="w-10 h-10 rounded-lg object-cover border border-white/15 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1">
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/40">
+                            {item.unit.rarity}
+                          </span>
+                          <span className="text-[9px] text-slate-400">{item.locLabel}</span>
+                        </div>
+                        <div className="text-xs font-bold text-white truncate mt-0.5">{item.unit.name}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Bước 2: Chọn lại Hướng Tu Đạo cho Kiếp Mới */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-black text-purple-200 uppercase tracking-wider">
+              2. Chọn Con Đường Kiếp Mới
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setTargetReversalFaction('NguThu');
+                  setConfirmReversal(false);
+                }}
+                className={`p-3 rounded-xl border text-left transition ${
+                  targetReversalFaction === 'NguThu'
+                    ? 'border-cyan-400 bg-cyan-950/45 ring-1 ring-cyan-400/60'
+                    : 'border-slate-800 bg-black/45 hover:border-cyan-500/50'
+                }`}
+              >
+                <div className="text-xs font-black text-cyan-200">🦁 Hướng Tu Tiên (Ngự Thú Tông)</div>
+                <div className="text-[10px] text-slate-300 mt-0.5">
+                  Quay về Luyện Khí Sơ Kỳ • Nuôi Linh Thú & Lĩnh ngộ Trận Pháp.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTargetReversalFaction('CoSu');
+                  setConfirmReversal(false);
+                }}
+                className={`p-3 rounded-xl border text-left transition ${
+                  targetReversalFaction === 'CoSu'
+                    ? 'border-purple-400 bg-purple-950/45 ring-1 ring-purple-400/60'
+                    : 'border-slate-800 bg-black/45 hover:border-purple-500/50'
+                }`}
+              >
+                <div className="text-xs font-black text-purple-200">🦗 Hướng Luyện Cổ (Cổ Sư Đạo)</div>
+                <div className="text-[10px] text-slate-300 mt-0.5">
+                  Quay về Nhất Chuyển Sơ Giai • Dưỡng Cổ Trùng & Hợp Sát Chiêu.
+                </div>
+              </button>
+            </div>
+
+            {isSpecialXuanThuTransform && (
+              <div className="rounded-xl border border-emerald-400/60 bg-gradient-to-r from-emerald-950/75 via-cyan-950/50 to-amber-950/50 px-3.5 py-2.5 text-xs text-emerald-100">
+                ⏳ <strong>Biến Dị Đặc Biệt:</strong> Khi cầm <strong>Xuân Thu Thiền</strong> nghịch chuyển và chọn hướng <strong>Tu Tiên</strong>, Xuân Thu Thiền sẽ hóa thân thành class Linh Thú đặc biệt <strong>[Thời Quang Linh Thú (Đặc Biệt)]</strong> với bộ kỹ năng thao túng thời gian!
+              </div>
+            )}
+          </div>
+
+          {/* Bước 3: Kích hoạt & Xác nhận */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <span className="text-[10px] text-rose-300">
+              ⚠️ Lưu ý: Toàn bộ cảnh giới, kho cổ/thú khác, đá & đột phá phẩm sẽ reset về ban đầu — chỉ giữ lại đúng 1 đồng hành đã chọn!
+            </span>
+            <div className="flex items-center gap-2">
+              {confirmReversal && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReversal(false)}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 transition"
+                >
+                  Hủy
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!reversalStatus.unlocked || reversalItemCount <= 0 || !selectedCarry}
+                onClick={handleTriggerTimeReversal}
+                className={`px-4 py-2 rounded-xl text-xs font-black transition disabled:opacity-40 ${
+                  confirmReversal
+                    ? 'bg-gradient-to-r from-rose-500 to-amber-500 text-slate-950 shadow-lg animate-pulse'
+                    : 'bg-gradient-to-r from-amber-500 via-yellow-400 to-cyan-400 hover:brightness-110 text-slate-950 shadow-lg'
+                }`}
+              >
+                {confirmReversal
+                  ? '⚠️ Xác Nhận Reset Toàn Bộ & Quay Về Từ Đầu'
+                  : '⏳ Kích Hoạt Nghịch Chuyển Thời Không'}
+              </button>
+            </div>
           </div>
         </div>
 

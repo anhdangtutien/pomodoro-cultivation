@@ -10,13 +10,15 @@ export type Rarity = 'R' | 'SR' | 'SSR' | 'UR' | 'LR';
 
 export type AptitudeTier = 'PhePham' | 'HaPham' | 'TrungPham' | 'ThuongPham' | 'CucPham' | 'ThienDao';
 
+export type StoryPath = 'chinh' | 'ma' | 'ky';
+
 export interface StoryLogEntry {
   id: string;
   chapter: number;
   title: string;
   choiceText: string;
   outcome: string;
-  alignment: 'chinh' | 'ma' | 'ky';
+  alignment: StoryPath;
 }
 
 export interface StoryState {
@@ -25,6 +27,9 @@ export interface StoryState {
   co_duyen: number;
   destiny_points: number; // 0 -> 100 Hội Tụ Điểm dẫn đến Đại Kết Cục
   chapters_completed: number;
+  locked_path?: StoryPath | null;                      // Nhánh đã chọn hoặc nhánh chủ đạo
+  path_history?: Record<number, StoryPath>;            // Lịch sử nhánh đã chọn tại từng ải (1 -> 10)
+  completed_paths?: StoryPath[];                       // Các nhánh đã từng phá đảo qua các kiếp
   chronicle: StoryLogEntry[];
   unlocked_ending?: string | null;
   stage_stars?: Record<number, number>;              // stageNum -> 1 | 2 | 3 sao cao nhất đạt được
@@ -60,6 +65,9 @@ export interface LinhThu {
   lore?: string;
   evolution_stage?: 0 | 1 | 2; // 0: Nguyên Bản, 1: Bậc 2 Giác Tỉnh, 2: Bậc 3 Thần Hóa
   quality_plus?: number;       // 0..3: "", "+", "++", "+++" (Hợp nhất bản sao tăng phẩm chất!)
+  is_special_reincarnated?: boolean;
+  special_class_label?: string;
+  reincarnated_origin?: Faction;
 }
 
 export interface CoTrung {
@@ -85,6 +93,9 @@ export interface CoTrung {
   is_dormant: boolean;
   evolution_stage?: 0 | 1 | 2; // 0: Nguyên Bản, 1: Bậc 2 Cổ Vương, 2: Bậc 3 Tiên Cổ
   level_schema_version?: number; // 3 = Chuẩn hóa 5 tiểu giai + Hệ thống EXP Cổ Trùng
+  is_special_reincarnated?: boolean;
+  special_class_label?: string;
+  reincarnated_origin?: Faction;
 }
 
 export interface Inventory {
@@ -116,6 +127,8 @@ export interface PlayerProfile {
   tu_vi_max: number;
   active_pets: LinhThu[];
   active_gus: CoTrung[];
+  assist_pet?: LinhThu | null;
+  assist_gu?: CoTrung | null;
   pet_storage?: LinhThu[];
   gu_storage?: CoTrung[];
   inventory: Inventory;
@@ -155,6 +168,10 @@ export interface PlayerProfile {
   collection_milestones_claimed?: Record<number, boolean>; // Quà mốc sưu tầm (5 / 12 / 20 / 29)
   squad_presets?: Record<number, string[]>; // Lưu sẵn 3 bộ đội hình (1: Chính, 2: Phụ 2, 3: Phụ 3) theo danh sách ID
   active_squad_preset?: 1 | 2 | 3;     // Bộ đội hình đang kích hoạt
+  auto_battle_date?: string;           // YYYY-MM-DD ngày tính lượt AI Tự Đánh
+  auto_battle_charges?: number;        // Số lượt AI Tự Đánh còn lại trong ngày (mặc định 5/ngày, +2 mỗi phiên 25p)
+  reincarnation_count?: number;        // Số lần Nghịch Chuyển Thời Không quay lại từ đầu
+  last_reincarnation_companion?: string; // Tên linh thú / cổ trùng mang theo khi nghịch chuyển gần nhất
 }
 
 export interface GachaReward {

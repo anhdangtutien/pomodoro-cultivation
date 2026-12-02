@@ -3,6 +3,7 @@ import { LeaderboardEntry, PlayerProfile } from '../types';
 import { Trophy, Crown, UserPlus, UserCheck, Swords, Users } from 'lucide-react';
 import { TopDownBossArena, CustomEnemySpec } from './TopDownBossArena';
 import { StoryBoss } from '../data/storyEngine';
+import { getTodayAutoBattleCharges, consumeAutoBattleCharge } from '../data/realmSystem';
 import confetti from 'canvas-confetti';
 
 interface LeaderboardViewProps {
@@ -49,7 +50,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     const snap = entry.profile_snapshot;
     if (snap) {
       if (snap.faction === 'NguThu' && snap.active_pets?.length > 0) {
-        return snap.active_pets.slice(0, 3).map((p, idx) => ({
+        return snap.active_pets.slice(0, 4).map((p, idx) => ({
           slotIndex: idx,
           name: p.name || p.species,
           subtitle: `${entry.username} • Lv.${p.level}`,
@@ -62,7 +63,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         }));
       }
       if (snap.faction === 'CoSu' && snap.active_gus?.length > 0) {
-        return snap.active_gus.slice(0, 3).map((g, idx) => ({
+        return snap.active_gus.slice(0, 4).map((g, idx) => ({
           slotIndex: idx,
           name: g.name,
           subtitle: `${entry.username} • Chuyển ${g.chuyen}`,
@@ -148,6 +149,15 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         arenaBadge={`TỈ THÍ RANKING • ${currentServer.toUpperCase()} • VS ${duelTarget.username.toUpperCase()}`}
         victoryTitle="🏆 TỈ THÍ RANKING TOÀN THẮNG!"
         victorySubtitle={`+${rewardElo} ELO Ranking • +${rewardStones} ${currencyLabel} • +${rewardExp} Tu Vi!`}
+        onConsumeAutoBattle={() => {
+          const tk = new Date().toISOString().slice(0, 10);
+          if (getTodayAutoBattleCharges(profile, tk) <= 0) {
+            addToast('⚠️ Đã hết lượt AI Tự Đánh hôm nay! Hãy tự đánh tay hoặc học 25p nhận +2 lượt!');
+            return false;
+          }
+          setProfile((prev) => consumeAutoBattleCharge(prev, tk) || prev);
+          return true;
+        }}
         onVictory={() => {
           const todayKey = new Date().toISOString().slice(0, 10);
           confetti({ particleCount: 160, spread: 95, origin: { y: 0.5 } });

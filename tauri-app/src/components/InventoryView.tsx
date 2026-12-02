@@ -65,6 +65,24 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     });
     addToast(`🔥 Luyện chế thành công +1 ${art.icon} [${art.name}]!`);
   };
+
+  const handleBuyTickets = (qty: number, cost: number) => {
+    if (currency < cost) {
+      addToast(`⚠️ Không đủ ${currencyLabel}! Cần ${cost} ${currencyLabel} để mua ${qty} Vé Triệu Hồi.`);
+      return;
+    }
+    setProfile((prev) => {
+      const inv = { ...prev.inventory };
+      if (prev.faction === 'NguThu') inv.linh_thach = Math.max(0, inv.linh_thach - cost);
+      else inv.nguyen_thach = Math.max(0, inv.nguyen_thach - cost);
+      return {
+        ...prev,
+        inventory: inv,
+        free_gacha_tickets: (prev.free_gacha_tickets || 0) + qty,
+      };
+    });
+    addToast(`🎟️ Đã mua +${qty} Vé Triệu Hồi (-${cost} ${currencyLabel})!`);
+  };
   const foods = [
     {
       name: '🍃 Nguyệt Lan Diệp',
@@ -136,13 +154,33 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </div>
         )}
 
-        <div className="rounded-xl border border-purple-500/35 bg-gradient-to-r from-[#1a1026] to-[#0f0a17] p-4 flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-purple-950 border border-purple-800 text-2xl leading-none flex items-center justify-center w-12 h-12">
-            🎟️
+        <div className="rounded-xl border border-purple-500/35 bg-gradient-to-r from-[#1a1026] to-[#0f0a17] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-lg bg-purple-950 border border-purple-800 text-2xl leading-none flex items-center justify-center w-12 h-12">
+              🎟️
+            </div>
+            <div>
+              <span className="text-xs text-slate-400 font-medium">Vé Triệu Hồi</span>
+              <h3 className="text-xl font-bold font-mono text-purple-200">{profile.free_gacha_tickets || 0}</h3>
+            </div>
           </div>
-          <div>
-            <span className="text-xs text-slate-400 font-medium">Vé Triệu Hồi Miễn Phí</span>
-            <h3 className="text-xl font-bold font-mono text-purple-200">{profile.free_gacha_tickets || 0}</h3>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleBuyTickets(1, 100)}
+              disabled={currency < 100}
+              className="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-400/45 text-purple-100 text-[10px] font-bold disabled:opacity-40 transition"
+            >
+              +1 Vé (100 {currencyLabel})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleBuyTickets(10, 900)}
+              disabled={currency < 900}
+              className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-100 text-[10px] font-bold disabled:opacity-40 transition"
+            >
+              +10 Vé (900 {currencyLabel})
+            </button>
           </div>
         </div>
       </div>

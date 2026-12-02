@@ -1,4 +1,4 @@
-import { Faction, PlayerProfile } from '../types';
+import { CoTrung, Faction, LinhThu, PlayerProfile, Rarity } from '../types';
 
 export interface RealmInfo {
   majorTier: number;      // 1..10 (10 = Truyền Thuyết)
@@ -91,8 +91,8 @@ export function getRealmInfo(profile: PlayerProfile): RealmInfo {
     ? tier.name
     : `${tier.name} ${subLabels[subStage]}`;
 
-  // Số slot xuất chiến cân bằng cho cả 2 phái: tối đa 3 slot trong đội hình chiến đấu
-  const maxSlots = majorIdx === 0 ? 1 : majorIdx === 1 ? 2 : 3;
+  // Số slot xuất chiến cân bằng cho cả 2 phái: tối đa 4 slot ra sân (+ 1 Phụ Trận)
+  const maxSlots = majorIdx === 0 ? 2 : majorIdx === 1 ? 3 : 4;
 
   return {
     majorTier: majorIdx + 1,
@@ -251,13 +251,76 @@ export function modifyBreakthroughItem(
   };
 }
 
+export interface BreakthroughOddsInfo {
+  minRequired: number;
+  baseChancePct: number;
+  bonusPerExtraPct: number;
+  maxChancePct: number;
+}
+
+const MAJOR_ODDS_TABLE: Record<number, BreakthroughOddsInfo> = {
+  1: { minRequired: 1, baseChancePct: 80, bonusPerExtraPct: 20, maxChancePct: 100 }, // Luyện Khí -> Trúc Cơ / Nhị Chuyển
+  2: { minRequired: 2, baseChancePct: 60, bonusPerExtraPct: 15, maxChancePct: 100 }, // Trúc Cơ -> Kim Đan / Tam Chuyển
+  3: { minRequired: 5, baseChancePct: 20, bonusPerExtraPct: 4, maxChancePct: 100 },  // Kim Đan -> Nguyên Anh / Tứ Chuyển
+  4: { minRequired: 5, baseChancePct: 20, bonusPerExtraPct: 4, maxChancePct: 100 },  // Nguyên Anh -> Hóa Thần / Ngũ Chuyển
+  5: { minRequired: 6, baseChancePct: 18, bonusPerExtraPct: 3.5, maxChancePct: 100 },// Hóa Thần -> Luyện Hư / Lục Chuyển
+  6: { minRequired: 7, baseChancePct: 15, bonusPerExtraPct: 3, maxChancePct: 100 },  // Luyện Hư -> Hợp Thể / Thất Chuyển
+  7: { minRequired: 8, baseChancePct: 12, bonusPerExtraPct: 2.5, maxChancePct: 100 },// Hợp Thể -> Đại Thừa / Bát Chuyển
+  8: { minRequired: 10, baseChancePct: 10, bonusPerExtraPct: 2, maxChancePct: 100 }, // Đại Thừa -> Độ Kiếp / Cửu Chuyển
+  9: { minRequired: 12, baseChancePct: 8, bonusPerExtraPct: 1.8, maxChancePct: 100 },// Độ Kiếp -> Tiên Đế / Thập Chuyển
+};
+
+export function getMajorBreakthroughOdds(fromMajorTier: number): BreakthroughOddsInfo {
+  return (
+    MAJOR_ODDS_TABLE[fromMajorTier] || {
+      minRequired: 1,
+      baseChancePct: 80,
+      bonusPerExtraPct: 20,
+      maxChancePct: 100,
+    }
+  );
+}
+
+export function computeBreakthroughSuccessChance(fromMajorTier: number, itemsUsed: number): number {
+  const odds = getMajorBreakthroughOdds(fromMajorTier);
+  if (itemsUsed < odds.minRequired) return 0;
+  const raw = odds.baseChancePct + (itemsUsed - odds.minRequired) * odds.bonusPerExtraPct;
+  return Math.min(odds.maxChancePct, Math.round(raw * 10) / 10);
+}
+
+/**
+ * Quy đổi chỉ số tiến cấp Linh Thú thành Cảnh Giới Tu Luyện 5 Tiểu Cảnh Giới:
+ * Luyện Khí -> Trúc Cơ -> Kim Đan -> Nguyên Anh -> Hóa Thần -> Luyện Hư -> Hợp Thể -> Đại Thừa -> Độ Kiếp -> Tiên Thú
+ * Mỗi đại cảnh giới gồm 5 tiểu cảnh giới: Sơ Kỳ • Trung Kỳ • Hậu Kỳ • Đỉnh Phong • Đại Viên Mãn
+ */
+export function formatPetRealm(level: number): string {
+  const lv = Math.max(1, Math.floor(level || 1));
+  const majorNames = [
+    'Luyện Khí',
+    'Trúc Cơ',
+    'Kim Đan',
+    'Nguyên Anh',
+    'Hóa Thần',
+    'Luyện Hư',
+    'Hợp Thể',
+    'Đại Thừa',
+    'Độ Kiếp',
+    'Tiên Thú',
+  ];
+  const subNames = ['Sơ Kỳ', 'Trung Kỳ', 'Hậu Kỳ', 'Đỉnh Phong', 'Đại Viên Mãn'];
+  const idx = lv - 1;
+  const majorIdx = Math.min(majorNames.length - 1, Math.floor(idx / 5));
+  const subIdx = majorIdx === majorNames.length - 1 ? Math.min(4, idx - majorIdx * 5) : idx % 5;
+  return `${majorNames[majorIdx]} • ${subNames[subIdx]}`;
+}
+
 /**
  * Trả về yêu cầu vật phẩm nếu người chơi đang ở Đỉnh Phong sắp đột phá Đại Cảnh Giới mới;
  * trả về null nếu chỉ đang lên tiểu cảnh giới (Sơ -> Trung -> Hậu/Cao -> Đỉnh) hoặc đã đạt Bậc 10.
  */
 export function getBreakthroughRequirement(
   profile: PlayerProfile
-): { artifact: BreakthroughArtifact; owned: number } | null {
+): { artifact: BreakthroughArtifact; owned: number; odds: BreakthroughOddsInfo } | null {
   const info = getRealmInfo(profile);
   if (info.isMaxRealm || info.subStage < 3) return null;
   const list = getFactionBreakthroughArtifacts(profile.faction);
@@ -266,6 +329,7 @@ export function getBreakthroughRequirement(
   return {
     artifact,
     owned: getOwnedBreakthroughItemCount(profile, artifact.id),
+    odds: getMajorBreakthroughOdds(info.majorTier),
   };
 }
 
@@ -309,4 +373,239 @@ export function computeCurrentStamina(
   const remainder = elapsed % STAMINA_REGEN_MS;
   const minsToNext = current >= max ? 0 : Math.max(1, Math.ceil((STAMINA_REGEN_MS - remainder) / 60000));
   return { current, max, minsToNext, regenerated: current - stored };
+}
+
+// =========================================================================
+// HỆ THỐNG GIỚI HẠN AI TỰ ĐỘNG ĐÁNH (CHỐNG BRAIN ROT): 5 LẦN/NGÀY • +2/25P HỌC
+// =========================================================================
+export const DAILY_BASE_AUTO_BATTLE_CHARGES = 5;
+export const POMODORO_25M_AUTO_BATTLE_BONUS = 2;
+
+export function getTodayAutoBattleCharges(
+  profile: PlayerProfile,
+  todayKey: string = new Date().toISOString().slice(0, 10)
+): number {
+  if (profile.auto_battle_date !== todayKey || typeof profile.auto_battle_charges !== 'number') {
+    return DAILY_BASE_AUTO_BATTLE_CHARGES;
+  }
+  return Math.max(0, profile.auto_battle_charges);
+}
+
+export function consumeAutoBattleCharge(
+  profile: PlayerProfile,
+  todayKey: string = new Date().toISOString().slice(0, 10)
+): PlayerProfile | null {
+  const cur = getTodayAutoBattleCharges(profile, todayKey);
+  if (cur <= 0) return null;
+  return {
+    ...profile,
+    auto_battle_date: todayKey,
+    auto_battle_charges: cur - 1,
+  };
+}
+
+export function addAutoBattleCharges(
+  profile: PlayerProfile,
+  amount: number,
+  todayKey: string = new Date().toISOString().slice(0, 10)
+): PlayerProfile {
+  const cur = getTodayAutoBattleCharges(profile, todayKey);
+  return {
+    ...profile,
+    auto_battle_date: todayKey,
+    auto_battle_charges: cur + Math.max(0, amount),
+  };
+}
+
+// =========================================================================
+// NGHỊCH CHUYỂN THỜI KHÔNG (QUAY LẠI TỪ ĐẦU • MANG THEO 1 CỔ/LINH THÚ ĐẶC BIỆT)
+// =========================================================================
+export const TIME_REVERSAL_ITEM_ID = 'quang_am_nghich_chuyen_lenh';
+export const TIME_REVERSAL_CRAFT_COST = 1500;
+
+export function canUnlockTimeReversal(profile: PlayerProfile): {
+  unlocked: boolean;
+  isStoryDone: boolean;
+  isHighRealm: boolean;
+  majorTier: number;
+} {
+  const majorTier = getRealmInfo(profile).majorTier;
+  const isHighRealm = majorTier >= 6; // Bậc 6->10 (Lục Chuyển -> Thập Chuyển / Luyện Hư -> Tiên Đế)
+  const isStoryDone =
+    (profile.story?.chapters_completed || 0) >= 10 || Boolean(profile.story?.unlocked_ending);
+  return {
+    unlocked: isStoryDone || isHighRealm,
+    isStoryDone,
+    isHighRealm,
+    majorTier,
+  };
+}
+
+function getReversalStatScale(rarity?: Rarity): number {
+  if (rarity === 'LR') return 2.25;
+  if (rarity === 'UR') return 1.85;
+  if (rarity === 'SSR') return 1.45;
+  if (rarity === 'SR') return 1.15;
+  return 1.0;
+}
+
+export function executeTimeReversal(
+  profile: PlayerProfile,
+  carried: { kind: 'pet'; unit: LinhThu } | { kind: 'gu'; unit: CoTrung },
+  targetFaction: Faction,
+  freshStory: PlayerProfile['story']
+): PlayerProfile {
+  const rarity: Rarity = (carried.unit.rarity || 'SSR') as Rarity;
+  const scale = getReversalStatScale(rarity) * 1.2; // +20% Di Sản Nghịch Chuyển Thời Không
+  const originFaction: Faction = carried.kind === 'pet' ? 'NguThu' : 'CoSu';
+  const rawName = carried.unit.name;
+  const isXuanThu = rawName.toLowerCase().includes('xuân thu');
+  const isCrossFaction = originFaction !== targetFaction;
+
+  let carriedDisplayName = rawName;
+  let nextPets: LinhThu[] = [];
+  let nextGus: CoTrung[] = [];
+
+  if (targetFaction === 'NguThu') {
+    const isSpecialXuanThuPet = carried.kind === 'gu' && isXuanThu;
+    const baseHp = carried.kind === 'pet' ? carried.unit.max_hp : Math.max(120, carried.unit.hp_bonus * 2);
+    const baseAtk = carried.kind === 'pet' ? carried.unit.atk : Math.max(22, carried.unit.atk_bonus);
+    const baseDef = carried.kind === 'pet' ? carried.unit.def : Math.max(12, carried.unit.def_bonus);
+    const baseSpd = carried.kind === 'pet' ? carried.unit.spd : Math.max(16, carried.unit.spd_bonus);
+
+    const newHp = Math.max(Math.round(145 * scale), Math.min(Math.round(baseHp), Math.round(195 * scale)));
+    const newAtk = Math.max(Math.round(28 * scale), Math.min(Math.round(baseAtk), Math.round(38 * scale)));
+    const newDef = Math.max(Math.round(14 * scale), Math.min(Math.round(baseDef), Math.round(22 * scale)));
+    const newSpd = Math.max(Math.round(18 * scale), baseSpd);
+
+    const petName = isSpecialXuanThuPet ? 'Xuân Thu Thiền • Thời Quang Thú' : rawName;
+    carriedDisplayName = petName;
+
+    const rebornPet: LinhThu = {
+      id: `reborn-pet-${Date.now()}`,
+      name: petName,
+      species: isSpecialXuanThuPet
+        ? 'Xuân Thu Thiền (Linh Thú Đặc Biệt)'
+        : carried.kind === 'pet'
+        ? carried.unit.species || rawName
+        : `${rawName} (Cổ Hóa Linh Thú)`,
+      element: isSpecialXuanThuPet
+        ? 'Moc'
+        : carried.kind === 'pet'
+        ? carried.unit.element
+        : 'Moc',
+      tier: 'AuThu',
+      rarity,
+      level: 1,
+      exp: 0,
+      max_exp: 100,
+      hp: newHp,
+      max_hp: newHp,
+      atk: newAtk,
+      def: newDef,
+      spd: newSpd,
+      skill_name: isSpecialXuanThuPet ? 'Thời Quang Nghịch Chuyển' : carried.unit.skill_name,
+      skill_description: isSpecialXuanThuPet
+        ? 'Kỹ năng Di Sản Nghịch Chuyển: Thao túng dòng chảy Quang Âm, buff Toàn Đội & Thanh Tẩy nghịch chuyển cục diện.'
+        : carried.unit.skill_description,
+      lore: carried.unit.lore,
+      evolution_stage: carried.unit.evolution_stage || 0,
+      quality_plus: carried.unit.quality_plus || 0,
+      is_special_reincarnated: isSpecialXuanThuPet || isCrossFaction,
+      special_class_label: isSpecialXuanThuPet
+        ? 'Thời Quang Linh Thú (Đặc Biệt)'
+        : isCrossFaction
+        ? 'Cổ Hóa Linh Thú'
+        : 'Nghịch Chuyển Kiếp Trước',
+      reincarnated_origin: originFaction,
+    };
+    nextPets = [rebornPet];
+  } else {
+    const baseHpBonus =
+      carried.kind === 'gu' ? carried.unit.hp_bonus : Math.max(70, Math.round(carried.unit.max_hp * 0.5));
+    const baseAtkBonus = carried.kind === 'gu' ? carried.unit.atk_bonus : Math.max(20, carried.unit.atk);
+    const baseDefBonus = carried.kind === 'gu' ? carried.unit.def_bonus : Math.max(10, carried.unit.def);
+    const baseSpdBonus = carried.kind === 'gu' ? carried.unit.spd_bonus : Math.max(14, carried.unit.spd);
+
+    const newHpBonus = Math.max(Math.round(80 * scale), Math.min(Math.round(baseHpBonus), Math.round(125 * scale)));
+    const newAtkBonus = Math.max(Math.round(24 * scale), Math.min(Math.round(baseAtkBonus), Math.round(36 * scale)));
+    const newDefBonus = Math.max(Math.round(12 * scale), Math.min(Math.round(baseDefBonus), Math.round(20 * scale)));
+    const newSpdBonus = Math.max(Math.round(14 * scale), baseSpdBonus);
+
+    const rebornGu: CoTrung = {
+      id: `reborn-gu-${Date.now()}`,
+      name: rawName,
+      chuyen: 1,
+      sub_stage: 0,
+      role: carried.kind === 'gu' ? carried.unit.role : 'TanCong',
+      rarity,
+      quality_plus: carried.unit.quality_plus || 0,
+      hp_bonus: newHpBonus,
+      atk_bonus: newAtkBonus,
+      def_bonus: newDefBonus,
+      spd_bonus: newSpdBonus,
+      skill_name: carried.unit.skill_name,
+      skill_description: carried.unit.skill_description,
+      lore: carried.unit.lore,
+      favorite_food: carried.kind === 'gu' ? carried.unit.favorite_food : 'NguyetLanDiep',
+      current_food_eaten: 0,
+      food_needed_for_evolution: 100,
+      exp: 0,
+      max_exp: 100,
+      is_dormant: false,
+      evolution_stage: carried.unit.evolution_stage || 0,
+      level_schema_version: 3,
+      is_special_reincarnated: isCrossFaction,
+      special_class_label: isCrossFaction ? 'Thú Hóa Tiên Cổ' : 'Nghịch Chuyển Kiếp Trước',
+      reincarnated_origin: originFaction,
+    };
+    nextGus = [rebornGu];
+  }
+
+  return {
+    ...profile,
+    faction: targetFaction,
+    nguthu_realm: { LuyenKhi: 'SoKy' },
+    cosu_realm: { NhatChuyen: 'SoGiai' },
+    tu_vi_exp: 0,
+    tu_vi_max: 100,
+    aptitude_tier: 'HaPham',
+    aptitude_progress: 0,
+    active_pets: nextPets,
+    active_gus: nextGus,
+    assist_pet: null,
+    assist_gu: null,
+    pet_storage: [],
+    gu_storage: [],
+    squad_presets: {},
+    active_squad_preset: 1,
+    inventory: {
+      linh_thach: 100,
+      nguyen_thach: 100,
+      food_nguyet_lan: 2,
+      food_thanh_truc: 2,
+      food_hac_tru: 2,
+      food_bach_hoa: 0,
+      food_hoang_kim: 0,
+      food_lac_phach: 0,
+      food_thien_nien_doc: 0,
+      truc_co_dan: 0,
+      kim_dan_dan: 0,
+    },
+    pet_food_bag: {
+      linh_thu_dan: 3,
+      chu_qua: 1,
+      huyet_nhuc: 0,
+    },
+    gu_food_tier_bag: {},
+    breakthrough_items: {},
+    free_gacha_tickets: 1,
+    world_boss_damage: 0,
+    world_boss_claimed_milestones: [],
+    story: freshStory,
+    stamina: 60,
+    stamina_updated_at: Date.now(),
+    reincarnation_count: (profile.reincarnation_count || 0) + 1,
+    last_reincarnation_companion: carriedDisplayName,
+  };
 }

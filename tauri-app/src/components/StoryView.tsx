@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
-import { PlayerProfile } from '../types';
+import { PlayerProfile, StoryPath } from '../types';
 import {
   createInitialStoryState,
   generateNextChapter,
   getAptitudeDisplayName,
   getAptitudeMeta,
   getMaTinhPenalty,
+  getResolvedStoryPath,
+  getStageSituation,
+  getStageTreeBranches,
   resolveFinalEnding,
-  StoryChoice,
+  STORY_PATH_META,
+  TOTAL_STORY_CHAPTERS,
 } from '../data/storyEngine';
 import {
   Flame,
@@ -15,8 +19,6 @@ import {
   RefreshCw,
   Crown,
   Swords,
-  Lock,
-  CheckCircle2,
   Skull,
   ScrollText,
   MapPin,
@@ -28,19 +30,132 @@ import {
 import confetti from 'canvas-confetti';
 import { TopDownBossArena, BattleVictoryStats } from './TopDownBossArena';
 import {
+  getAssistPetAura,
   getUnitFiveElement,
   FIVE_ELEMENT_META,
   getElementAdvantage,
   FiveElement,
   suggestBestComboSquads,
+  COMBAT_CLASS_META,
+  getUnitCombatClass,
 } from '../data/combatSkills';
 import { getPetArt, getGuArt, getCharacterAvatar } from '../utils/petAssets';
 import {
   getUpcomingBreakthroughArtifact,
+  getMajorBreakthroughOdds,
+  getOwnedBreakthroughItemCount,
   modifyBreakthroughItem,
   computeCurrentStamina,
   getStageStaminaCost,
+  getTodayAutoBattleCharges,
+  consumeAutoBattleCharge,
+  TIME_REVERSAL_ITEM_ID,
 } from '../data/realmSystem';
+
+function getRewardChipTooltip(
+  itemLabel: string,
+  profile: PlayerProfile
+): { isSpecial: boolean; title: string; desc: string } {
+  const upcomingArt = getUpcomingBreakthroughArtifact(profile);
+  if (
+    upcomingArt &&
+    (itemLabel.includes(upcomingArt.name) ||
+      itemLabel.includes('Đột Phá') ||
+      itemLabel.includes('Xá Lợi') ||
+      itemLabel.includes('Kiếp Ấn') ||
+      itemLabel.includes('Nguyên Tinh') ||
+      itemLabel.includes('Tôn Giả Lệnh') ||
+      itemLabel.includes('Cổ Thai') ||
+      itemLabel.includes('Trúc Cơ Đan') ||
+      itemLabel.includes('Kim Đan') ||
+      itemLabel.includes('Ngưng Anh') ||
+      itemLabel.includes('Hóa Thần') ||
+      itemLabel.includes('Phá Hư') ||
+      itemLabel.includes('Hợp Thể') ||
+      itemLabel.includes('Đại Thừa') ||
+      itemLabel.includes('Tị Lôi') ||
+      itemLabel.includes('Tiên Đế Ấn'))
+  ) {
+    const odds = getMajorBreakthroughOdds(upcomingArt.fromMajorTier);
+    const owned = getOwnedBreakthroughItemCount(profile, upcomingArt.id);
+    return {
+      isSpecial: true,
+      title: `${upcomingArt.icon} ${upcomingArt.name} (Đang có: ${owned})`,
+      desc: `${upcomingArt.desc} Dùng đột phá lên ${upcomingArt.targetRealmName}: cần tối thiểu ${odds.minRequired} cái (${odds.baseChancePct}% thành công), mỗi cái góp thêm +${odds.bonusPerExtraPct}% tỉ lệ!`,
+    };
+  }
+  if (itemLabel.includes('Tẩy Tủy')) {
+    const owned = profile.breakthrough_items?.tay_tuy_linh_dich || 0;
+    return {
+      isSpecial: true,
+      title: `🌿 Tẩy Tủy Linh Dịch (Đang có: ${owned})`,
+      desc: 'Dùng tại mục Nhân Vật để nâng bậc Tư Chất / Linh Căn (tăng tốc độ nhận Tu Vi) hoặc Tịnh Tâm trừ ngay -15 Ma Tính.',
+    };
+  }
+  if (itemLabel.includes('Huyết Châu')) {
+    const owned = profile.breakthrough_items?.huyet_tinh_ma_chau || 0;
+    return {
+      isSpecial: true,
+      title: `🩸 Huyết Tinh Ma Châu (Đang có: ${owned})`,
+      desc: 'Bảo châu quý dùng làm nguyên liệu luyện hóa / đột phá Cổ Trùng & Linh Thú bậc cao và gia tăng tỉ lệ thăng cấp.',
+    };
+  }
+  if (itemLabel.includes('Vé Quay')) {
+    const owned = profile.free_gacha_tickets || 0;
+    return {
+      isSpecial: true,
+      title: `🎟️ Vé Triệu Hồi Miễn Phí (Đang có: ${owned})`,
+      desc: 'Dùng tại Tụ Bảo Bồn (Gacha) để quay chiêu mộ Cổ Trùng / Linh Thú mới (có cơ hội trúng SSR & UR Chí Tôn).',
+    };
+  }
+  if (itemLabel.includes('Chu Quả') || itemLabel.includes('Độc Thảo') || itemLabel.includes('Thức Ăn')) {
+    return {
+      isSpecial: true,
+      title: `🍽️ Thức Ăn Thượng Hạng`,
+      desc: 'Cho Linh Thú / Cổ Trùng ăn để tăng nhanh EXP thăng tiểu cảnh giới và cộng mạnh Công / Thủ / HP.',
+    };
+  }
+  if (itemLabel.includes('Tu Vi')) {
+    return {
+      isSpecial: false,
+      title: '✨ Điểm Tu Vi',
+      desc: 'Tích lũy Tu Vi để đạt viên mãn cảnh giới hiện tại và mở khóa đột phá lên bậc tiếp theo.',
+    };
+  }
+  if (itemLabel.includes('Thạch')) {
+    return {
+      isSpecial: false,
+      title: profile.faction === 'NguThu' ? '💎 Linh Thạch' : '💎 Nguyên Thạch',
+      desc: 'Tiền tệ tu hành dùng mua đan dược, thức ăn, vé quay và bồi dưỡng đội hình.',
+    };
+  }
+  if (itemLabel.includes('Đạo Tâm')) {
+    return {
+      isSpecial: false,
+      title: '💚 Đạo Tâm',
+      desc: 'Gia tăng thiên hướng Chính Đạo, giúp ổn định tâm cảnh và định hướng Đại Kết Cục Chính Đạo.',
+    };
+  }
+  if (itemLabel.includes('Cơ Duyên')) {
+    return {
+      isSpecial: false,
+      title: '🧭 Cơ Duyên',
+      desc: 'Gia tăng thiên hướng Kỳ Đạo, tích lũy khí vận và định hướng Đại Kết Cục Kỳ Đạo.',
+    };
+  }
+  if (itemLabel.includes('Ma Tính')) {
+    return {
+      isSpecial: false,
+      title: '🔥 Ma Tính',
+      desc: 'Gia tăng thiên hướng Ma Đạo. Lưu ý: Ma Tính ≥ 30 sẽ kích hoạt Ma Khí Xâm Thực (-DEF, mất HP/lượt nhưng +ATK; có thể Tịnh Tâm để giảm).',
+    };
+  }
+  return {
+    isSpecial: false,
+    title: itemLabel,
+    desc: 'Phần thưởng nhận được khi đánh thắng ải theo nhánh này.',
+  };
+}
 
 interface StoryViewProps {
   profile: PlayerProfile;
@@ -48,56 +163,79 @@ interface StoryViewProps {
   addToast: (msg: string) => void;
 }
 
-const STAGE_NAMES = [
-  'Thanh Vân Ngoại Môn',
-  'Sơn Động Tàn Tích',
-  'Hắc Phong Cốc',
-  'Vạn Bảo Phường Thị',
-  'Tam Vương Truyền Thừa',
-  'Bạch Cốt Sơn Động',
-  'Nghĩa Thiên Sơn',
-  'Chân Dương Lâu',
-  'Vạn Kiếm Trũng',
-  'Cửu U Ma Điện',
-  'Túc Mệnh Thiên Đình',
-  'Cửu Thiên Lôi Kiếp',
-];
-
-function getStageRequiredCp(stageNum: number): number {
-  const table = [1050, 1380, 1750, 2150, 2600, 3100, 3650, 4250, 4950, 5750, 6600, 7550];
-  if (stageNum <= table.length) return table[stageNum - 1];
-  return 7550 + (stageNum - 12) * 950;
-}
-
 export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addToast }) => {
   const story = profile.story || createInitialStoryState();
-  const currentStage = story.chapters_completed + 1;
+  const lockedPath = getResolvedStoryPath(story);
+  const completedPaths = story.completed_paths || [];
+  const chaptersCleared = Math.min(TOTAL_STORY_CHAPTERS, story.chapters_completed || 0);
+  const currentStage = Math.min(TOTAL_STORY_CHAPTERS, chaptersCleared + 1);
+  const isCampaignCompleted = chaptersCleared >= TOTAL_STORY_CHAPTERS;
   const [selectedStageNum, setSelectedStageNum] = useState<number>(currentStage);
-  const [chapter, setChapter] = useState(() => generateNextChapter(profile, currentStage));
+  const [selectedBranchPath, setSelectedBranchPath] = useState<StoryPath>(
+    () => story.path_history?.[currentStage] || lockedPath || 'chinh'
+  );
+  const [previewPath, setPreviewPath] = useState<StoryPath | null>(
+    () => (currentStage === 1 ? 'chinh' : story.path_history?.[currentStage] || null)
+  );
+  const [committedBranch, setCommittedBranch] = useState<StoryPath | null>(
+    () => (currentStage === 1 ? 'chinh' : story.path_history?.[currentStage] || null)
+  );
+  const [committingAnim, setCommittingAnim] = useState<StoryPath | null>(null);
+  const [justForkedStage, setJustForkedStage] = useState<number | null>(null);
+  const [chapter, setChapter] = useState(() =>
+    generateNextChapter(profile, currentStage, story.path_history?.[currentStage] || lockedPath || 'chinh')
+  );
   const [lastOutcome, setLastOutcome] = useState<string | null>(null);
-  const [lastEarnedStars, setLastEarnedStars] = useState<number>(0);
-  const [duelState, setDuelState] = useState<'map' | 'dialogue' | 'fighting' | 'won' | 'lost'>('map');
+  const [duelState, setDuelState] = useState<'map' | 'dialogue' | 'fighting' | 'lost'>('map');
   const [dialogueStep, setDialogueStep] = useState<number>(0);
   const [showChronicle, setShowChronicle] = useState(false);
-  const [swapStorySlot, setSwapStorySlot] = useState<number | null>(null);
+  const [viewEndingScreen, setViewEndingScreen] = useState(isCampaignCompleted);
+  const [swapStorySlot, setSwapStorySlot] = useState<number | 'assist' | null>(null);
 
-  const isReplayingCleared = selectedStageNum < currentStage;
+  const isReplayingCleared = selectedStageNum <= chaptersCleared;
   const stageStarsMap = story.stage_stars || {};
   const starClaimsMap = story.stage_star_rewards_claimed || {};
   const selectedStageStars = stageStarsMap[selectedStageNum] || 0;
   const playerAvatar = getCharacterAvatar(profile.faction, profile.avatar_id);
 
-  const handleSelectStageNode = (stageNum: number) => {
-    if (stageNum > currentStage) return;
-    setSelectedStageNum(stageNum);
-    setChapter(generateNextChapter(profile, stageNum));
+  // Chọn xem trước 1 nhánh (chưa xóa 2 nhánh kia — chỉ xóa khi nhấn Khiêu Chiến!)
+  const handlePreviewBranch = (path: StoryPath) => {
+    if (committingAnim || currentStage < 2) return;
+    if (committedBranch) {
+      setSelectedStageNum(currentStage);
+      setSelectedBranchPath(committedBranch);
+      setChapter(generateNextChapter(profile, currentStage, committedBranch));
+      setDuelState('map');
+      return;
+    }
+    setSelectedStageNum(currentStage);
+    setSelectedBranchPath(path);
+    setPreviewPath(path);
+    setChapter(generateNextChapter(profile, currentStage, path));
     setDuelState('map');
+  };
+
+  const handleSelectStageNode = (stageNum: number, pathOverride?: StoryPath) => {
+    if (!isCampaignCompleted && stageNum > currentStage) return;
+    const isClearedStage = stageNum <= chaptersCleared;
+    if (isClearedStage) {
+      const chosen = story.path_history?.[stageNum] || pathOverride || 'chinh';
+      setSelectedStageNum(stageNum);
+      setSelectedBranchPath(chosen);
+      setChapter(generateNextChapter(profile, stageNum, chosen));
+      setDuelState('map');
+      return;
+    }
+    if (stageNum >= 2 && pathOverride) {
+      handlePreviewBranch(pathOverride);
+    }
   };
 
   const staminaInfo = computeCurrentStamina(profile);
   const stageStaminaCost = getStageStaminaCost(selectedStageNum);
 
   const handleStartDialogue = () => {
+    if (committingAnim) return;
     const fresh = computeCurrentStamina(profile);
     if (fresh.current < stageStaminaCost) {
       addToast(
@@ -105,6 +243,24 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
       );
       return;
     }
+
+    // Khi nhấn Khiêu Chiến tại ải phân nhánh chưa chốt: chạy hiệu ứng rẽ sang nhánh đang chọn & xóa 2 nhánh kia rồi mới vào trận!
+    if (selectedStageNum >= 2 && !isReplayingCleared && !isCampaignCompleted && !committedBranch) {
+      if (!previewPath) {
+        addToast('⚠️ Hãy chọn 1 trong 3 đạo (Chính / Kỳ / Ma) trước khi khiêu chiến!');
+        return;
+      }
+      const targetPath = previewPath;
+      setCommittingAnim(targetPath);
+      window.setTimeout(() => {
+        setCommittedBranch(targetPath);
+        setCommittingAnim(null);
+        setDialogueStep(0);
+        setDuelState('dialogue');
+      }, 420);
+      return;
+    }
+
     setDialogueStep(0);
     setDuelState('dialogue');
   };
@@ -210,11 +366,10 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
   const aptitude = getAptitudeMeta(profile.aptitude_tier);
   const aptitudeName = getAptitudeDisplayName(profile.faction, profile.aptitude_tier);
 
-  const isEndingReached = story.destiny_points >= 100;
-  const finalEnding = isEndingReached ? resolveFinalEnding(profile) : null;
-
-  const mapStartStage = Math.max(1, currentStage - 2);
-  const visibleStages = Array.from({ length: 6 }, (_, i) => mapStartStage + i);
+  const progressPct = Math.round((chaptersCleared / TOTAL_STORY_CHAPTERS) * 100);
+  const finalEnding = isCampaignCompleted ? resolveFinalEnding(profile) : null;
+  const currentStageSituation = getStageSituation(selectedStageNum, profile);
+  const currentStageBranches = getStageTreeBranches(selectedStageNum, profile);
 
   const bossArt =
     chapter.boss.faction === 'NguThu'
@@ -232,8 +387,8 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
   const handleSwitchStoryPreset = (targetSlot: 1 | 2 | 3) => {
     if (targetSlot === activeStoryPreset) return;
     const curIds = isNguThu
-      ? profile.active_pets.slice(0, 3).map((p) => p.id)
-      : profile.active_gus.slice(0, 3).map((g) => g.id);
+      ? profile.active_pets.slice(0, 4).map((p) => p.id)
+      : profile.active_gus.slice(0, 4).map((g) => g.id);
 
     setProfile((prev) => {
       const nextPresets: Record<number, string[]> = {
@@ -284,51 +439,72 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
 
   const handleAutoSuggestStorySquad = () => {
     const allUnits = isNguThu
-      ? [...profile.active_pets, ...(profile.pet_storage || [])].map((p) => ({
+      ? [
+          ...profile.active_pets,
+          ...(profile.assist_pet ? [profile.assist_pet] : []),
+          ...(profile.pet_storage || []),
+        ].map((p) => ({
           id: p.id,
           name: p.name || p.species,
+          rarity: p.rarity,
           atk: p.atk,
           def: p.def,
           hp: p.max_hp,
           cp: Math.floor(p.max_hp / 2 + p.atk * 3 + p.def * 2 + p.spd * 2),
         }))
-      : [...profile.active_gus, ...(profile.gu_storage || [])].map((g) => ({
+      : [
+          ...profile.active_gus,
+          ...(profile.assist_gu ? [profile.assist_gu] : []),
+          ...(profile.gu_storage || []),
+        ].map((g) => ({
           id: g.id,
           name: g.name,
+          rarity: g.rarity,
           atk: g.atk_bonus,
           def: g.def_bonus,
           hp: g.hp_bonus,
           cp: Math.floor(g.hp_bonus / 2 + g.atk_bonus * 3 + g.def_bonus * 2 + g.chuyen * 50),
         }));
-    const best = suggestBestComboSquads(allUnits, profile.faction, 3)[0];
+    const best = suggestBestComboSquads(allUnits, profile.faction, 4)[0];
     if (!best) return;
-    const idSet = new Set(best.unitIds);
+    const takenIds = new Set([...best.unitIds, ...(best.assistId ? [best.assistId] : [])]);
     setProfile((prev) => {
       if (prev.faction === 'NguThu') {
-        const all = [...prev.active_pets, ...(prev.pet_storage || [])];
+        const all = [
+          ...prev.active_pets,
+          ...(prev.assist_pet ? [prev.assist_pet] : []),
+          ...(prev.pet_storage || []),
+        ];
         return {
           ...prev,
           active_pets: best.unitIds
             .map((id) => all.find((u) => u.id === id))
             .filter((u): u is NonNullable<typeof u> => Boolean(u)),
-          pet_storage: all.filter((u) => !idSet.has(u.id)),
+          assist_pet: best.assistId ? all.find((u) => u.id === best.assistId) || null : null,
+          pet_storage: all.filter((u) => !takenIds.has(u.id)),
         };
       } else {
-        const all = [...prev.active_gus, ...(prev.gu_storage || [])];
+        const all = [
+          ...prev.active_gus,
+          ...(prev.assist_gu ? [prev.assist_gu] : []),
+          ...(prev.gu_storage || []),
+        ];
         return {
           ...prev,
           active_gus: best.unitIds
             .map((id) => all.find((u) => u.id === id))
             .filter((u): u is NonNullable<typeof u> => Boolean(u)),
-          gu_storage: all.filter((u) => !idSet.has(u.id)),
+          assist_gu: best.assistId ? all.find((u) => u.id === best.assistId) || null : null,
+          gu_storage: all.filter((u) => !takenIds.has(u.id)),
         };
       }
     });
     setSwapStorySlot(null);
+    const assistMsg = best.assistName ? ` • Phụ Trợ: ${best.assistName}` : '';
     addToast(
-      `✨ Đã tự động xếp đội hình Combo tối ưu (${
+      `✨ Đã tự động xếp đội hình tối ưu (${
         best.comboLabels.length > 0 ? best.comboLabels.join(' • ') : `⚔️ ${best.totalCp} CP`
-      })!`
+      }${assistMsg})!`
     );
   };
 
@@ -343,7 +519,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
           const displaced = active[slotIdx];
           active[slotIdx] = chosen;
           storage[storageIdx] = displaced;
-        } else if (active.length < 3) {
+        } else if (active.length < 4) {
           active.push(chosen);
           storage.splice(storageIdx, 1);
         }
@@ -359,7 +535,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
           const displaced = active[slotIdx];
           active[slotIdx] = chosen;
           storage[storageIdx] = displaced;
-        } else if (active.length < 3) {
+        } else if (active.length < 4) {
           active.push(chosen);
           storage.splice(storageIdx, 1);
         }
@@ -368,6 +544,50 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
     }
     setSwapStorySlot(null);
     addToast(`🔄 Đã cập nhật đội hình Cốt Truyện tại Trận ${slotIdx + 1}!`);
+  };
+
+  const handleSwapStoryAssist = (storageIdx: number) => {
+    if (isNguThu) {
+      setProfile((prev) => {
+        const storage = [...(prev.pet_storage || [])];
+        const chosen = storage[storageIdx];
+        if (!chosen) return prev;
+        if (prev.assist_pet) storage[storageIdx] = prev.assist_pet;
+        else storage.splice(storageIdx, 1);
+        return { ...prev, assist_pet: chosen, pet_storage: storage };
+      });
+      addToast('✨ Đã gắn Linh Thú vào Trận Vị Phụ Trợ!');
+    } else {
+      setProfile((prev) => {
+        const storage = [...(prev.gu_storage || [])];
+        const chosen = storage[storageIdx];
+        if (!chosen) return prev;
+        if (prev.assist_gu) storage[storageIdx] = prev.assist_gu;
+        else storage.splice(storageIdx, 1);
+        return { ...prev, assist_gu: chosen, gu_storage: storage };
+      });
+      addToast('✨ Đã gắn Cổ Trùng vào Trận Vị Phụ Trợ!');
+    }
+    setSwapStorySlot(null);
+  };
+
+  const handleRemoveStoryAssist = () => {
+    if (isNguThu) {
+      if (!profile.assist_pet) return;
+      setProfile((prev) =>
+        prev.assist_pet
+          ? { ...prev, assist_pet: null, pet_storage: [prev.assist_pet, ...(prev.pet_storage || [])] }
+          : prev
+      );
+    } else {
+      if (!profile.assist_gu) return;
+      setProfile((prev) =>
+        prev.assist_gu
+          ? { ...prev, assist_gu: null, gu_storage: [prev.assist_gu, ...(prev.gu_storage || [])] }
+          : prev
+      );
+    }
+    addToast('📦 Đã tháo Trận Vị Phụ Trợ về Kho.');
   };
 
   const tayTuyCount = profile.breakthrough_items?.tay_tuy_linh_dich || 0;
@@ -398,87 +618,36 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
     addToast('🪷 Tịnh Tâm Trừ Ma thành công! Giảm -15 Ma Tính & tăng +8 Đạo Tâm!');
   };
 
-  // Chọn nhánh cốt truyện sau khi phá ải
-  const handleSelectChoice = (choice: StoryChoice) => {
-    const nextDestiny = Math.min(100, story.destiny_points + choice.deltas.destiny);
-    const willReachEnding = nextDestiny >= 100 && story.destiny_points < 100;
-
-    setLastOutcome(choice.outcomeText);
-
-    setProfile((prev) => {
-      const curStory = prev.story || createInitialStoryState();
-      const nextStory = {
-        ...curStory,
-        dao_tam: curStory.dao_tam + (choice.deltas.dao_tam || 0),
-        ma_tinh: curStory.ma_tinh + (choice.deltas.ma_tinh || 0),
-        co_duyen: curStory.co_duyen + (choice.deltas.co_duyen || 0),
-        destiny_points: Math.min(100, curStory.destiny_points + choice.deltas.destiny),
-        chapters_completed: curStory.chapters_completed + 1,
-        chronicle: [
-          {
-            id: crypto.randomUUID(),
-            chapter: curStory.chapters_completed + 1,
-            title: chapter.title,
-            choiceText: choice.label,
-            outcome: choice.outcomeText,
-            alignment: choice.alignment,
-          },
-          ...curStory.chronicle,
-        ].slice(0, 25),
-      };
-
-      const inv = { ...prev.inventory };
-      if (choice.deltas.stones) {
-        inv.linh_thach = Math.max(0, inv.linh_thach + choice.deltas.stones);
-        inv.nguyen_thach = Math.max(0, inv.nguyen_thach + choice.deltas.stones);
-      }
-
-      let nextProfile: PlayerProfile = {
-        ...prev,
-        tu_vi_exp: prev.tu_vi_exp + (choice.deltas.exp || 0),
-        free_gacha_tickets: (prev.free_gacha_tickets || 0) + (choice.deltas.tickets || 0),
-        inventory: inv,
-        story: nextStory,
-      };
-      if (choice.deltas.tay_tuy) {
-        nextProfile = modifyBreakthroughItem(nextProfile, 'tay_tuy_linh_dich', choice.deltas.tay_tuy);
-      }
-      if (choice.deltas.huyet_chau) {
-        nextProfile = modifyBreakthroughItem(nextProfile, 'huyet_tinh_ma_chau', choice.deltas.huyet_chau);
-      }
-
-      const nextStageNum = nextStory.chapters_completed + 1;
-      setSelectedStageNum(nextStageNum);
-      setChapter(generateNextChapter(nextProfile, nextStageNum));
-      setDuelState('map');
-      return nextProfile;
-    });
-
-    if (willReachEnding) {
-      confetti({ particleCount: 220, spread: 110, origin: { y: 0.45 } });
-      addToast('👑 ĐIỂM THIÊN MỆNH HỘI TỤ 100%! ĐẠI KẾT CỤC ĐẠO ĐỒ ĐÃ ĐƯỢC KHAI MỞ!');
-    } else {
-      addToast(`📜 Đã vượt Ải ${currentStage} • ${choice.label}!`);
-    }
-  };
-
-  // Trùng Sinh Kiếp Mới (New Game+)
+  // Trùng Sinh Kiếp Mới (New Game+ chọn lại cây rẽ mới!)
   const handleReincarnate = () => {
-    confetti({ particleCount: 140, spread: 80, origin: { y: 0.5 } });
+    confetti({ particleCount: 150, spread: 90, origin: { y: 0.5 } });
     setProfile((prev) => {
-      const resetStory = createInitialStoryState();
+      const prevStory = prev.story || createInitialStoryState();
+      const prevCompleted = prevStory.completed_paths || [];
+      const curPath = getResolvedStoryPath(prevStory);
+      const mergedCompleted =
+        curPath && !prevCompleted.includes(curPath) ? [...prevCompleted, curPath] : prevCompleted;
+      const resetStory = {
+        ...createInitialStoryState(),
+        completed_paths: mergedCompleted,
+      };
       const nextProfile: PlayerProfile = {
         ...prev,
-        tu_vi_exp: prev.tu_vi_exp + 200,
+        tu_vi_exp: prev.tu_vi_exp + 300,
         story: resetStory,
       };
       setSelectedStageNum(1);
+      setSelectedBranchPath('chinh');
+      setPreviewPath('chinh');
+      setCommittedBranch('chinh');
+      setJustForkedStage(null);
       setChapter(generateNextChapter(nextProfile, 1));
       setDuelState('map');
       return nextProfile;
     });
+    setViewEndingScreen(false);
     setLastOutcome(null);
-    addToast('🔄 Trùng Sinh Kiếp Mới! Giữ nguyên Cảnh Giới, Linh Thú/Cổ Trùng & Tư Chất (+200 Tu Vi)!');
+    addToast('🔄 Trùng Sinh Kiếp Mới (+300 Tu Vi)! Bắt đầu lại từ Ải 1 Khởi Nguyên!');
   };
 
   const canBeatComfortably = playerCp >= chapter.boss.recommendedCp;
@@ -509,20 +678,49 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Điểm Thiên Mệnh */}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {lockedPath ? (
+            <span
+              className={`text-[11px] font-black px-2.5 py-1 rounded-lg border ${STORY_PATH_META[lockedPath].badgeClass}`}
+            >
+              {STORY_PATH_META[lockedPath].icon} Chủ Đạo: {STORY_PATH_META[lockedPath].shortName}
+            </span>
+          ) : (
+            <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-950/50 text-amber-200">
+              🌳 Rẽ 3 Nhánh Mỗi Ải
+            </span>
+          )}
+
+          {/* Tiến độ 10 Chương cốt truyện */}
           <div className="flex items-center gap-2">
             <Compass className="w-3.5 h-3.5 text-amber-400" />
-            <div className="w-28 h-2 rounded-full bg-black/80 border border-amber-500/30 overflow-hidden">
+            <div className="w-24 h-2 rounded-full bg-black/80 border border-amber-500/30 overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-amber-500 via-yellow-300 to-cyan-300 transition-all duration-500"
-                style={{ width: `${Math.min(100, story.destiny_points)}%` }}
+                className="h-full bg-gradient-to-r from-amber-500 via-yellow-300 to-emerald-400 transition-all duration-500"
+                style={{ width: `${progressPct}%` }}
               />
             </div>
             <span className="font-mono text-[11px] text-amber-300 font-bold">
-              {story.destiny_points}%
+              Chương {chaptersCleared}/{TOTAL_STORY_CHAPTERS}
             </span>
           </div>
+
+          <span
+            className="text-[10px] font-mono px-2 py-1 rounded-lg bg-slate-900/90 border border-slate-700 text-cyan-300"
+            title="Số nhánh trong 3 đại hướng (Chính Đạo / Kỳ Đạo / Ma Đạo) bạn đã từng phá đảo"
+          >
+            Tam Đạo: {completedPaths.length}/3
+          </span>
+
+          {isCampaignCompleted && !viewEndingScreen && (
+            <button
+              type="button"
+              onClick={() => setViewEndingScreen(true)}
+              className="text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 flex items-center gap-1 shadow transition hover:brightness-110"
+            >
+              <Crown className="w-3.5 h-3.5" /> Đại Kết Cục
+            </button>
+          )}
 
           <button
             type="button"
@@ -579,9 +777,9 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
       )}
 
       {/* ================================================================= */}
-      {/* 2. ĐẠI KẾT CỤC (KHI ĐẠT 100% ĐIỂM THIÊN MỆNH)                     */}
+      {/* 2. ĐẠI KẾT CỤC (KHI HOÀN THÀNH 10/10 CHƯƠNG & HẠ BOSS CUỐI)       */}
       {/* ================================================================= */}
-      {isEndingReached && finalEnding ? (
+      {isCampaignCompleted && viewEndingScreen && finalEnding ? (
         <div
           className={`rounded-2xl border-2 border-amber-400/70 p-6 text-center space-y-4 bg-gradient-to-b from-[#141008] via-[#0a1412] to-[#050a09]`}
         >
@@ -602,13 +800,31 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
           <p className="text-xs text-slate-200 max-w-2xl mx-auto leading-relaxed">
             {finalEnding.description}
           </p>
-          <button
-            type="button"
-            onClick={handleReincarnate}
-            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-extrabold text-xs inline-flex items-center gap-2 hover:brightness-110 transition shadow-lg"
-          >
-            <RefreshCw className="w-4 h-4" /> Trùng Sinh Kiếp Mới (+200 Tu Vi)
-          </button>
+
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/50 border border-cyan-500/40 text-[11px] text-cyan-200 font-bold">
+            🏆 Tam Đạo Đã Chinh Phục: {completedPaths.length}/3 nhánh (
+            {(['chinh', 'ky', 'ma'] as const)
+              .map((p) => `${STORY_PATH_META[p].icon}${completedPaths.includes(p) ? '✓' : '·'}`)
+              .join(' ')}
+            )
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => setViewEndingScreen(false)}
+              className="px-5 py-2.5 rounded-xl border border-slate-600 bg-slate-900/80 hover:bg-slate-800 text-slate-100 font-bold text-xs transition"
+            >
+              🗺️ Quay Lại Bản Đồ (Tái Chiến Ải 1–10)
+            </button>
+            <button
+              type="button"
+              onClick={handleReincarnate}
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-extrabold text-xs inline-flex items-center gap-2 hover:brightness-110 transition shadow-lg"
+            >
+              <RefreshCw className="w-4 h-4" /> Trùng Sinh Kiếp Mới (Chọn Ngã Rẽ Khác • +300 Tu Vi)
+            </button>
+          </div>
         </div>
       ) : duelState === 'dialogue' ? (
         /* =============================================================== */
@@ -759,6 +975,15 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
         <TopDownBossArena
           profile={profile}
           boss={chapter.boss}
+          onConsumeAutoBattle={() => {
+            const tk = new Date().toISOString().slice(0, 10);
+            if (getTodayAutoBattleCharges(profile, tk) <= 0) {
+              addToast('⚠️ Đã hết lượt AI Tự Đánh hôm nay (5 lần/ngày)! Hãy tự đánh tay hoặc học 25p để nhận +2 lượt!');
+              return false;
+            }
+            setProfile((prev) => consumeAutoBattleCharge(prev, tk) || prev);
+            return true;
+          }}
           onVictory={(stats?: BattleVictoryStats) => {
             const todayKey = new Date().toISOString().slice(0, 10);
             const rules = chapter.starRules;
@@ -780,7 +1005,6 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
             } else {
               earnedStars = 2;
             }
-            setLastEarnedStars(earnedStars);
 
             setProfile((prev) => {
               const isSameDay = prev.daily_quests_date === todayKey;
@@ -835,10 +1059,138 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
               addToast(
                 `⭐ Tái chiến Ải ${selectedStageNum} đạt ${earnedStars}/3 Sao! Nhận ${drops.tuViItemName} (+${drops.tuViExpGain} Tu Vi) & ${foodDropText}!`
               );
-            } else {
-              setDuelState('won');
+              return;
+            }
+
+            // Phá ải mới -> Tự động hoàn thành ải, cấp thưởng nhánh đã chọn & bung 1 -> 3 nhánh cho ải kế tiếp!
+            const clearedNum = selectedStageNum;
+            const branchUsed: StoryPath | null =
+              clearedNum >= 2 ? committedBranch || selectedBranchPath : null;
+            const chosenNode = branchUsed
+              ? getStageTreeBranches(clearedNum, profile).find((b) => b.path === branchUsed)
+              : null;
+            const nodeBonus = chosenNode?.bonusRewards;
+            const nextChaptersCount = Math.min(TOTAL_STORY_CHAPTERS, chaptersCleared + 1);
+            const willReachEnding = nextChaptersCount >= TOTAL_STORY_CHAPTERS;
+
+            setProfile((prev) => {
+              const curStory = prev.story || createInitialStoryState();
+              const prevCleared = Math.min(TOTAL_STORY_CHAPTERS, curStory.chapters_completed || 0);
+              const nextChapters = Math.min(TOTAL_STORY_CHAPTERS, prevCleared + 1);
+              const nextHistory: Record<number, StoryPath> = {
+                ...(curStory.path_history || {}),
+                ...(branchUsed ? { [clearedNum]: branchUsed } : {}),
+              };
+              const resolvedDom =
+                getResolvedStoryPath({ ...curStory, path_history: nextHistory, chapters_completed: nextChapters }) ||
+                branchUsed ||
+                'chinh';
+              const prevCompleted = curStory.completed_paths || [];
+              const nextCompleted =
+                nextChapters >= TOTAL_STORY_CHAPTERS && !prevCompleted.includes(resolvedDom)
+                  ? [...prevCompleted, resolvedDom]
+                  : prevCompleted;
+
+              const inv = { ...prev.inventory };
+              const curBag = prev.pet_food_bag || { linh_thu_dan: 3, chu_qua: 1, huyet_nhuc: 0 };
+              const nextBag = { ...curBag };
+
+              if (nodeBonus?.stones) {
+                inv.linh_thach = Math.max(0, inv.linh_thach + nodeBonus.stones);
+                inv.nguyen_thach = Math.max(0, inv.nguyen_thach + nodeBonus.stones);
+              }
+              if (nodeBonus?.foodQty) {
+                if (prev.faction === 'NguThu') {
+                  nextBag.chu_qua = (nextBag.chu_qua || 0) + nodeBonus.foodQty;
+                } else {
+                  inv.food_thien_nien_doc = (inv.food_thien_nien_doc || 0) + nodeBonus.foodQty;
+                }
+              }
+
+              let nextProf: PlayerProfile = {
+                ...prev,
+                tu_vi_exp: prev.tu_vi_exp + (nodeBonus?.exp || 0),
+                free_gacha_tickets: (prev.free_gacha_tickets || 0) + (nodeBonus?.tickets || 0),
+                inventory: inv,
+                pet_food_bag: nextBag,
+                story: {
+                  ...curStory,
+                  dao_tam: curStory.dao_tam + (nodeBonus?.dao_tam || (clearedNum === 1 ? 8 : 0)),
+                  ma_tinh: curStory.ma_tinh + (nodeBonus?.ma_tinh || 0),
+                  co_duyen: curStory.co_duyen + (nodeBonus?.co_duyen || (clearedNum === 1 ? 6 : 0)),
+                  destiny_points: Math.round((nextChapters / TOTAL_STORY_CHAPTERS) * 100),
+                  chapters_completed: nextChapters,
+                  locked_path: branchUsed ? resolvedDom : curStory.locked_path,
+                  path_history: nextHistory,
+                  completed_paths: nextCompleted,
+                  chronicle: [
+                    {
+                      id: crypto.randomUUID(),
+                      chapter: clearedNum,
+                      title: chapter.title,
+                      choiceText: chosenNode
+                        ? `${STORY_PATH_META[chosenNode.path].icon} ${chosenNode.approachTitle}`
+                        : '⚔️ Khởi Nguyên Ngoại Môn',
+                      outcome: chosenNode
+                        ? `${chosenNode.outcomeText} (${chosenNode.rewardTag})`
+                        : 'Đánh bại Vương Hổ tại Thanh Vân Ngoại Môn, khai mở 3 ngã rẽ Tam Đạo!',
+                      alignment: branchUsed || 'chinh',
+                    },
+                    ...curStory.chronicle,
+                  ].slice(0, 25),
+                },
+              };
+
+              if (nodeBonus?.tay_tuy) {
+                nextProf = modifyBreakthroughItem(nextProf, 'tay_tuy_linh_dich', nodeBonus.tay_tuy);
+              }
+              if (nodeBonus?.huyet_chau) {
+                nextProf = modifyBreakthroughItem(nextProf, 'huyet_tinh_ma_chau', nodeBonus.huyet_chau);
+              }
+              if (nodeBonus?.breakthroughArtifactQty) {
+                const upArt = getUpcomingBreakthroughArtifact(prev);
+                if (upArt) {
+                  nextProf = modifyBreakthroughItem(nextProf, upArt.id, nodeBonus.breakthroughArtifactQty);
+                }
+              }
+              if (nextChapters >= TOTAL_STORY_CHAPTERS && prevCleared < TOTAL_STORY_CHAPTERS) {
+                nextProf = modifyBreakthroughItem(nextProf, TIME_REVERSAL_ITEM_ID, 1);
+                nextProf = {
+                  ...nextProf,
+                  story: {
+                    ...nextProf.story!,
+                    unlocked_ending: curStory.unlocked_ending || 'ConqueredStory',
+                  },
+                };
+              }
+
+              const nextStage = Math.min(TOTAL_STORY_CHAPTERS, nextChapters + 1);
+              setSelectedStageNum(nextStage);
+              setCommittedBranch(null);
+              setPreviewPath(null);
+              setSelectedBranchPath('chinh');
+              setJustForkedStage(nextChapters < TOTAL_STORY_CHAPTERS ? nextStage : null);
+              setChapter(generateNextChapter(nextProf, nextStage, 'chinh'));
+              return nextProf;
+            });
+
+            const summaryText = chosenNode
+              ? `${chosenNode.outcomeText} (${chosenNode.rewardTag})`
+              : `Hạ gục ${chapter.boss.bossName} tại Ải 1 — Cây 3 nhánh (Chính Đạo / Kỳ Đạo / Ma Đạo) đã khai mở cho Ải 2!`;
+            setLastOutcome(summaryText);
+            setDuelState('map');
+
+            if (willReachEnding) {
+              setViewEndingScreen(true);
+              confetti({ particleCount: 240, spread: 120, origin: { y: 0.45 } });
+              addToast('👑 CHINH PHỤC CHƯƠNG 10 BOSS CUỐI! Nhận +1 ⏳ Quang Âm Nghịch Chuyển Lệnh (mở khóa trong Hồ Sơ Đạo Giả)!');
+            } else if (chosenNode) {
               addToast(
-                `🏆 Phá Ải ${selectedStageNum} đạt ${earnedStars}/3 Sao! Rơi ${drops.tuViItemName} (+${drops.tuViExpGain} Tu Vi) & ${foodDropText}!`
+                `🏆 Phá Ải ${clearedNum} (${STORY_PATH_META[chosenNode.path].shortName}) • Nhận ${chosenNode.rewardTag}! Nhánh Ải ${clearedNum + 1} đang phân ra!`
+              );
+            } else {
+              addToast(
+                `🏆 Phá Ải 1 (${earnedStars}/3⭐) • Nhận ${drops.tuViItemName} & ${foodDropText}! Ải 2 đã phân 3 nhánh Tam Đạo!`
               );
             }
           }}
@@ -863,56 +1215,6 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
           }}
           onExit={() => setDuelState('map')}
         />
-      ) : duelState === 'won' ? (
-        /* =============================================================== */
-        /* 4. QUYỂN TRỤC LỰA CHỌN CỐT TRUYỆN SAU KHI PHÁ ẢI                */
-        /* =============================================================== */
-        <div className="rounded-2xl border border-emerald-500/50 bg-gradient-to-b from-[#0b1f1a] to-[#060d0c] p-5 space-y-4 shadow-2xl">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div>
-              <span className="text-[11px] font-extrabold text-emerald-300 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4" /> ĐÃ PHÁ ẢI {selectedStageNum} ({'⭐'.repeat(lastEarnedStars || 1)}) — CHỌN NHÁNH ĐẠO ĐỒ
-              </span>
-              <h2 className="text-lg font-extrabold text-amber-100 mt-0.5">{chapter.title}</h2>
-            </div>
-            <span className="text-[11px] px-2.5 py-1 rounded-full bg-amber-950/70 border border-amber-500/40 text-amber-200 font-semibold">
-              {chapter.stageName}
-            </span>
-          </div>
-
-          <p className="text-xs text-slate-200 leading-relaxed bg-black/40 p-3.5 rounded-xl border border-amber-500/20">
-            {chapter.narrative}
-          </p>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {chapter.choices.map((choice) => {
-              const style =
-                choice.alignment === 'chinh'
-                  ? 'border-emerald-500/45 bg-emerald-950/35 hover:bg-emerald-900/45 text-emerald-100'
-                  : choice.alignment === 'ma'
-                  ? 'border-rose-500/45 bg-rose-950/35 hover:bg-rose-900/45 text-rose-100'
-                  : 'border-cyan-500/45 bg-cyan-950/35 hover:bg-cyan-900/45 text-cyan-100';
-              return (
-                <button
-                  key={choice.id}
-                  type="button"
-                  onClick={() => handleSelectChoice(choice)}
-                  className={`p-3.5 rounded-xl border text-left transition transform hover:-translate-y-0.5 flex flex-col justify-between gap-2 ${style}`}
-                >
-                  <div>
-                    <div className="text-xs font-extrabold">{choice.label}</div>
-                    <p className="text-[11px] opacity-85 mt-1 leading-relaxed">{choice.hint}</p>
-                  </div>
-                  <div className="text-[10px] font-mono text-amber-300 pt-2 border-t border-white/10 flex flex-wrap gap-2">
-                    {choice.deltas.exp ? <span>+{choice.deltas.exp} Tu Vi</span> : null}
-                    {choice.deltas.stones ? <span>+{choice.deltas.stones} Thạch</span> : null}
-                    <span>+{choice.deltas.destiny}% Thiên Mệnh</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
       ) : (
         /* =============================================================== */
         /* 5. GIAO DIỆN BẢN ĐỒ VƯỢT ẢI BÍ CẢNH (STAGE MAP)                 */
@@ -937,150 +1239,495 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
                   <span className="text-[10px] uppercase tracking-widest text-amber-300 font-bold flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5" /> Bản Đồ Vượt Ải Bí Cảnh
+                    <MapPin className="w-3.5 h-3.5" /> Hành Trình Tu Đạo • Chỉ Hiện Nhánh Đã Qua &amp; 3 Ngã Rẽ Kế Tiếp
                   </span>
                   <h2 className="text-base font-black text-white mt-0.5">
-                    {chapter.stageName} • Ải {currentStage}
+                    {selectedStageNum === 1
+                      ? 'Ải 1 • Thanh Vân Khởi Nguyên (Chưa Phân Đạo)'
+                      : `${chapter.stageName}${
+                          committedBranch || previewPath || isReplayingCleared
+                            ? ` • ${STORY_PATH_META[committedBranch || previewPath || selectedBranchPath].icon} ${
+                                STORY_PATH_META[committedBranch || previewPath || selectedBranchPath].shortName
+                              }`
+                            : ' • Chọn 1 trong 3 Đạo để xem trước'
+                        }`}
                   </h2>
                 </div>
-                <span className="text-xs font-mono px-3 py-1 rounded-xl bg-black/65 border border-amber-500/35 text-amber-300 font-bold">
-                  Chiến Lực Của Bạn: ⚔️ {playerCp.toLocaleString()}
-                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {committedBranch && currentStage >= 2 && !isReplayingCleared && !isCampaignCompleted && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCommittedBranch(null);
+                        setCommittingAnim(null);
+                      }}
+                      className="text-[11px] font-bold px-2.5 py-1 rounded-xl border border-amber-400/50 bg-amber-950/50 hover:bg-amber-900/60 text-amber-200 transition"
+                    >
+                      ↩️ Đổi Nhánh Khác
+                    </button>
+                  )}
+                  <span className="text-xs font-mono px-3 py-1 rounded-xl bg-black/65 border border-amber-500/35 text-amber-300 font-bold">
+                    Chiến Lực: ⚔️ {playerCp.toLocaleString()}
+                  </span>
+                </div>
               </div>
 
-              {/* Bản đồ đường ải Zig-Zag tự sinh uốn lượn chân thực theo địa hình núi non */}
+              {/* Bản Đồ Cây Lũy Tiến 1:1 pixel: nối khít mép phải/trái từng ô, chọn để xem trước, Khiêu Chiến mới chốt nhánh & bỏ 2 nhánh kia */}
               {(() => {
-                // Tọa độ X/Y không đều (tự sinh cố định theo stageNum để đường đi uốn lượn tự nhiên)
-                const nodeCoords = visibleStages.map((stageNum, i) => {
-                  const xPct = 9 + i * 16.4 + (((stageNum * 17) % 5) - 2) * 0.9;
-                  const zigBase = i % 2 === 0 ? 30 : 68;
-                  const jitter = (((stageNum * 29) % 15) - 7);
-                  const yPct = Math.max(22, Math.min(76, zigBase + jitter));
-                  return { stageNum, xPct, yPct };
-                });
+                const rowOrder: StoryPath[] = ['chinh', 'ky', 'ma'];
+                const treeHeight = 265;
+                const rowY: Record<StoryPath, number> = { chinh: 48, ky: 132.5, ma: 217 };
+                const maxStageOnTree = isCampaignCompleted
+                  ? TOTAL_STORY_CHAPTERS
+                  : Math.max(2, currentStage);
+                const treeStages = Array.from({ length: maxStageOnTree }, (_, i) => i + 1);
 
-                // Tạo đường cong SVG nối mượt các đỉnh zig-zag
-                const pathD = nodeCoords
-                  .map((pt, idx) => {
-                    const x = pt.xPct * 10;
-                    const y = pt.yPct * 2.2;
-                    if (idx === 0) return `M ${x} ${y}`;
-                    const prev = nodeCoords[idx - 1];
-                    const px = prev.xPct * 10;
-                    const py = prev.yPct * 2.2;
-                    const cx = (px + x) / 2;
-                    return `C ${cx} ${py}, ${cx} ${y}, ${x} ${y}`;
-                  })
-                  .join(' ');
+                const treeWidth =
+                  treeStages.length <= 2
+                    ? 560
+                    : Math.max(560, 110 + (treeStages.length - 1) * 185 + 120);
+
+                const colX = (sNum: number) =>
+                  treeStages.length <= 2
+                    ? sNum === 1
+                      ? 130
+                      : 420
+                    : 110 + (sNum - 1) * 185;
+
+                const getNodeY = (sNum: number, path: StoryPath) =>
+                  sNum === 1 ? treeHeight / 2 : rowY[path];
+
+                const getHalfWidth = (sNum: number) =>
+                  sNum === 1 || sNum <= chaptersCleared ? 56 : 66;
+
+                const pathHex: Record<StoryPath, string> = {
+                  chinh: '#10b981',
+                  ky: '#22d3ee',
+                  ma: '#f43f5e',
+                };
 
                 return (
-                  <div className="relative w-full h-[220px] rounded-xl border border-amber-500/20 bg-black/35 overflow-hidden">
-                    {/* Đường mòn núi non SVG uốn lượn */}
-                    <svg
-                      viewBox="0 0 1000 220"
-                      preserveAspectRatio="none"
-                      className="absolute inset-0 w-full h-full pointer-events-none"
-                    >
-                      <path
-                        d={pathD}
-                        fill="none"
-                        stroke="rgba(245, 158, 11, 0.25)"
-                        strokeWidth="10"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d={pathD}
-                        fill="none"
-                        stroke="#fbbf24"
-                        strokeWidth="3"
-                        strokeDasharray="8 6"
-                        strokeLinecap="round"
-                        opacity="0.85"
-                      />
-                    </svg>
+                  <div className="w-full overflow-x-auto pb-1">
+                    <div className="relative rounded-xl border border-amber-500/20 bg-black/45 p-1">
+                      <div
+                        className="relative mx-auto"
+                        style={{ width: `${treeWidth}px`, height: `${treeHeight}px` }}
+                      >
+                        <svg
+                          width={treeWidth}
+                          height={treeHeight}
+                          viewBox={`0 0 ${treeWidth} ${treeHeight}`}
+                          className="absolute inset-0 pointer-events-none"
+                        >
+                          {treeStages.slice(1).map((sNum) => {
+                            const prevStage = sNum - 1;
+                            const prevCleared = prevStage <= chaptersCleared;
+                            const prevPath: StoryPath =
+                              prevStage === 1 ? 'ky' : story.path_history?.[prevStage] || 'chinh';
+                            const prevHalfW = getHalfWidth(prevStage);
+                            const curHalfW = getHalfWidth(sNum);
+                            const sx = colX(prevStage) + prevHalfW;
+                            const sy = getNodeY(prevStage, prevPath);
+                            const tx = colX(sNum) - curHalfW;
+                            const cx = (sx + tx) / 2;
 
-                    {nodeCoords.map(({ stageNum, xPct, yPct }) => {
-                      const isCleared = stageNum < currentStage;
-                      const isCurrent = stageNum === currentStage;
-                      const isSelected = stageNum === selectedStageNum;
-                      const reqCp = getStageRequiredCp(stageNum);
-                      const stageLabel = STAGE_NAMES[(stageNum - 1) % STAGE_NAMES.length];
-                      const stars = stageStarsMap[stageNum] || 0;
+                            // Ải đã vượt qua -> chỉ vẽ đúng 1 đường nối giữa 2 mép node đã chọn
+                            if (sNum <= chaptersCleared) {
+                              const curPath: StoryPath = story.path_history?.[sNum] || 'chinh';
+                              const ty = getNodeY(sNum, curPath);
+                              return (
+                                <g key={`cleared-edge-${prevStage}-to-${sNum}`}>
+                                  <path
+                                    d={`M ${sx} ${sy} C ${cx} ${sy}, ${cx} ${ty}, ${tx} ${ty}`}
+                                    fill="none"
+                                    stroke={pathHex[curPath]}
+                                    strokeWidth="3.5"
+                                    strokeLinecap="round"
+                                    opacity="0.92"
+                                  />
+                                  <circle cx={sx} cy={sy} r="3.5" fill={pathHex[curPath]} />
+                                  <circle cx={tx} cy={ty} r="3.5" fill={pathHex[curPath]} />
+                                </g>
+                              );
+                            }
 
+                            // Chưa xong Ải 1: vẽ 1 -> 3 nhánh preview mờ từ Ải 1 tới Ải 2
+                            if (!prevCleared) {
+                              return rowOrder.map((p) => {
+                                const ty = getNodeY(sNum, p);
+                                return (
+                                  <g key={`preview-edge-${prevStage}-to-${sNum}-${p}`}>
+                                    <path
+                                      d={`M ${sx} ${sy} C ${cx} ${sy}, ${cx} ${ty}, ${tx} ${ty}`}
+                                      fill="none"
+                                      stroke="rgba(148,163,184,0.32)"
+                                      strokeWidth="2"
+                                      strokeDasharray="5 5"
+                                    />
+                                    <circle cx={sx} cy={sy} r="2.5" fill="rgba(148,163,184,0.5)" />
+                                    <circle cx={tx} cy={ty} r="2.5" fill="rgba(148,163,184,0.5)" />
+                                  </g>
+                                );
+                              });
+                            }
+
+                            // Đã nhấn Khiêu Chiến & chốt nhánh (committedBranch) -> chỉ giữ lại đúng 1 đường màu nhánh đã chọn
+                            if (committedBranch && !committingAnim) {
+                              const ty = getNodeY(sNum, committedBranch);
+                              return (
+                                <g
+                                  key={`committed-edge-${prevStage}-to-${sNum}-${committedBranch}`}
+                                  style={{ color: pathHex[committedBranch] }}
+                                  className="animate-branch-commit"
+                                >
+                                  <path
+                                    d={`M ${sx} ${sy} C ${cx} ${sy}, ${cx} ${ty}, ${tx} ${ty}`}
+                                    fill="none"
+                                    stroke={pathHex[committedBranch]}
+                                    strokeWidth="4"
+                                    strokeLinecap="round"
+                                  />
+                                  <circle cx={sx} cy={sy} r="4" fill={pathHex[committedBranch]} />
+                                  <circle cx={tx} cy={ty} r="4" fill={pathHex[committedBranch]} />
+                                </g>
+                              );
+                            }
+
+                            // Đang hiện cả 3 nhánh (xem trước previewPath) hoặc đang chạy hiệu ứng Khiêu Chiến xóa 2 nhánh kia
+                            return rowOrder.map((p) => {
+                              const ty = getNodeY(sNum, p);
+                              const isCommittingThis = committingAnim === p;
+                              const isVanishingThis = committingAnim !== null && committingAnim !== p;
+                              const isPreviewedThis =
+                                !committingAnim && selectedStageNum === sNum && previewPath === p;
+                              const edgeOpacity = isVanishingThis
+                                ? undefined
+                                : selectedStageNum === sNum && previewPath && !isPreviewedThis && !committingAnim
+                                ? 0.38
+                                : 0.94;
+                              return (
+                                <g
+                                  key={`fork-edge-${prevStage}-to-${sNum}-${p}-${justForkedStage || 0}`}
+                                  style={{ color: pathHex[p] }}
+                                  opacity={edgeOpacity}
+                                  className={
+                                    isCommittingThis
+                                      ? 'animate-branch-commit'
+                                      : isVanishingThis
+                                      ? 'animate-branch-edge-vanish'
+                                      : justForkedStage === sNum
+                                      ? 'animate-branch-draw'
+                                      : ''
+                                  }
+                                >
+                                  <path
+                                    d={`M ${sx} ${sy} C ${cx} ${sy}, ${cx} ${ty}, ${tx} ${ty}`}
+                                    fill="none"
+                                    stroke={pathHex[p]}
+                                    strokeWidth={isCommittingThis ? 4.5 : isPreviewedThis ? 4 : 2.5}
+                                    strokeLinecap="round"
+                                  />
+                                  <circle
+                                    cx={sx}
+                                    cy={sy}
+                                    r={isPreviewedThis || isCommittingThis ? 3.8 : 2.8}
+                                    fill={pathHex[p]}
+                                  />
+                                  <circle
+                                    cx={tx}
+                                    cy={ty}
+                                    r={isPreviewedThis || isCommittingThis ? 3.8 : 2.8}
+                                    fill={pathHex[p]}
+                                  />
+                                </g>
+                              );
+                            });
+                          })}
+                        </svg>
+
+                        {treeStages.map((sNum) => {
+                          const xPx = colX(sNum);
+                          const isFinalCol = sNum === TOTAL_STORY_CHAPTERS;
+
+                          // Ải 1: 1 node duy nhất ở chính giữa (KHÔNG phân đạo!)
+                          if (sNum === 1) {
+                            const isCleared1 = chaptersCleared >= 1;
+                            const isSel1 = selectedStageNum === 1;
+                            const stars1 = stageStarsMap[1] || 0;
+                            return (
+                              <div
+                                key="tree-stage-1"
+                                style={{
+                                  left: `${xPx}px`,
+                                  top: `${treeHeight / 2}px`,
+                                  transform: 'translate(-50%, -50%)',
+                                }}
+                                className="absolute z-10"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectStageNode(1)}
+                                  className={`w-[112px] px-2.5 py-2 rounded-2xl border-2 text-xs font-black transition-all flex flex-col items-center gap-0.5 ${
+                                    isCleared1
+                                      ? 'bg-[#072219] border-emerald-400 text-emerald-200 shadow-lg hover:scale-105'
+                                      : 'bg-[#2a160c] border-amber-300 text-amber-100 shadow-xl animate-pulse'
+                                  } ${isSel1 ? 'ring-2 ring-amber-300' : ''}`}
+                                >
+                                  <span>{isCleared1 ? '✅ Ải 1' : '⚔️ Ải 1'}</span>
+                                  <span className="text-[9px] font-bold text-amber-200/90">Khởi Nguyên</span>
+                                </button>
+                                {isCleared1 && stars1 > 0 && (
+                                  <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 flex items-center gap-0.5 bg-black/90 px-1.5 py-0.5 rounded-full border border-amber-500/30 whitespace-nowrap">
+                                    {[1, 2, 3].map((st) => (
+                                      <Star
+                                        key={st}
+                                        className={`w-2.5 h-2.5 ${stars1 >= st ? 'text-amber-400 fill-amber-400' : 'text-slate-600'}`}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+
+                          // Các ải đã qua (2..chaptersCleared): chỉ giữ lại ĐÚNG 1 nhánh đã chọn!
+                          if (sNum <= chaptersCleared) {
+                            const chosenP: StoryPath = story.path_history?.[sNum] || 'chinh';
+                            const bNode =
+                              getStageTreeBranches(sNum, profile).find((b) => b.path === chosenP) ||
+                              getStageTreeBranches(sNum, profile)[0];
+                            const meta = STORY_PATH_META[chosenP];
+                            const stars = stageStarsMap[sNum] || 0;
+                            const isSel = selectedStageNum === sNum;
+                            return (
+                              <div
+                                key={`tree-cleared-${sNum}-${chosenP}`}
+                                style={{
+                                  left: `${xPx}px`,
+                                  top: `${rowY[chosenP]}px`,
+                                  transform: 'translate(-50%, -50%)',
+                                }}
+                                className="absolute z-10"
+                              >
+                                <button
+                                  type="button"
+                                  title={bNode.stageName}
+                                  onClick={() => handleSelectStageNode(sNum, chosenP)}
+                                  className={`w-[112px] px-2 py-1.5 rounded-xl border-2 text-[10px] transition-all flex flex-col items-center gap-0.5 bg-[#081214] ${
+                                    meta.borderClass
+                                  } ${isSel ? 'ring-2 ring-amber-300 scale-105' : 'hover:scale-105'}`}
+                                >
+                                  <div className="flex items-center justify-between w-full font-black">
+                                    <span>
+                                      {meta.icon} Ải {sNum}
+                                    </span>
+                                    <span>{isFinalCol ? '👑' : '✅'}</span>
+                                  </div>
+                                  <span className="w-full truncate text-[8px] font-bold text-emerald-200">
+                                    {meta.shortName}
+                                  </span>
+                                </button>
+                                {stars > 0 && (
+                                  <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 flex items-center gap-0.5 bg-black/90 px-1.5 py-0.5 rounded-full border border-amber-500/30 whitespace-nowrap">
+                                    {[1, 2, 3].map((st) => (
+                                      <Star
+                                        key={st}
+                                        className={`w-2 h-2 ${stars >= st ? 'text-amber-400 fill-amber-400' : 'text-slate-600'}`}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+
+                          // Ải tiếp theo (currentStage >= 2) hoặc preview Ải 2 khi đang ở Ải 1:
+                          const stageNodes = getStageTreeBranches(sNum, profile);
+                          const isStageUnlocked = sNum === currentStage && chaptersCleared >= 1 && !isCampaignCompleted;
+
+                          // Chỉ lọc còn 1 nhánh SAU KHI đã nhấn Khiêu Chiến (committedBranch)!
+                          const visibleNodes =
+                            isStageUnlocked && committedBranch && !committingAnim
+                              ? stageNodes.filter((n) => n.path === committedBranch)
+                              : stageNodes;
+
+                          return visibleNodes.map((bNode, bIdx) => {
+                            const meta = STORY_PATH_META[bNode.path];
+                            const isCommittingThis = committingAnim === bNode.path;
+                            const isVanishingThis = committingAnim !== null && committingAnim !== bNode.path;
+                            const isChosenNow =
+                              committedBranch === bNode.path && !committingAnim && selectedStageNum === sNum;
+                            const isPreviewedNow =
+                              !committingAnim &&
+                              !committedBranch &&
+                              selectedStageNum === sNum &&
+                              previewPath === bNode.path;
+                            const isOtherDimmed =
+                              !committingAnim &&
+                              !committedBranch &&
+                              selectedStageNum === sNum &&
+                              Boolean(previewPath) &&
+                              previewPath !== bNode.path;
+                            return (
+                              <div
+                                key={`tree-next-${sNum}-${bNode.path}-${justForkedStage || 0}`}
+                                style={{
+                                  left: `${xPx}px`,
+                                  top: `${rowY[bNode.path]}px`,
+                                  transform: 'translate(-50%, -50%)',
+                                  animationDelay: justForkedStage === sNum && !committingAnim ? `${bIdx * 70}ms` : undefined,
+                                }}
+                                className={`absolute z-10 ${
+                                  isVanishingThis
+                                    ? 'animate-branch-vanish pointer-events-none'
+                                    : justForkedStage === sNum && !committingAnim
+                                    ? 'animate-branch-pop'
+                                    : ''
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={!isStageUnlocked || Boolean(committingAnim)}
+                                  onClick={() => handlePreviewBranch(bNode.path)}
+                                  title={`Ải ${sNum} (${meta.shortName}): ${bNode.approachTitle} • ${bNode.rewardTag}`}
+                                  className={`w-[132px] px-2.5 py-1.5 rounded-xl border-2 text-[9px] transition-all flex flex-col items-center gap-0.5 bg-[#081214] ${
+                                    !isStageUnlocked
+                                      ? 'border-slate-800 text-slate-500 opacity-60 cursor-not-allowed'
+                                      : isCommittingThis || isChosenNow
+                                      ? `${meta.borderClass} ring-2 ring-rose-400 text-white shadow-[0_0_20px_rgba(244,63,94,0.45)] scale-105 cursor-pointer`
+                                      : isPreviewedNow
+                                      ? `${meta.borderClass} ring-2 ring-amber-300 text-white shadow-[0_0_16px_rgba(251,191,36,0.35)] scale-105 cursor-pointer`
+                                      : `${meta.borderClass} ${isOtherDimmed ? 'opacity-70' : ''} hover:scale-105 hover:opacity-100 text-slate-100 cursor-pointer`
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between w-full font-black leading-none">
+                                    <span>
+                                      {meta.icon} {meta.shortName}
+                                    </span>
+                                    <span>
+                                      {!isStageUnlocked
+                                        ? '🔒'
+                                        : isChosenNow
+                                        ? '⚔️'
+                                        : isPreviewedNow
+                                        ? '✓'
+                                        : ''}
+                                    </span>
+                                  </div>
+                                  <span
+                                    className={`w-full truncate text-[8px] font-bold ${
+                                      !isStageUnlocked ? 'text-slate-500' : 'text-slate-200'
+                                    }`}
+                                  >
+                                    {bNode.rewardTag}
+                                  </span>
+                                </button>
+                              </div>
+                            );
+                          });
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* CỐT TRUYỆN TÌNH HUỐNG TẠI ẢI HIỆN TẠI */}
+              <div className="rounded-xl border border-amber-500/35 bg-black/60 p-3.5 space-y-1.5">
+                <div className="text-xs font-black text-amber-200 flex items-center gap-1.5">
+                  <ScrollText className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Cốt Truyện Tình Huống: {currentStageSituation.title}</span>
+                </div>
+                <p className="text-xs text-slate-200 leading-relaxed">{currentStageSituation.summary}</p>
+              </div>
+
+              {/* 3 ĐẠO: CỐT TRUYỆN BẢN THÂN & PHẦN THƯỞNG (RÊ CHUỘT VÀO VẬT PHẨM ĐỂ XEM CHI TIẾT) */}
+              {!isReplayingCleared && !isCampaignCompleted && currentStage >= 2 && !committedBranch && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <span className="text-[11px] font-black text-amber-300 uppercase tracking-wider">
+                      ⚖️ Tam Đạo — Ải {currentStage} (Bấm chọn 1 thẻ bên dưới rồi nhấn &quot;Khiêu Chiến&quot; để chốt nhánh):
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {currentStageBranches.map((bNode) => {
+                      const meta = STORY_PATH_META[bNode.path];
+                      const isSelectedCard = previewPath === bNode.path;
                       return (
                         <div
-                          key={stageNum}
-                          style={{
-                            left: `${xPct}%`,
-                            top: `${yPct}%`,
-                            transform: 'translate(-50%, -50%)',
-                          }}
-                          className="absolute z-10 flex flex-col items-center text-center"
+                          key={bNode.path}
+                          onClick={() => handlePreviewBranch(bNode.path)}
+                          className={`rounded-2xl border p-3.5 flex flex-col justify-between gap-3 transition cursor-pointer ${
+                            meta.borderClass
+                          } ${
+                            isSelectedCard
+                              ? 'ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.22)] scale-[1.01]'
+                              : 'hover:border-amber-400/60 opacity-90 hover:opacity-100'
+                          }`}
                         >
-                          <button
-                            type="button"
-                            disabled={stageNum > currentStage}
-                            onClick={() => handleSelectStageNode(stageNum)}
-                            className={`w-12 h-12 rounded-2xl border-2 flex flex-col items-center justify-center transition-all ${
-                              isSelected
-                                ? 'ring-2 ring-amber-300 scale-110'
-                                : ''
-                            } ${
-                              isCleared
-                                ? 'bg-emerald-950/90 border-emerald-400/80 text-emerald-300 shadow-lg cursor-pointer hover:scale-110'
-                                : isCurrent
-                                ? 'bg-gradient-to-b from-amber-500/35 to-red-950/90 border-amber-300 text-amber-200 shadow-xl shadow-amber-500/30 cursor-pointer hover:scale-115 animate-pulse'
-                                : 'bg-black/80 border-slate-700 text-slate-500 cursor-not-allowed'
-                            }`}
-                            title={
-                              stageNum <= currentStage
-                                ? `Chọn Ải ${stageNum}: ${stageLabel}`
-                                : `Chưa mở khóa (${reqCp} CP)`
-                            }
-                          >
-                            {isCleared ? (
-                              <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                            ) : isCurrent ? (
-                              <Swords className="w-5 h-5 text-amber-300" />
-                            ) : (
-                              <Lock className="w-4 h-4 text-slate-600" />
-                            )}
-                            <span className="text-[9px] font-black leading-none mt-0.5">Ải {stageNum}</span>
-                          </button>
-
-                          {/* Hiển thị 3 Sao đánh giá ngay dưới nút ải */}
-                          {(isCleared || stars > 0) && (
-                            <div className="flex items-center gap-0.5 mt-0.5 bg-black/75 px-1.5 py-0.2 rounded-full border border-amber-500/30">
-                              {[1, 2, 3].map((s) => (
-                                <Star
-                                  key={s}
-                                  className={`w-2.5 h-2.5 ${
-                                    stars >= s
-                                      ? 'text-amber-400 fill-amber-400'
-                                      : 'text-slate-600'
-                                  }`}
-                                />
-                              ))}
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={`text-xs font-black ${meta.textClass}`}>
+                                {meta.icon} {meta.shortName}
+                              </span>
+                              {isSelectedCard && (
+                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">
+                                  ✓ Đang Chọn
+                                </span>
+                              )}
                             </div>
-                          )}
 
-                          <span
-                            className={`text-[9px] font-bold mt-0.5 px-1.5 rounded bg-black/70 max-w-[92px] truncate ${
-                              isSelected || isCurrent
-                                ? 'text-amber-200'
-                                : isCleared
-                                ? 'text-emerald-300'
-                                : 'text-slate-500'
-                            }`}
-                          >
-                            {stageLabel}
-                          </span>
+                            <div>
+                              <h4 className="text-xs font-extrabold text-white">{bNode.approachTitle}</h4>
+                              <p className="text-[11px] text-slate-300 leading-relaxed mt-1">
+                                {bNode.approachDesc}
+                              </p>
+                            </div>
+
+                            <div className="rounded-xl border border-cyan-500/25 bg-black/50 px-2.5 py-2 space-y-0.5">
+                              <span className="text-[10px] font-bold text-cyan-300 block">
+                                🎭 Cách Bản Thân Đối Xử Với Tình Huống:
+                              </span>
+                              <p className="text-[11px] text-slate-200 leading-relaxed italic">
+                                &quot;{bNode.personalStory}&quot;
+                              </p>
+                            </div>
+
+                            <div className="pt-1.5 border-t border-white/10 space-y-1">
+                              <span className="text-[10px] font-bold text-amber-300/90 block">
+                                🎁 Phần Thưởng (Rê chuột vào để xem công dụng):
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {bNode.rewardBreakdown.map((item) => {
+                                  const tip = getRewardChipTooltip(item, profile);
+                                  return (
+                                    <div key={item} className="group/tip relative inline-flex">
+                                      <span
+                                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border cursor-help transition ${
+                                          tip.isSpecial
+                                            ? 'bg-amber-950/70 border-amber-400/50 text-amber-100 underline decoration-dotted underline-offset-2'
+                                            : 'bg-black/60 border-amber-500/30 text-amber-100'
+                                        }`}
+                                      >
+                                        {item}
+                                        {tip.isSpecial ? ' ⓘ' : ''}
+                                      </span>
+                                      <div className="hidden group-hover/tip:block absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-56 rounded-xl border border-amber-400/55 bg-[#070d12]/95 p-2.5 shadow-2xl pointer-events-none">
+                                        <div className="text-[11px] font-black text-amber-300">{tip.title}</div>
+                                        <div className="text-[10px] text-slate-200 leading-relaxed mt-1">{tip.desc}</div>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
                         </div>
                       );
                     })}
                   </div>
-                );
-              })()}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1210,29 +1857,47 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
             </div>
 
             {/* Big Action Button */}
-            <div className="shrink-0 flex flex-col items-center gap-2">
-              <button
-                type="button"
-                onClick={handleStartDialogue}
-                className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-rose-600 via-amber-500 to-yellow-400 hover:brightness-110 text-slate-950 font-black text-xs shadow-xl shadow-amber-500/25 flex items-center gap-2 transition transform active:scale-95"
-              >
-                <Swords className="w-4 h-4" />
-                <span>
-                  {isReplayingCleared
-                    ? `TÁI CHIẾN ẢI ${selectedStageNum} (SĂN 3★)`
-                    : duelState === 'lost'
-                    ? 'TÁI CHIẾN ẢI NÀY'
-                    : `KHIÊU CHIẾN ẢI ${selectedStageNum}`}
-                </span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <span className="text-[10px] text-amber-300/90 font-mono font-bold">
-                Tiêu hao: -{stageStaminaCost} ⚡ Thể Lực (Thua chỉ trừ 40% • Hiện có: {staminaInfo.current}/{staminaInfo.max})
-              </span>
-              <span className="text-[10px] text-slate-400">
-                Đối thoại Địch – Ta ➔ Đấu trường World Art 3v3
-              </span>
-            </div>
+            {(() => {
+              const chosenForAction = committedBranch || previewPath;
+              const needsBranchChoice =
+                selectedStageNum >= 2 && !chosenForAction && !isReplayingCleared && !isCampaignCompleted;
+              return (
+                <div className="shrink-0 flex flex-col items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={needsBranchChoice || Boolean(committingAnim)}
+                    onClick={handleStartDialogue}
+                    className={`px-6 py-3.5 rounded-xl font-black text-xs flex items-center gap-2 transition ${
+                      needsBranchChoice
+                        ? 'bg-slate-800 border border-slate-600 text-slate-400 cursor-not-allowed'
+                        : 'bg-gradient-to-r from-rose-600 via-amber-500 to-yellow-400 hover:brightness-110 text-slate-950 shadow-xl shadow-amber-500/25 transform active:scale-95'
+                    }`}
+                  >
+                    <Swords className="w-4 h-4" />
+                    <span>
+                      {committingAnim
+                        ? '⏳ ĐANG RẼ NHÁNH & KHAI CHIẾN...'
+                        : needsBranchChoice
+                        ? 'CHỌN 1 ĐẠO Ở TRÊN ĐỂ KHIÊU CHIẾN'
+                        : isReplayingCleared
+                        ? `TÁI CHIẾN ẢI ${selectedStageNum} (SĂN 3★)`
+                        : duelState === 'lost'
+                        ? 'TÁI CHIẾN ẢI NÀY'
+                        : selectedStageNum >= 2 && chosenForAction
+                        ? `KHIÊU CHIẾN ẢI ${selectedStageNum} (${STORY_PATH_META[chosenForAction].shortName.toUpperCase()})`
+                        : `KHIÊU CHIẾN ẢI ${selectedStageNum}`}
+                    </span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                  <span className="text-[10px] text-amber-300/90 font-mono font-bold">
+                    Tiêu hao: -{stageStaminaCost} ⚡ Thể Lực (Thua chỉ trừ 40% • Hiện có: {staminaInfo.current}/{staminaInfo.max})
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    Đối thoại Địch – Ta ➔ Đấu trường World Art 3v3
+                  </span>
+                </div>
+              );
+            })()}
           </div>
 
           {/* =============================================================== */}
@@ -1417,12 +2082,12 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
               </div>
             </div>
 
-            {/* Chọn Đội Hình Xuất Chiến (3 Slot) Ngay Trong Cốt Truyện */}
+            {/* Chọn Đội Hình Xuất Chiến (4 Slot + 1 Phụ Trợ) Ngay Trong Cốt Truyện */}
             <div className="lg:col-span-7 rounded-2xl border border-amber-500/30 bg-[#091210]/90 p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <h4 className="text-[11px] font-black uppercase tracking-wider text-amber-200">
-                    ⚔️ Đội Hình Ra Trận
+                    ⚔️ Đội Hình Ra Trận (4 + 1 Phụ Trợ)
                   </h4>
                   {([1, 2, 3] as const).map((slotNum) => (
                     <button
@@ -1448,10 +2113,16 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {[0, 1, 2].map((slotIdx) => {
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2">
+                {[0, 1, 2, 3].map((slotIdx) => {
                   const slotLabel =
-                    slotIdx === 0 ? 'Tiền Phong' : slotIdx === 1 ? 'Trung Quân' : 'Hậu Vệ';
+                    slotIdx === 0
+                      ? 'Tiền 1'
+                      : slotIdx === 1
+                      ? 'Tiền 2'
+                      : slotIdx === 2
+                      ? 'Hậu 1'
+                      : 'Hậu 2';
                   const unit = isNguThu ? profile.active_pets[slotIdx] : profile.active_gus[slotIdx];
                   const unitName = unit ? unit.name : null;
                   const unitArt = unit
@@ -1463,6 +2134,9 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                     ? getUnitFiveElement(unitName, isNguThu ? 'NguThu' : 'CoSu')
                     : null;
                   const unitElMeta = unitEl ? FIVE_ELEMENT_META[unitEl] : null;
+                  const unitClsMeta = unitName
+                    ? COMBAT_CLASS_META[getUnitCombatClass(unitName, isNguThu ? 'NguThu' : 'CoSu')]
+                    : null;
                   const adv = unitEl ? getElementAdvantage(unitEl, bossElement) : null;
 
                   return (
@@ -1484,7 +2158,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                         )}
                       </div>
 
-                      {unit && unitArt && unitElMeta ? (
+                      {unit && unitArt && unitElMeta && unitClsMeta ? (
                         <div className="flex items-center gap-2">
                           <img
                             src={unitArt.src}
@@ -1494,8 +2168,9 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                           />
                           <div className="min-w-0">
                             <div className="text-[11px] font-bold text-white truncate">{unit.name}</div>
-                            <div className="text-[9px] text-slate-300">
-                              {unitElMeta.icon} {unitElMeta.label}
+                            <div className="text-[9px] text-slate-300 flex items-center gap-1 flex-wrap">
+                              <span>{unitClsMeta.icon} {unitClsMeta.name}</span>
+                              <span>• {unitElMeta.icon}</span>
                             </div>
                           </div>
                         </div>
@@ -1513,13 +2188,95 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                     </div>
                   );
                 })}
+
+                {/* Ô Thứ 4: Trận Vị Phụ Trợ (Không Ra Sân) */}
+                {(() => {
+                  const assistPet = profile.assist_pet || null;
+                  const assistGu = profile.assist_gu || null;
+                  const assistUnit = isNguThu ? assistPet : assistGu;
+                  const assistArt = assistUnit
+                    ? isNguThu
+                      ? getPetArt(assistUnit.name, assistUnit.evolution_stage)
+                      : getGuArt(assistUnit.name, assistUnit.evolution_stage)
+                    : null;
+                  const assistEl = assistUnit
+                    ? getUnitFiveElement(assistUnit.name, isNguThu ? 'NguThu' : 'CoSu')
+                    : null;
+                  const assistElMeta = assistEl ? FIVE_ELEMENT_META[assistEl] : null;
+                  const assistAura = isNguThu ? getAssistPetAura(assistPet) : null;
+
+                  return (
+                    <div
+                      className={`rounded-xl border p-2 flex flex-col justify-between gap-1.5 ${
+                        swapStorySlot === 'assist'
+                          ? 'border-rose-400 bg-rose-950/35'
+                          : 'border-rose-500/45 bg-rose-950/15'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[9px] gap-1">
+                        <span className="font-black text-rose-200">✨ Phụ Trợ</span>
+                        <span className="text-[8px] px-1 py-0.5 rounded bg-black/60 text-amber-200 font-bold">
+                          Không Ra Sân
+                        </span>
+                      </div>
+
+                      {assistUnit && assistArt && assistElMeta ? (
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <img
+                              src={assistArt.src}
+                              style={assistArt.filter ? { filter: assistArt.filter } : undefined}
+                              alt={assistUnit.name}
+                              className="w-9 h-9 rounded-lg object-cover border border-rose-400/40 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-bold text-white truncate">{assistUnit.name}</div>
+                              <div className="text-[9px] text-rose-200 truncate">
+                                {isNguThu
+                                  ? assistAura
+                                    ? `+${Math.round(assistAura.pct * 100)}% Toàn Đội`
+                                    : `${assistElMeta.icon} ${assistElMeta.label}`
+                                  : '⚡ Sát Chiêu Hợp Kích'}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-[9px] text-rose-200/70 py-1.5 text-center leading-tight">
+                          {isNguThu ? 'Buff chỉ số & Trận Pháp' : 'Kích hoạt thêm Sát Chiêu'}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-1">
+                        {assistUnit && (
+                          <button
+                            type="button"
+                            onClick={handleRemoveStoryAssist}
+                            className="px-1.5 py-1 rounded-lg bg-black/60 hover:bg-rose-900/60 border border-rose-400/35 text-rose-200 text-[10px] font-bold transition"
+                            title="Tháo về Kho"
+                          >
+                            ✕
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setSwapStorySlot(swapStorySlot === 'assist' ? null : 'assist')}
+                          className="flex-1 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/40 text-amber-200 text-[10px] font-bold transition"
+                        >
+                          {swapStorySlot === 'assist' ? 'Đóng ▲' : assistUnit ? '🔄 Đổi' : '+ Gắn Kho'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Ngăn chọn nhanh từ Kho cho Slot đang chọn */}
               {swapStorySlot !== null && (
                 <div className="rounded-xl border border-amber-500/40 bg-black/65 p-2.5 space-y-2">
                   <div className="text-[10px] font-bold text-amber-200">
-                    Chọn {isNguThu ? 'Linh Thú' : 'Cổ Trùng'} từ Kho để đưa vào Trận {swapStorySlot + 1}:
+                    Chọn {isNguThu ? 'Linh Thú' : 'Cổ Trùng'} từ Kho để đưa vào{' '}
+                    {swapStorySlot === 'assist' ? 'Trận Vị Phụ Trợ' : `Trận ${swapStorySlot + 1}`}:
                   </div>
                   {(() => {
                     const bench = isNguThu ? profile.pet_storage || [] : profile.gu_storage || [];
@@ -1540,7 +2297,11 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                             <button
                               key={b.id}
                               type="button"
-                              onClick={() => handleSwapStorySquad(swapStorySlot, bIdx)}
+                              onClick={() =>
+                                swapStorySlot === 'assist'
+                                  ? handleSwapStoryAssist(bIdx)
+                                  : handleSwapStorySquad(swapStorySlot, bIdx)
+                              }
                               className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1.5 transition ${
                                 bAdv.mult > 1
                                   ? 'border-emerald-400/70 bg-emerald-950/50 text-emerald-100 hover:bg-emerald-900/60'

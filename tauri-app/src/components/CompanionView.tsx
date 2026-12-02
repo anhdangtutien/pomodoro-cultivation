@@ -2,10 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { PlayerProfile, LinhThu, CoTrung, GuFavoriteFood, Rarity } from '../types';
 import { Utensils, Shield, Sword, Heart, Wind, Lock, PlusCircle, Sparkles, Home, ArrowLeft, ArrowRight, Repeat, Flame, Eye, X } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { getSanctuaryBg, getPetArt, getGuArt, getCompanionDialogue } from '../utils/petAssets';
+import { getSanctuaryBg, getPentagonSlotPositions, getPetArt, getGuArt, getCompanionDialogue } from '../utils/petAssets';
 import { getGuLoreByName, getPetLoreByName, PET_POOL, GU_POOL, computeGuMaxExp, computePetMaxExp } from '../data/gachaPool';
 import { CurrencyIcon } from './XianxiaIcons';
 import {
+  getAssistPetAura,
   getUnitSkillKit,
   resolveAllTeamCombos,
   GU_COMBO_RECIPES,
@@ -15,9 +16,11 @@ import {
   getUnitFiveElement,
   FIVE_ELEMENT_META,
   suggestBestComboSquads,
+  COMBAT_CLASS_META,
+  getUnitCombatClass,
 } from '../data/combatSkills';
 import { AnimatedUnitSprite } from './AnimatedUnitSprite';
-import { modifyBreakthroughItem } from '../data/realmSystem';
+import { formatPetRealm, modifyBreakthroughItem } from '../data/realmSystem';
 
 interface CompanionViewProps {
   profile: PlayerProfile;
@@ -42,15 +45,15 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
 
   // Tự động chuẩn hóa nếu bản lưu cũ có > 3 đơn vị xuất chiến -> chuyển con thừa (trận 4+) vào Kho để dễ đổi vào 3 Trận Vị!
   useEffect(() => {
-    if (profile.active_pets.length > 3 || profile.active_gus.length > 3) {
+    if (profile.active_pets.length > 4 || profile.active_gus.length > 4) {
       setProfile((prev) => {
-        const extraPets = prev.active_pets.slice(3);
-        const extraGus = prev.active_gus.slice(3);
+        const extraPets = prev.active_pets.slice(4);
+        const extraGus = prev.active_gus.slice(4);
         return {
           ...prev,
-          active_pets: prev.active_pets.slice(0, 3),
+          active_pets: prev.active_pets.slice(0, 4),
           pet_storage: [...extraPets, ...(prev.pet_storage || [])],
-          active_gus: prev.active_gus.slice(0, 3),
+          active_gus: prev.active_gus.slice(0, 4),
           gu_storage: [...extraGus, ...(prev.gu_storage || [])],
         };
       });
@@ -68,13 +71,13 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
     }, 600);
   };
 
-  // Số slot tối đa theo cảnh giới
+  // Số slot tối đa theo cảnh giới (tối đa 4 ô xuất chiến + 1 Phụ Trợ)
   const getMaxPetSlots = (): number => {
     const realmStr = JSON.stringify(profile.nguthu_realm);
-    if (realmStr.includes('PhamNhan')) return 0;
-    if (realmStr.includes('LuyenKhi')) return 1;
-    if (realmStr.includes('TrucCo')) return 2;
-    return 3;
+    if (realmStr.includes('PhamNhan')) return 1;
+    if (realmStr.includes('LuyenKhi')) return 2;
+    if (realmStr.includes('TrucCo')) return 3;
+    return 4;
   };
 
   const maxSlots = getMaxPetSlots();
@@ -87,8 +90,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
     { key: 'huyet_nhuc' as const, label: '🍖 Cao Cấp • Huyết Nhục', exp: 280, accent: 'border-rose-500/45 bg-rose-950/50 text-rose-200 hover:bg-rose-900/60' },
   ];
 
-  // Cho linh thú ăn bằng 3 loại Thức Ăn Linh Thú (không ăn Linh Thạch nữa!)
-  const handleFeedPet = (index: number, foodKey: 'linh_thu_dan' | 'chu_qua' | 'huyet_nhuc') => {
+  // Cho linh thú ăn bằng 3 loại Thức Ăn Linh Thú (hỗ trợ cả 3 ô chính lẫn Trận Vị Phụ Trợ!)
+  const handleFeedPet = (target: number | 'assist', foodKey: 'linh_thu_dan' | 'chu_qua' | 'huyet_nhuc') => {
     const foodCfg = PET_FOOD_ITEMS.find((f) => f.key === foodKey)!;
     const stock = petFoodBag[foodKey] || 0;
     if (stock <= 0) {
@@ -97,6 +100,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
     }
 
     setProfile((prev) => {
+      const targetPet = target === 'assist' ? prev.assist_pet : prev.active_pets[target];
+      if (!targetPet) return prev;
       const curBag = prev.pet_food_bag || { linh_thu_dan: 3, chu_qua: 1, huyet_nhuc: 0 };
       const updated = {
         ...prev,
@@ -105,8 +110,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
           [foodKey]: Math.max(0, (curBag[foodKey] || 0) - 1),
         },
       };
-      const pets = [...prev.active_pets];
-      const pet = { ...pets[index] };
+      const pet = { ...targetPet };
       pet.exp += foodCfg.exp;
       let leveled = false;
       while (pet.exp >= pet.max_exp) {
@@ -127,21 +131,79 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
 
       if (leveled) {
         confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
-        addToast(`🎉 [${pet.name}] ăn ${foodCfg.label} đã thăng lên Cấp ${pet.level}!`);
+        addToast(`🎉 [${pet.name}] ăn ${foodCfg.label} đã đột phá lên ${formatPetRealm(pet.level)}!`);
       } else {
         addToast(`${foodCfg.label} Đã cho [${pet.name}] ăn (+${foodCfg.exp} EXP)!`);
       }
-      pets[index] = pet;
-      updated.active_pets = pets;
+
+      if (target === 'assist') {
+        updated.assist_pet = pet;
+      } else {
+        const pets = [...prev.active_pets];
+        pets[target] = pet;
+        updated.active_pets = pets;
+      }
       setHoppingId(pet.id);
       setTimeout(() => setHoppingId(null), 600);
       return updated;
     });
   };
 
+  // Cho Linh Thú trong Kho ăn trực tiếp (không cần đưa vào đội hình mới cho ăn được!)
+  const handleFeedStoragePet = (storageIdx: number, foodKey: 'linh_thu_dan' | 'chu_qua' | 'huyet_nhuc') => {
+    const foodCfg = PET_FOOD_ITEMS.find((f) => f.key === foodKey)!;
+    const stock = petFoodBag[foodKey] || 0;
+    if (stock <= 0) {
+      addToast(`⚠️ Hết ${foodCfg.label}! Hãy Vượt Ải Cốt Truyện hoặc Bế Quan Pomodoro để kiếm thêm thức ăn Linh Thú!`);
+      return;
+    }
+
+    setProfile((prev) => {
+      const storage = [...(prev.pet_storage || [])];
+      const target = storage[storageIdx];
+      if (!target) return prev;
+      const curBag = prev.pet_food_bag || { linh_thu_dan: 3, chu_qua: 1, huyet_nhuc: 0 };
+      const pet = { ...target };
+      pet.exp += foodCfg.exp;
+      let leveled = false;
+      while (pet.exp >= pet.max_exp) {
+        pet.exp -= pet.max_exp;
+        pet.level += 1;
+        pet.max_exp = computePetMaxExp(pet.level, pet.rarity);
+        pet.max_hp += 20;
+        pet.hp = pet.max_hp;
+        pet.atk += 6;
+        pet.def += 4;
+        pet.spd += 2;
+        leveled = true;
+      }
+
+      if (pet.level >= 35) pet.tier = 'HoaHinh';
+      else if (pet.level >= 20) pet.tier = 'TruongThanh';
+      else if (pet.level >= 10) pet.tier = 'ThieuNien';
+
+      if (leveled) {
+        confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
+        addToast(`🎉 [${pet.name}] trong Kho ăn ${foodCfg.label} đã đột phá lên ${formatPetRealm(pet.level)}!`);
+      } else {
+        addToast(`${foodCfg.label} Đã cho [${pet.name}] trong Kho ăn (+${foodCfg.exp} EXP)!`);
+      }
+
+      storage[storageIdx] = pet;
+      return {
+        ...prev,
+        pet_food_bag: {
+          ...curBag,
+          [foodKey]: Math.max(0, (curBag[foodKey] || 0) - 1),
+        },
+        pet_storage: storage,
+      };
+    });
+  };
+
   // TIẾN HÓA 3 BẬC CHO LINH THÚ (Bậc 1 Nguyên Bản -> Bậc 2 Giác Tỉnh -> Bậc 3 Thần Hóa)
-  const handleAscendPetEvolution = (index: number) => {
-    const pet = profile.active_pets[index];
+  const handleAscendPetEvolution = (target: number | 'assist') => {
+    const pet = target === 'assist' ? profile.assist_pet : profile.active_pets[target];
     if (!pet) return;
     const stage = pet.evolution_stage || 0;
     if (stage >= 2) {
@@ -155,7 +217,9 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
     const thanHuyet = profile.breakthrough_items?.thai_co_than_huyet || 0;
 
     if (pet.level < reqLevel) {
-      addToast(`⚠️ Tiến hóa Bậc ${stage + 2} yêu cầu [${pet.name}] đạt Cấp ${reqLevel} (hiện Cấp ${pet.level})!`);
+      addToast(
+        `⚠️ Tiến hóa Bậc ${stage + 2} yêu cầu [${pet.name}] đạt ${formatPetRealm(reqLevel)} (hiện ${formatPetRealm(pet.level)})!`
+      );
       return;
     }
 
@@ -173,6 +237,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
 
     confetti({ particleCount: 190, spread: 105, origin: { y: 0.45 } });
     setProfile((prev) => {
+      const targetPet = target === 'assist' ? prev.assist_pet : prev.active_pets[target];
+      if (!targetPet) return prev;
       let next = { ...prev };
       const curBag = prev.pet_food_bag || { linh_thu_dan: 3, chu_qua: 1, huyet_nhuc: 0 };
       if (stage === 0) {
@@ -185,8 +251,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
         next = modifyBreakthroughItem(next, 'thai_co_than_huyet', -1);
       }
 
-      const pets = [...next.active_pets];
-      const p = { ...pets[index] };
+      const p = { ...targetPet };
       const multHpAtk = stage === 0 ? 1.35 : 1.55;
       const multDef = stage === 0 ? 1.3 : 1.45;
       const baseName = p.name.replace(/\s*\[(Giác Tỉnh|Thần Hóa)\]/g, '').trim();
@@ -198,8 +263,14 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
       p.def = Math.round(p.def * multDef);
       p.spd += stage === 0 ? 6 : 10;
       if (stage === 1) p.tier = 'HoaHinh';
-      pets[index] = p;
-      next.active_pets = pets;
+
+      if (target === 'assist') {
+        next.assist_pet = p;
+      } else {
+        const pets = [...next.active_pets];
+        pets[target] = p;
+        next.active_pets = pets;
+      }
       return next;
     });
     addToast(
@@ -208,8 +279,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
   };
 
   // TIẾN HÓA 3 BẬC CHO CỔ TRÙNG (Bậc 1 Nguyên Bản -> Bậc 2 Cổ Vương -> Bậc 3 Tiên Cổ)
-  const handleAscendGuEvolution = (index: number) => {
-    const gu = profile.active_gus[index];
+  const handleAscendGuEvolution = (target: number | 'assist') => {
+    const gu = target === 'assist' ? profile.assist_gu : profile.active_gus[target];
     if (!gu) return;
     const stage = gu.evolution_stage || 0;
     if (stage >= 2) {
@@ -241,6 +312,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
 
     confetti({ particleCount: 190, spread: 105, origin: { y: 0.45 } });
     setProfile((prev) => {
+      const targetGu = target === 'assist' ? prev.assist_gu : prev.active_gus[target];
+      if (!targetGu) return prev;
       let next = { ...prev };
       const inv = { ...prev.inventory };
       if (stage === 0) {
@@ -255,8 +328,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
         next = modifyBreakthroughItem(next, 'tien_co_dao_ngan', -1);
       }
 
-      const gus = [...next.active_gus];
-      const g = { ...gus[index] };
+      const g = { ...targetGu };
       const multAtkHp = stage === 0 ? 1.35 : 1.55;
       const multDef = stage === 0 ? 1.3 : 1.45;
       const baseName = g.name.replace(/\s*\[(Cổ Vương|Tiên Cổ)\]/g, '').trim();
@@ -266,8 +338,14 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
       g.atk_bonus = Math.round(g.atk_bonus * multAtkHp);
       g.def_bonus = Math.round(g.def_bonus * multDef);
       g.spd_bonus += stage === 0 ? 6 : 10;
-      gus[index] = g;
-      next.active_gus = gus;
+
+      if (target === 'assist') {
+        next.assist_gu = g;
+      } else {
+        const gus = [...next.active_gus];
+        gus[target] = g;
+        next.active_gus = gus;
+      }
       return next;
     });
     addToast(
@@ -393,8 +471,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
     }
   };
 
-  const handleFeedGu = (index: number, tier: 'so' | 'trung' | 'cao' = 'so') => {
-    const gu = profile.active_gus[index];
+  const handleFeedGu = (target: number | 'assist', tier: 'so' | 'trung' | 'cao' = 'so') => {
+    const gu = target === 'assist' ? profile.assist_gu : profile.active_gus[target];
     if (!gu) return;
     const food = gu.favorite_food;
     const foodKey = getGuFoodInventoryKey(food);
@@ -412,6 +490,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
 
     const expGain = GU_FOOD_TIER_EXP[tier];
     setProfile((prev) => {
+      const targetGu = target === 'assist' ? prev.assist_gu : prev.active_gus[target];
+      if (!targetGu) return prev;
       const inv = { ...prev.inventory };
       const bag = { ...(prev.gu_food_tier_bag || {}) };
       if (tier === 'so') {
@@ -424,21 +504,74 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
             : { ...cur, cao: Math.max(0, cur.cao - 1) };
       }
 
-      const gus = [...prev.active_gus];
-      const g = { ...gus[index] };
+      const g = { ...targetGu };
       const maxExp = g.max_exp || computeGuMaxExp(g.chuyen, g.sub_stage || 0, g.rarity);
       g.max_exp = maxExp;
       g.exp = Math.min(maxExp, (g.exp || 0) + expGain);
       g.current_food_eaten = Math.round((g.exp / maxExp) * g.food_needed_for_evolution);
       g.is_dormant = false;
       g.level_schema_version = 5;
-      gus[index] = g;
       setHoppingId(g.id);
       setTimeout(() => setHoppingId(null), 600);
       addToast(
         `🍃 Cho [${g.name}] ăn ${getFoodDisplayName(food)} [${tierLabel}] (+${expGain} EXP • ${g.exp}/${maxExp})!`
       );
+      if (target === 'assist') {
+        return { ...prev, inventory: inv, gu_food_tier_bag: bag, assist_gu: g };
+      }
+      const gus = [...prev.active_gus];
+      gus[target] = g;
       return { ...prev, inventory: inv, gu_food_tier_bag: bag, active_gus: gus };
+    });
+  };
+
+  // Cho Cổ Trùng trong Kho ăn trực tiếp (không cần lắp vào đội hình mới cho ăn được!)
+  const handleFeedStorageGu = (storageIdx: number, tier: 'so' | 'trung' | 'cao' = 'so') => {
+    const gu = (profile.gu_storage || [])[storageIdx];
+    if (!gu) return;
+    const food = gu.favorite_food;
+    const foodKey = getGuFoodInventoryKey(food);
+    const stock = getGuFoodTierStock(food, tier);
+    const tierLabel = tier === 'so' ? 'Sơ Cấp' : tier === 'trung' ? 'Trung Cấp' : 'Cao Cấp';
+
+    if (stock <= 0) {
+      addToast(
+        tier === 'so'
+          ? `⚠️ Hết ${getFoodDisplayName(food)} [Sơ Cấp]! Hãy Bế Quan Pomodoro hoặc Luyện Hóa Cổ dư để kiếm thêm!`
+          : `⚠️ Hết ${getFoodDisplayName(food)} [${tierLabel}]! Bạn có thể tinh luyện từ bậc thấp hơn.`
+      );
+      return;
+    }
+
+    const expGain = GU_FOOD_TIER_EXP[tier];
+    setProfile((prev) => {
+      const storage = [...(prev.gu_storage || [])];
+      const target = storage[storageIdx];
+      if (!target) return prev;
+      const inv = { ...prev.inventory };
+      const bag = { ...(prev.gu_food_tier_bag || {}) };
+      if (tier === 'so') {
+        inv[foodKey] = Math.max(0, inv[foodKey] - 1);
+      } else {
+        const cur = bag[food] || { trung: 0, cao: 0 };
+        bag[food] =
+          tier === 'trung'
+            ? { ...cur, trung: Math.max(0, cur.trung - 1) }
+            : { ...cur, cao: Math.max(0, cur.cao - 1) };
+      }
+
+      const g = { ...target };
+      const maxExp = g.max_exp || computeGuMaxExp(g.chuyen, g.sub_stage || 0, g.rarity);
+      g.max_exp = maxExp;
+      g.exp = Math.min(maxExp, (g.exp || 0) + expGain);
+      g.current_food_eaten = Math.round((g.exp / maxExp) * g.food_needed_for_evolution);
+      g.is_dormant = false;
+      g.level_schema_version = 5;
+      storage[storageIdx] = g;
+      addToast(
+        `🍃 Cho [${g.name}] trong Kho ăn ${getFoodDisplayName(food)} [${tierLabel}] (+${expGain} EXP • ${g.exp}/${maxExp})!`
+      );
+      return { ...prev, inventory: inv, gu_food_tier_bag: bag, gu_storage: storage };
     });
   };
 
@@ -519,8 +652,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
   };
 
   // HỢP NHẤT CỔ TRÙNG TRÙNG NHAU TĂNG TƯ CHẤT (R -> SR -> SSR -> UR [Đỏ] -> UR+ -> UR++ -> UR+++ -> LR [Đa Sắc])
-  const handleFuseDuplicateGu = (activeIdx: number) => {
-    const gu = profile.active_gus[activeIdx];
+  const handleFuseDuplicateGu = (target: number | 'assist') => {
+    const gu = target === 'assist' ? profile.assist_gu : profile.active_gus[target];
     if (!gu) return;
     const step = advanceQuality(gu.rarity, gu.quality_plus);
     if (step.isMax) {
@@ -541,20 +674,25 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
     const mult = step.tieredUp ? 1.06 : 1.04;
 
     setProfile((prev) => {
+      const targetGu = target === 'assist' ? prev.assist_gu : prev.active_gus[target];
+      if (!targetGu) return prev;
       const nextStorage = [...(prev.gu_storage || [])];
       const idxToRemove = nextStorage.findIndex((s) => normalizeBaseUnitName(s.name) === baseKey);
       if (idxToRemove < 0) return prev;
       nextStorage.splice(idxToRemove, 1);
 
-      const nextActive = [...prev.active_gus];
-      const g = { ...nextActive[activeIdx] };
+      const g = { ...targetGu };
       g.rarity = step.nextRarity;
       g.quality_plus = step.nextPlus;
       g.hp_bonus = Math.round(g.hp_bonus * mult) + 3;
       g.atk_bonus = Math.round(g.atk_bonus * mult) + 1;
       g.def_bonus = Math.round(g.def_bonus * mult) + 1;
       g.spd_bonus += 1;
-      nextActive[activeIdx] = g;
+      if (target === 'assist') {
+        return { ...prev, assist_gu: g, gu_storage: nextStorage };
+      }
+      const nextActive = [...prev.active_gus];
+      nextActive[target] = g;
       return { ...prev, active_gus: nextActive, gu_storage: nextStorage };
     });
 
@@ -567,8 +705,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
   };
 
   // HỢP NHẤT LINH THÚ TRÙNG NHAU TĂNG TƯ CHẤT (R -> SR -> SSR -> UR [Đỏ] -> LR [Đa Sắc])
-  const handleFuseDuplicatePet = (activeIdx: number) => {
-    const pet = profile.active_pets[activeIdx];
+  const handleFuseDuplicatePet = (target: number | 'assist') => {
+    const pet = target === 'assist' ? profile.assist_pet : profile.active_pets[target];
     if (!pet) return;
     const step = advanceQuality(pet.rarity, pet.quality_plus);
     if (step.isMax) {
@@ -590,6 +728,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
     const mult = step.tieredUp ? 1.06 : 1.04;
 
     setProfile((prev) => {
+      const targetPet = target === 'assist' ? prev.assist_pet : prev.active_pets[target];
+      if (!targetPet) return prev;
       const nextStorage = [...(prev.pet_storage || [])];
       const idxToRemove = nextStorage.findIndex(
         (s) => normalizeBaseUnitName(s.species || s.name) === baseKey
@@ -597,8 +737,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
       if (idxToRemove < 0) return prev;
       nextStorage.splice(idxToRemove, 1);
 
-      const nextActive = [...prev.active_pets];
-      const p = { ...nextActive[activeIdx] };
+      const p = { ...targetPet };
       p.rarity = step.nextRarity;
       p.quality_plus = step.nextPlus;
       p.max_hp = Math.round(p.max_hp * mult) + 4;
@@ -606,7 +745,11 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
       p.atk = Math.round(p.atk * mult) + 1;
       p.def = Math.round(p.def * mult) + 1;
       p.spd += 1;
-      nextActive[activeIdx] = p;
+      if (target === 'assist') {
+        return { ...prev, assist_pet: p, pet_storage: nextStorage };
+      }
+      const nextActive = [...prev.active_pets];
+      nextActive[target] = p;
       return { ...prev, active_pets: nextActive, pet_storage: nextStorage };
     });
 
@@ -1011,8 +1154,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
   };
 
   // CỔ SƯ: Tăng Tiểu Giai (Sơ -> Trung -> Cao -> Đỉnh Phong -> Đại Viên Mãn) rồi mới Đột Phá Lên Chuyển Mới (dùng EXP)!
-  const handleEvolveGu = (index: number) => {
-    const gu = profile.active_gus[index];
+  const handleEvolveGu = (target: number | 'assist') => {
+    const gu = target === 'assist' ? profile.assist_gu : profile.active_gus[target];
     if (!gu) return;
     const curSub = gu.sub_stage || 0;
     if (gu.chuyen >= 10 && curSub >= 4) {
@@ -1030,8 +1173,9 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
     confetti({ particleCount: isChuyenBreakthrough ? 150 : 75, spread: isChuyenBreakthrough ? 90 : 60, origin: { y: 0.5 } });
 
     setProfile((prev) => {
-      const gus = [...prev.active_gus];
-      const g = { ...gus[index] };
+      const targetGu = target === 'assist' ? prev.assist_gu : prev.active_gus[target];
+      if (!targetGu) return prev;
+      const g = { ...targetGu };
       g.current_food_eaten = 0;
       g.level_schema_version = 5;
 
@@ -1079,7 +1223,11 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
         );
       }
 
-      gus[index] = g;
+      if (target === 'assist') {
+        return { ...prev, assist_gu: g };
+      }
+      const gus = [...prev.active_gus];
+      gus[target] = g;
       return { ...prev, active_gus: gus };
     });
   };
@@ -1122,17 +1270,32 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
 
   const isNguThu = profile.faction === 'NguThu';
   const sanctuaryBg = getSanctuaryBg(profile.faction);
-  const [swapSlotIdx, setSwapSlotIdx] = useState<number | null>(null);
+  const [swapSlotIdx, setSwapSlotIdx] = useState<number | 'assist' | null>(null);
 
   const FORMATION_SLOTS = [
-    { idx: 0, title: 'Tiền Phong', bonus: '+15% DEF • Hút 55% Đòn', color: 'border-cyan-500/45 bg-cyan-950/25 text-cyan-200' },
-    { idx: 1, title: 'Trung Quân', bonus: '+10% ATK • Chủ Lực', color: 'border-amber-500/45 bg-amber-950/25 text-amber-200' },
-    { idx: 2, title: 'Hậu Vệ', bonus: '+15% Bạo Kích • Hỗ Trợ', color: 'border-purple-500/45 bg-purple-950/25 text-purple-200' },
+    { idx: 0, title: 'Tiền Tuyến I', bonus: '+15% DEF • Huyền Giáp', color: 'border-sky-500/45 bg-sky-950/25 text-sky-200' },
+    { idx: 1, title: 'Tiền Tuyến II', bonus: '+10% ATK/DEF • Phá Quân', color: 'border-amber-500/45 bg-amber-950/25 text-amber-200' },
+    { idx: 2, title: 'Hậu Tuyến I', bonus: '+15% Crit • Linh Xạ', color: 'border-violet-500/45 bg-violet-950/25 text-violet-200' },
+    { idx: 3, title: 'Hậu Tuyến II', bonus: '+12% Hồi Phục • Linh Y', color: 'border-emerald-500/45 bg-emerald-950/25 text-emerald-200' },
   ];
 
-  const activeUnitNames = isNguThu
-    ? profile.active_pets.slice(0, 3).map((p) => p.name || p.species)
-    : profile.active_gus.slice(0, 3).map((g) => g.name);
+  const assistPet = profile.assist_pet || null;
+  const assistGu = profile.assist_gu || null;
+  const assistUnit = isNguThu ? assistPet : assistGu;
+  const assistAura = isNguThu ? getAssistPetAura(assistPet) : null;
+
+  const onFieldUnitNames = isNguThu
+    ? profile.active_pets.slice(0, 4).map((p) => p.name || p.species)
+    : profile.active_gus.slice(0, 4).map((g) => g.name);
+  const assistUnitName = isNguThu
+    ? assistPet?.name || assistPet?.species || ''
+    : assistGu?.name || '';
+  const activeUnitNames = assistUnitName
+    ? [...onFieldUnitNames, assistUnitName]
+    : onFieldUnitNames;
+  const onFieldCombos = new Set(
+    resolveAllTeamCombos(onFieldUnitNames, profile.faction).map((c) => c.name)
+  );
   const activeCombos = resolveAllTeamCombos(activeUnitNames, profile.faction);
   const activePetBonds = isNguThu ? resolvePetGuardianBonds(activeUnitNames) : [];
   const [showComboCodex, setShowComboCodex] = useState(false);
@@ -1140,54 +1303,93 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
   const [codexRarityFilter, setCodexRarityFilter] = useState<'ALL' | 'UR' | 'SSR' | 'SR' | 'R'>('ALL');
   const [showAutoSuggest, setShowAutoSuggest] = useState(false);
 
-  // Đề xuất Top 3 đội hình Combo / Hộ Mệnh tối ưu từ tất cả đơn vị đang sở hữu (trên sân + trong kho)
+  // Đề xuất Top 3 đội hình Combo / Hộ Mệnh tối ưu từ tất cả đơn vị đang sở hữu (trên sân + phụ trợ + trong kho)
   const allOwnedForSuggest = isNguThu
-    ? [...profile.active_pets, ...(profile.pet_storage || [])].map((p) => ({
+    ? [
+        ...profile.active_pets,
+        ...(profile.assist_pet ? [profile.assist_pet] : []),
+        ...(profile.pet_storage || []),
+      ].map((p) => ({
         id: p.id,
         name: p.name || p.species,
+        rarity: p.rarity,
         atk: p.atk,
         def: p.def,
         hp: p.max_hp,
         cp: Math.floor(p.max_hp / 2 + p.atk * 3 + p.def * 2 + p.spd * 2),
       }))
-    : [...profile.active_gus, ...(profile.gu_storage || [])].map((g) => ({
+    : [
+        ...profile.active_gus,
+        ...(profile.assist_gu ? [profile.assist_gu] : []),
+        ...(profile.gu_storage || []),
+      ].map((g) => ({
         id: g.id,
         name: g.name,
+        rarity: g.rarity,
         atk: g.atk_bonus,
         def: g.def_bonus,
         hp: g.hp_bonus,
         cp: Math.floor(g.hp_bonus / 2 + g.atk_bonus * 3 + g.def_bonus * 2 + g.chuyen * 50),
       }));
 
-  const squadSuggestions = suggestBestComboSquads(allOwnedForSuggest, profile.faction, 3);
+  const squadSuggestions = suggestBestComboSquads(allOwnedForSuggest, profile.faction, 4);
 
-  const handleApplySuggestedSquad = (unitIds: string[], comboCount: number) => {
+  const handleApplySuggestedSquad = (unitIds: string[], comboCount: number, assistId?: string | null) => {
     const idSet = new Set(unitIds);
+    const takenSet = new Set([...unitIds, ...(assistId ? [assistId] : [])]);
     const activePresetIdx = profile.active_squad_preset || 1;
     if (isNguThu) {
       setProfile((prev) => {
-        const all = [...prev.active_pets, ...(prev.pet_storage || [])];
+        const all = [
+          ...prev.active_pets,
+          ...(prev.assist_pet ? [prev.assist_pet] : []),
+          ...(prev.pet_storage || []),
+        ];
         const nextActive = unitIds
           .map((id) => all.find((u) => u.id === id))
           .filter((u): u is LinhThu => Boolean(u));
-        const nextStorage = all.filter((u) => !idSet.has(u.id));
+        const nextAssist =
+          assistId !== undefined
+            ? assistId
+              ? all.find((u) => u.id === assistId) || null
+              : null
+            : prev.assist_pet && !idSet.has(prev.assist_pet.id)
+            ? prev.assist_pet
+            : null;
+        const excludeIds = nextAssist ? new Set([...takenSet, nextAssist.id]) : takenSet;
+        const nextStorage = all.filter((u) => !excludeIds.has(u.id));
         return {
           ...prev,
           active_pets: nextActive,
+          assist_pet: nextAssist,
           pet_storage: nextStorage,
           squad_presets: { ...(prev.squad_presets || {}), [activePresetIdx]: nextActive.map((u) => u.id) },
         };
       });
     } else {
       setProfile((prev) => {
-        const all = [...prev.active_gus, ...(prev.gu_storage || [])];
+        const all = [
+          ...prev.active_gus,
+          ...(prev.assist_gu ? [prev.assist_gu] : []),
+          ...(prev.gu_storage || []),
+        ];
         const nextActive = unitIds
           .map((id) => all.find((u) => u.id === id))
           .filter((u): u is CoTrung => Boolean(u));
-        const nextStorage = all.filter((u) => !idSet.has(u.id));
+        const nextAssist =
+          assistId !== undefined
+            ? assistId
+              ? all.find((u) => u.id === assistId) || null
+              : null
+            : prev.assist_gu && !idSet.has(prev.assist_gu.id)
+            ? prev.assist_gu
+            : null;
+        const excludeIds = nextAssist ? new Set([...takenSet, nextAssist.id]) : takenSet;
+        const nextStorage = all.filter((u) => !excludeIds.has(u.id));
         return {
           ...prev,
           active_gus: nextActive,
+          assist_gu: nextAssist,
           gu_storage: nextStorage,
           squad_presets: { ...(prev.squad_presets || {}), [activePresetIdx]: nextActive.map((u) => u.id) },
         };
@@ -1206,8 +1408,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
 
   const handleSaveCurrentToPreset = (slotNum: 1 | 2 | 3) => {
     const curIds = isNguThu
-      ? profile.active_pets.slice(0, 3).map((p) => p.id)
-      : profile.active_gus.slice(0, 3).map((g) => g.id);
+      ? profile.active_pets.slice(0, 4).map((p) => p.id)
+      : profile.active_gus.slice(0, 4).map((g) => g.id);
     setProfile((prev) => ({
       ...prev,
       active_squad_preset: slotNum,
@@ -1219,8 +1421,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
   const handleSwitchSquadPreset = (targetSlot: 1 | 2 | 3) => {
     if (targetSlot === activePreset) return;
     const curIds = isNguThu
-      ? profile.active_pets.slice(0, 3).map((p) => p.id)
-      : profile.active_gus.slice(0, 3).map((g) => g.id);
+      ? profile.active_pets.slice(0, 4).map((p) => p.id)
+      : profile.active_gus.slice(0, 4).map((g) => g.id);
 
     setProfile((prev) => {
       const nextPresets: Record<number, string[]> = {
@@ -1447,6 +1649,63 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
       addToast(`🔄 Đã đưa Cổ Trùng vào vị trí ${FORMATION_SLOTS[slotIdx]?.title || slotIdx + 1}!`);
     }
     setSwapSlotIdx(null);
+  };
+
+  const handleSwapAssistFromStorage = (storageIdx: number) => {
+    if (isNguThu) {
+      setProfile((prev) => {
+        const storage = [...(prev.pet_storage || [])];
+        const chosen = storage[storageIdx];
+        if (!chosen) return prev;
+        if (prev.assist_pet) {
+          storage[storageIdx] = prev.assist_pet;
+        } else {
+          storage.splice(storageIdx, 1);
+        }
+        return { ...prev, assist_pet: chosen, pet_storage: storage };
+      });
+      addToast('✨ Đã đưa Linh Thú vào Trận Vị Phụ Trợ (buff toàn đội & kích hoạt Trận Pháp)!');
+    } else {
+      setProfile((prev) => {
+        const storage = [...(prev.gu_storage || [])];
+        const chosen = storage[storageIdx];
+        if (!chosen) return prev;
+        if (prev.assist_gu) {
+          storage[storageIdx] = prev.assist_gu;
+        } else {
+          storage.splice(storageIdx, 1);
+        }
+        return { ...prev, assist_gu: chosen, gu_storage: storage };
+      });
+      addToast('✨ Đã đưa Cổ Trùng vào Trận Vị Phụ Trợ (kích hoạt & cùng xuất Sát Chiêu hợp kích)!');
+    }
+    setSwapSlotIdx(null);
+  };
+
+  const handleRemoveAssist = () => {
+    if (isNguThu) {
+      if (!profile.assist_pet) return;
+      setProfile((prev) => {
+        if (!prev.assist_pet) return prev;
+        return {
+          ...prev,
+          assist_pet: null,
+          pet_storage: [prev.assist_pet, ...(prev.pet_storage || [])],
+        };
+      });
+      addToast('📦 Đã cất Linh Thú Phụ Trợ về Kho.');
+    } else {
+      if (!profile.assist_gu) return;
+      setProfile((prev) => {
+        if (!prev.assist_gu) return prev;
+        return {
+          ...prev,
+          assist_gu: null,
+          gu_storage: [prev.assist_gu, ...(prev.gu_storage || [])],
+        };
+      });
+      addToast('📦 Đã cất Cổ Trùng Phụ Trợ về Kho.');
+    }
   };
 
   // =========================================================================
@@ -1855,7 +2114,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
       {/* ================================================================ */}
       {/* 🏡 ĐỘNG PHỦ NUÔI PET / KHÔNG KHIẾU ĐỘNG THIÊN (INTERACTIVE HOME) */}
       {/* ================================================================ */}
-      <div className="relative rounded-2xl overflow-hidden border border-slate-700/80 shadow-2xl min-h-[300px] flex flex-col justify-between">
+      <div className="relative rounded-2xl overflow-hidden border border-slate-700/80 shadow-2xl min-h-[430px] flex flex-col justify-between">
         {/* Background Artwork */}
         <img
           src={sanctuaryBg}
@@ -1871,7 +2130,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
             <Home className="w-4 h-4 text-cyan-400" />
             <div>
               <h2 className="text-xs font-bold text-white tracking-wide">
-                {isNguThu ? 'Động Phủ Linh Thú (Home)' : 'Không Khiếu Động Thiên (Home)'}
+                {isNguThu ? 'Động Phủ Linh Thú' : 'Không Khiếu Động Thiên'}
               </h2>
               <p className="text-[10px] text-slate-300">
                 Bấm trực tiếp vào đồng hành bên dưới để vuốt ve & trò chuyện!
@@ -1890,102 +2149,181 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
           )}
         </div>
 
-        {/* Interactive Pets / Gus Standing on the Sanctuary Terrace */}
-        <div className="relative z-10 px-6 pb-6 pt-10 flex flex-wrap items-end justify-center gap-8">
+        {/* Interactive Pets / Gus Standing in Pentagon Formation on the Sanctuary Terrace */}
+        <div className="relative z-10 px-4 pb-5 pt-2 flex items-center justify-center">
           {isNguThu ? (
-            profile.active_pets.length > 0 ? (
-              profile.active_pets.map((pet) => {
-                const isHopping = hoppingId === pet.id;
-                const showBubble = activeBubble?.id === pet.id;
-
+            (() => {
+              const terracePets = [
+                ...profile.active_pets.map((pet) => ({ pet, isAssist: false })),
+                ...(profile.assist_pet ? [{ pet: profile.assist_pet, isAssist: true }] : []),
+              ].slice(0, 5);
+              if (terracePets.length === 0) {
                 return (
-                  <div key={pet.id} className="relative flex flex-col items-center group">
-                    {/* Speech Bubble */}
-                    {showBubble && (
-                      <div className="mb-3 max-w-[230px] px-3 py-2 rounded-xl bg-black/85 border border-cyan-500/50 text-[11px] text-cyan-100 text-center shadow-xl backdrop-blur-md animate-fade-in">
-                        {activeBubble.text}
-                      </div>
-                    )}
-
-                    {/* Clickable Animated Pet Sprite */}
-                    <button
-                      type="button"
-                      onClick={() => handleInteract(pet.id, pet.name)}
-                      className={`relative cursor-pointer focus:outline-none ${
-                        isHopping ? 'animate-pet-hop' : ''
-                      }`}
-                      title="Bấm để vuốt ve linh thú!"
-                    >
-                      <AnimatedUnitSprite
-                        name={pet.name}
-                        artSrc={getPetArt(pet.name).src}
-                        artFilter={getPetArt(pet.name).filter}
-                        element={getUnitFiveElement(pet.name, 'NguThu')}
-                        size="md"
-                        evolutionStage={pet.evolution_stage || 0}
-                      />
-                      <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-rose-500/90 text-white text-xs flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition">
-                        ❤️
-                      </span>
-                    </button>
-
-                    {/* Nameplate on Terrace */}
-                    <div className="mt-2.5 px-3 py-1 rounded-full bg-black/75 border border-white/10 backdrop-blur-md text-center">
-                      <span className="text-xs font-bold text-white">{pet.name}</span>
-                      <span className="text-[10px] text-amber-300 ml-1.5 font-mono">Lv.{pet.level}</span>
-                    </div>
-                  </div>
+                  <p className="text-xs text-slate-300 bg-black/60 px-4 py-2 rounded-xl border border-slate-700 my-16">
+                    Động phủ đang trống — hãy vào Tụ Bảo Bồn (Gacha) để triệu hồi Linh Thú!
+                  </p>
                 );
-              })
-            ) : (
-              <p className="text-xs text-slate-300 bg-black/60 px-4 py-2 rounded-xl border border-slate-700">
-                Động phủ đang trống — hãy vào Tụ Bảo Bồn (Gacha) để triệu hồi Linh Thú!
-              </p>
-            )
-          ) : profile.active_gus.length > 0 ? (
-            profile.active_gus.map((gu) => {
-              const isHopping = hoppingId === gu.id;
-              const showBubble = activeBubble?.id === gu.id;
-
+              }
+              const slots = getPentagonSlotPositions(terracePets.length);
               return (
-                <div key={gu.id} className="relative flex flex-col items-center group">
-                  {showBubble && (
-                    <div className="mb-3 max-w-[230px] px-3 py-2 rounded-xl bg-black/85 border border-purple-500/50 text-[11px] text-purple-100 text-center shadow-xl backdrop-blur-md">
-                      {activeBubble.text}
-                    </div>
+                <div className="relative mx-auto w-full max-w-[740px] h-[340px] sm:h-[360px]">
+                  {slots.length >= 3 && (
+                    <svg
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      className="absolute inset-0 w-full h-full pointer-events-none opacity-35"
+                    >
+                      <polygon
+                        points={slots.map((s) => `${s.left},${s.top}`).join(' ')}
+                        fill="rgba(34,211,238,0.04)"
+                        stroke="rgba(34,211,238,0.55)"
+                        strokeWidth="0.45"
+                        strokeDasharray="1.8 1.4"
+                      />
+                    </svg>
                   )}
+                  {terracePets.map(({ pet, isAssist }, idx) => {
+                    const pos = slots[idx] || slots[slots.length - 1];
+                    const isHopping = hoppingId === pet.id;
+                    const showBubble = activeBubble?.id === pet.id;
 
-                  <button
-                    type="button"
-                    onClick={() => handleInteract(gu.id, gu.name)}
-                    className={`relative cursor-pointer focus:outline-none ${
-                      isHopping ? 'animate-pet-hop' : ''
-                    }`}
-                  >
-                    <AnimatedUnitSprite
-                      name={gu.name}
-                      artSrc={getGuArt(gu.name).src}
-                      artFilter={getGuArt(gu.name).filter}
-                      element={getUnitFiveElement(gu.name, 'CoSu')}
-                      size="md"
-                      evolutionStage={gu.evolution_stage || 0}
-                    />
-                  </button>
+                    return (
+                      <div
+                        key={pet.id}
+                        style={{ left: `${pos.left}%`, top: `${pos.top}%`, transform: 'translate(-50%, -50%)' }}
+                        className={`absolute flex flex-col items-center group ${showBubble ? 'z-30' : 'z-10'}`}
+                      >
+                        {showBubble && (
+                          <div
+                            className={`absolute left-1/2 -translate-x-1/2 z-40 w-max max-w-[230px] px-3 py-2 rounded-xl bg-black/90 border border-cyan-500/55 text-[11px] text-cyan-100 text-center shadow-xl backdrop-blur-md pointer-events-none animate-fade-in ${
+                              pos.bubbleBelow ? 'top-full mt-2' : 'bottom-full mb-2.5'
+                            }`}
+                          >
+                            {activeBubble.text}
+                          </div>
+                        )}
 
-                  <div className="mt-2.5 px-3 py-1 rounded-full bg-black/75 border border-white/10 backdrop-blur-md text-center">
-                    <span className="text-xs font-bold text-white">{gu.name}</span>
-                    <span className="text-[10px] text-purple-300 ml-1.5 font-mono">
-                      Chuyển {gu.chuyen}
-                    </span>
-                  </div>
+                        <button
+                          type="button"
+                          onClick={() => handleInteract(pet.id, pet.name)}
+                          className={`relative cursor-pointer focus:outline-none ${
+                            isHopping ? 'animate-pet-hop' : ''
+                          }`}
+                          title="Bấm để vuốt ve linh thú!"
+                        >
+                          <AnimatedUnitSprite
+                            name={pet.name}
+                            artSrc={getPetArt(pet.name).src}
+                            artFilter={getPetArt(pet.name).filter}
+                            element={getUnitFiveElement(pet.name, 'NguThu')}
+                            size="md"
+                            evolutionStage={pet.evolution_stage || 0}
+                          />
+                          {isAssist && (
+                            <span className="absolute -top-1 -left-1 px-1.5 py-0.5 rounded-full bg-rose-600 border border-rose-300 text-[9px] font-black text-white shadow">
+                              ✨ Phụ Trợ
+                            </span>
+                          )}
+                          <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-rose-500/90 text-white text-xs flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition">
+                            ❤️
+                          </span>
+                        </button>
+
+                        <div className="mt-1.5 px-3 py-0.5 rounded-full bg-black/80 border border-white/10 backdrop-blur-md text-center whitespace-nowrap">
+                          <span className="text-[11px] font-bold text-white">{pet.name}</span>
+                          <span className="text-[10px] text-amber-300 ml-1.5 font-mono">{formatPetRealm(pet.level)}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               );
-            })
-          ) : (
-            <p className="text-xs text-slate-300 bg-black/60 px-4 py-2 rounded-xl border border-slate-700">
-              Không Khiếu đang trống — hãy vào Tụ Bảo Bồn (Gacha) để thỉnh Cổ Trùng!
-            </p>
-          )}
+            })()
+          ) : (() => {
+            const terraceGus = [
+              ...profile.active_gus.map((gu) => ({ gu, isAssist: false })),
+              ...(profile.assist_gu ? [{ gu: profile.assist_gu, isAssist: true }] : []),
+            ].slice(0, 5);
+            if (terraceGus.length === 0) {
+              return (
+                <p className="text-xs text-slate-300 bg-black/60 px-4 py-2 rounded-xl border border-slate-700 my-16">
+                  Không Khiếu đang trống — hãy vào Tụ Bảo Bồn (Gacha) để thỉnh Cổ Trùng!
+                </p>
+              );
+            }
+            const slots = getPentagonSlotPositions(terraceGus.length);
+            return (
+              <div className="relative mx-auto w-full max-w-[740px] h-[340px] sm:h-[360px]">
+                {slots.length >= 3 && (
+                  <svg
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    className="absolute inset-0 w-full h-full pointer-events-none opacity-35"
+                  >
+                    <polygon
+                      points={slots.map((s) => `${s.left},${s.top}`).join(' ')}
+                      fill="rgba(168,85,247,0.05)"
+                      stroke="rgba(192,132,252,0.55)"
+                      strokeWidth="0.45"
+                      strokeDasharray="1.8 1.4"
+                    />
+                  </svg>
+                )}
+                {terraceGus.map(({ gu, isAssist }, idx) => {
+                  const pos = slots[idx] || slots[slots.length - 1];
+                  const isHopping = hoppingId === gu.id;
+                  const showBubble = activeBubble?.id === gu.id;
+
+                  return (
+                    <div
+                      key={gu.id}
+                      style={{ left: `${pos.left}%`, top: `${pos.top}%`, transform: 'translate(-50%, -50%)' }}
+                      className={`absolute flex flex-col items-center group ${showBubble ? 'z-30' : 'z-10'}`}
+                    >
+                      {showBubble && (
+                        <div
+                          className={`absolute left-1/2 -translate-x-1/2 z-40 w-max max-w-[230px] px-3 py-2 rounded-xl bg-black/90 border border-purple-500/55 text-[11px] text-purple-100 text-center shadow-xl backdrop-blur-md pointer-events-none ${
+                            pos.bubbleBelow ? 'top-full mt-2' : 'bottom-full mb-2.5'
+                          }`}
+                        >
+                          {activeBubble.text}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleInteract(gu.id, gu.name)}
+                        className={`relative cursor-pointer focus:outline-none ${
+                          isHopping ? 'animate-pet-hop' : ''
+                        }`}
+                      >
+                        <AnimatedUnitSprite
+                          name={gu.name}
+                          artSrc={getGuArt(gu.name).src}
+                          artFilter={getGuArt(gu.name).filter}
+                          element={getUnitFiveElement(gu.name, 'CoSu')}
+                          size="md"
+                          evolutionStage={gu.evolution_stage || 0}
+                        />
+                        {isAssist && (
+                          <span className="absolute -top-1 -left-1 px-1.5 py-0.5 rounded-full bg-rose-600 border border-rose-300 text-[9px] font-black text-white shadow">
+                            ✨ Phụ Trợ
+                          </span>
+                        )}
+                      </button>
+
+                      <div className="mt-1.5 px-3 py-0.5 rounded-full bg-black/80 border border-white/10 backdrop-blur-md text-center whitespace-nowrap">
+                        <span className="text-[11px] font-bold text-white">{gu.name}</span>
+                        <span className="text-[10px] text-purple-300 ml-1.5 font-mono">
+                          Chuyển {gu.chuyen}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -1996,10 +2334,12 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-black text-amber-200 flex items-center gap-2">
-              ⚔️ Quản Lý Đội Hình 3 Trận Vị (Isometric Battle)
+              ⚔️ Quản Lý Đội Hình (3 Ra Sân + 1 Trận Vị Phụ Trợ)
             </h3>
             <p className="text-[11px] text-slate-400">
-              Sắp xếp thứ tự Tiền Phong / Trung Quân / Hậu Vệ hoặc chuyển nhanh giữa 3 bộ đội hình lưu sẵn!
+              {isNguThu
+                ? '3 Linh Thú ra sân + 1 Linh Thú Phụ Trợ (không ra sân) kích hoạt Trận Pháp / Hộ Mệnh & buff chỉ số toàn đội!'
+                : '3 Cổ Trùng ra sân + 1 Cổ Phụ Trợ (không ra sân) kích hoạt & cùng Cổ trên sân xuất Sát Chiêu hợp kích!'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -2044,15 +2384,23 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                 ✨ {showAutoSuggest ? 'Ẩn Đề Xuất Combo ▲' : 'Đề Xuất Đội Hình Combo Tự Động'}
               </button>
             )}
-            {activeCombos.map((c) => (
-              <div
-                key={c.name}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-950/70 border border-amber-400/50 text-[11px] text-amber-200 font-bold"
-              >
-                <Flame className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-                {c.name}
-              </div>
-            ))}
+            {activeCombos.map((c) => {
+              const unlockedViaAssist = Boolean(assistUnitName) && !onFieldCombos.has(c.name);
+              return (
+                <div
+                  key={c.name}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-950/70 border border-amber-400/50 text-[11px] text-amber-200 font-bold"
+                >
+                  <Flame className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                  <span>{c.name}</span>
+                  {unlockedViaAssist && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-rose-200">
+                      ✨ Phụ Trợ
+                    </span>
+                  )}
+                </div>
+              );
+            })}
             <button
               type="button"
               onClick={() => setShowComboCodex((v) => !v)}
@@ -2080,7 +2428,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                 ✨ Top {squadSuggestions.length} Đội Hình Combo Tối Ưu Nhất Từ Kho Của Bạn
               </div>
               <span className="text-[10px] text-slate-400">
-                Tự sắp xếp Tiền Phong (Thủ) • Trung Quân (Công) • Hậu Vệ (Hỗ Trợ)
+                Tự sắp xếp Tiền Tuyến (Huyền Giáp • Phá Quân) • Hậu Tuyến (Linh Xạ • Linh Y)
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
@@ -2097,14 +2445,41 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                       <span className="font-mono text-cyan-300">⚔️ {rec.totalCp} CP</span>
                     </div>
                     <div className="space-y-1">
-                      {rec.unitNames.map((nm, uIdx) => (
-                        <div key={`${nm}-${uIdx}`} className="text-[11px] text-white font-bold flex items-center gap-1.5">
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-mono">
-                            {uIdx === 0 ? 'T1' : uIdx === 1 ? 'T2' : 'T3'}
+                      {rec.unitNames.map((nm, uIdx) => {
+                        const cls = rec.unitClasses?.[uIdx] || getUnitCombatClass(nm, profile.faction);
+                        const cMeta = COMBAT_CLASS_META[cls];
+                        const posTag = uIdx <= 1 ? `Tiền ${uIdx + 1}` : `Hậu ${uIdx - 1}`;
+                        return (
+                          <div key={`${nm}-${uIdx}`} className="text-[11px] text-white font-bold flex items-center gap-1.5">
+                            <span
+                              className={`text-[9px] px-1.5 py-0.5 rounded font-mono shrink-0 ${
+                                uIdx <= 1
+                                  ? 'bg-sky-950/80 border border-sky-500/40 text-sky-200'
+                                  : 'bg-purple-950/80 border border-purple-500/40 text-purple-200'
+                              }`}
+                            >
+                              {posTag}
+                            </span>
+                            <span className={`text-[9px] px-1.5 py-0.5 rounded border shrink-0 ${cMeta.badgeClass}`}>
+                              {cMeta.icon} {cMeta.name}
+                            </span>
+                            <span className="truncate">{nm}</span>
+                          </div>
+                        );
+                      })}
+                      {rec.assistName && (
+                        <div className="text-[11px] text-rose-200 font-bold flex items-center gap-1.5 pt-0.5 border-t border-white/10">
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-950 border border-rose-400/50 text-rose-200 font-mono shrink-0">
+                            Phụ Trợ
                           </span>
-                          <span className="truncate">{nm}</span>
+                          <span className="truncate">{rec.assistName}</span>
+                          {rec.assistReason && (
+                            <span className="text-[9px] text-amber-300 font-normal truncate ml-auto">
+                              {rec.assistReason}
+                            </span>
+                          )}
                         </div>
-                      ))}
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-1 pt-1">
                       {rec.comboLabels.length > 0 ? (
@@ -2123,7 +2498,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleApplySuggestedSquad(rec.unitIds, rec.comboLabels.length)}
+                    onClick={() => handleApplySuggestedSquad(rec.unitIds, rec.comboLabels.length, rec.assistId)}
                     className="w-full py-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 text-[11px] font-black transition"
                   >
                     ⚡ Áp Dụng Đội Hình Này
@@ -2479,11 +2854,12 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
           {FORMATION_SLOTS.map((slot) => {
             const unit = isNguThu ? profile.active_pets[slot.idx] : profile.active_gus[slot.idx];
             const el = unit ? getUnitFiveElement(unit.name, profile.faction) : null;
             const elMeta = el ? FIVE_ELEMENT_META[el] : null;
+            const clsMeta = unit ? COMBAT_CLASS_META[getUnitCombatClass(unit.name, profile.faction)] : null;
             const totalActive = isNguThu ? profile.active_pets.length : profile.active_gus.length;
             const storageCount = isNguThu ? (profile.pet_storage || []).length : (profile.gu_storage || []).length;
 
@@ -2492,11 +2868,11 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                 key={slot.idx}
                 className={`rounded-xl border p-3 flex flex-col justify-between gap-2.5 ${slot.color}`}
               >
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-black uppercase tracking-wider">
-                    Trận {slot.idx + 1}: {slot.title}
+                <div className="flex items-center justify-between text-[11px] gap-1">
+                  <span className="font-black uppercase tracking-wider truncate">
+                    {slot.idx + 1}. {slot.title}
                   </span>
-                  <span className="text-[10px] opacity-85 font-mono">{slot.bonus}</span>
+                  <span className="text-[9px] opacity-85 font-mono shrink-0">{slot.bonus}</span>
                 </div>
 
                 {unit ? (
@@ -2510,10 +2886,20 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold text-white truncate">{unit.name}</div>
-                      <div className="flex items-center gap-1.5 mt-0.5">
+                      <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                        {unit.is_special_reincarnated && (
+                          <span className="text-[8px] font-black px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/60 text-amber-200">
+                            ⏳ {unit.special_class_label || 'Nghịch Chuyển'}
+                          </span>
+                        )}
+                        {clsMeta && (
+                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${clsMeta.badgeClass}`}>
+                            {clsMeta.icon} {clsMeta.name}
+                          </span>
+                        )}
                         {elMeta && (
                           <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${elMeta.badgeClass}`}>
-                            {elMeta.icon} Hệ {elMeta.label}
+                            {elMeta.icon} {elMeta.label}
                           </span>
                         )}
                         <span className="text-[9px] text-amber-300 font-mono">{unit.rarity}</span>
@@ -2561,6 +2947,84 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
               </div>
             );
           })}
+
+          {/* Ô Trận Vị Phụ Trợ (Thứ 4 - Không Ra Sân) */}
+          {(() => {
+            const storageCount = isNguThu ? (profile.pet_storage || []).length : (profile.gu_storage || []).length;
+            const el = assistUnit ? getUnitFiveElement(assistUnit.name, profile.faction) : null;
+            const elMeta = el ? FIVE_ELEMENT_META[el] : null;
+            return (
+              <div className="rounded-xl border border-rose-500/50 bg-gradient-to-br from-rose-950/35 via-[#140b16] to-amber-950/20 p-3 flex flex-col justify-between gap-2.5 text-rose-200">
+                <div className="flex items-center justify-between gap-1 text-[11px]">
+                  <span className="font-black uppercase tracking-wider text-rose-200">
+                    ✨ Trận Phụ Trợ
+                  </span>
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-black/60 border border-rose-400/40 text-amber-200 font-bold">
+                    Không Ra Sân
+                  </span>
+                </div>
+
+                {assistUnit ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2.5 bg-black/45 p-2 rounded-lg border border-rose-400/25">
+                      <div className="w-11 h-11 rounded-lg overflow-hidden border border-rose-400/40 shrink-0 bg-black">
+                        <img
+                          src={(isNguThu ? getPetArt(assistUnit.name) : getGuArt(assistUnit.name)).src}
+                          alt={assistUnit.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-white truncate">{assistUnit.name}</div>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          {elMeta && (
+                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${elMeta.badgeClass}`}>
+                              {elMeta.icon} Hệ {elMeta.label}
+                            </span>
+                          )}
+                          <span className="text-[9px] text-amber-300 font-mono">{assistUnit.rarity}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-[10px] font-semibold text-amber-200/95 bg-black/40 px-2 py-1 rounded border border-amber-500/25 truncate" title={isNguThu ? assistAura?.summary : 'Hợp kích cùng Cổ trên sân khi tung Sát Chiêu'}>
+                      {isNguThu
+                        ? `🔮 Aura: ${assistAura?.summary}`
+                        : '⚡ Cộng Hưởng Sát Chiêu cùng Cổ trên sân'}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-[60px] rounded-lg border border-dashed border-rose-400/35 bg-black/35 flex flex-col items-center justify-center px-2 text-center text-[10px] text-rose-200/80">
+                    <span>{isNguThu ? 'Gắn Linh Thú buff chỉ số & Trận Pháp' : 'Gắn Cổ Trùng kích hoạt thêm Sát Chiêu'}</span>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-1.5">
+                  {assistUnit ? (
+                    <button
+                      type="button"
+                      onClick={handleRemoveAssist}
+                      className="px-2 py-1 rounded-lg bg-black/50 hover:bg-rose-900/60 border border-rose-400/30 text-[10px] font-bold text-rose-200 transition"
+                      title="Tháo về Kho"
+                    >
+                      Tháo
+                    </button>
+                  ) : (
+                    <span className="text-[9px] text-slate-400">Hỗ Trợ Hậu Tuyến</span>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={storageCount === 0}
+                    onClick={() => setSwapSlotIdx(swapSlotIdx === 'assist' ? null : 'assist')}
+                    className="px-2.5 py-1 rounded-lg bg-black/60 hover:bg-rose-500/25 border border-rose-400/35 text-[10px] font-bold flex items-center gap-1 disabled:opacity-35 transition"
+                  >
+                    <Repeat className="w-3 h-3" />
+                    {assistUnit ? `Đổi (${storageCount})` : `Gắn từ Kho (${storageCount})`}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Ngăn chọn từ Kho Lưu Trữ */}
@@ -2568,7 +3032,11 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
           <div className="rounded-xl border border-amber-400/40 bg-black/70 p-3 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-amber-200">
-                Chọn {isNguThu ? 'Linh Thú' : 'Cổ Trùng'} từ Kho đưa vào {FORMATION_SLOTS[swapSlotIdx]?.title}:
+                Chọn {isNguThu ? 'Linh Thú' : 'Cổ Trùng'} từ Kho đưa vào{' '}
+                {swapSlotIdx === 'assist'
+                  ? 'Trận Vị Phụ Trợ (Không Ra Sân)'
+                  : FORMATION_SLOTS[swapSlotIdx]?.title}
+                :
               </span>
               <button
                 type="button"
@@ -2583,7 +3051,11 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => handleSwapFromStorage(swapSlotIdx, sIdx)}
+                  onClick={() =>
+                    swapSlotIdx === 'assist'
+                      ? handleSwapAssistFromStorage(sIdx)
+                      : handleSwapFromStorage(swapSlotIdx, sIdx)
+                  }
                   className="p-2 rounded-lg bg-slate-900/90 hover:bg-amber-950/60 border border-white/10 hover:border-amber-400/50 text-left flex items-center gap-2 transition"
                 >
                   <img
@@ -2606,35 +3078,57 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
       {/* 2. CHI TIẾT & NUÔI DƯỠNG LINH THÚ / CỔ TRÙNG                     */}
       {/* ================================================================ */}
       {isNguThu ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {profile.active_pets.map((pet, idx) => (
+        (() => {
+          const displayPets = [
+            ...profile.active_pets.map((pet, idx) => ({
+              pet,
+              target: idx as number | 'assist',
+              isAssist: false,
+            })),
+            ...(profile.assist_pet
+              ? [{ pet: profile.assist_pet, target: 'assist' as const, isAssist: true }]
+              : []),
+          ];
+          return (
             <div
-              key={pet.id}
-              className={`rounded-2xl border border-cyan-500/20 bg-gradient-to-b from-[#0c1815] to-[#07100e] p-5 flex flex-col justify-between hover:border-cyan-500/40 transition shadow-lg ${
-                pet.rarity === 'LR' ? 'card-lr-glow' : pet.rarity === 'UR' ? 'card-ur-glow' : ''
-              }`}
+              className={`grid grid-cols-1 md:grid-cols-2 ${
+                displayPets.length >= 4 ? 'xl:grid-cols-4' : 'lg:grid-cols-3'
+              } gap-4`}
             >
-              <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-bold text-cyan-300">Trận {idx + 1}</span>
-                      <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${getQualityBadgeClass(pet.rarity)}`}>
-                        {formatQualityLabel(pet.rarity, pet.quality_plus)}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {(() => {
-                        const baseKey = normalizeBaseUnitName(pet.species || pet.name);
-                        const dupCount = (profile.pet_storage || []).filter(
-                          (s) => normalizeBaseUnitName(s.species || s.name) === baseKey
-                        ).length;
-                        if (dupCount <= 0) return null;
-                        const nextQ = advanceQuality(pet.rarity, pet.quality_plus);
-                        if (nextQ.isMax) return null;
-                        return (
-                          <button
-                            type="button"
-                            onClick={() => handleFuseDuplicatePet(idx)}
+              {displayPets.map(({ pet, target, isAssist }) => (
+                <div
+                  key={pet.id}
+                  className={`rounded-2xl border p-5 flex flex-col justify-between transition shadow-lg ${
+                    isAssist
+                      ? 'border-rose-500/45 bg-gradient-to-b from-[#1a0d16] to-[#0a070c] hover:border-rose-400/70'
+                      : 'border-cyan-500/20 bg-gradient-to-b from-[#0c1815] to-[#07100e] hover:border-cyan-500/40'
+                  } ${
+                    pet.rarity === 'LR' ? 'card-lr-glow' : pet.rarity === 'UR' ? 'card-ur-glow' : ''
+                  }`}
+                >
+                  <div>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`text-[10px] font-bold ${isAssist ? 'text-rose-300' : 'text-cyan-300'}`}>
+                            {isAssist ? '✨ Phụ Trợ' : `Trận ${(target as number) + 1}`}
+                          </span>
+                          <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${getQualityBadgeClass(pet.rarity)}`}>
+                            {formatQualityLabel(pet.rarity, pet.quality_plus)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {(() => {
+                            const baseKey = normalizeBaseUnitName(pet.species || pet.name);
+                            const dupCount = (profile.pet_storage || []).filter(
+                              (s) => normalizeBaseUnitName(s.species || s.name) === baseKey
+                            ).length;
+                            if (dupCount <= 0) return null;
+                            const nextQ = advanceQuality(pet.rarity, pet.quality_plus);
+                            if (nextQ.isMax) return null;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => handleFuseDuplicatePet(target)}
                             className="px-2 py-0.5 rounded-lg bg-amber-500/25 hover:bg-amber-500/45 border border-amber-400/60 text-amber-200 text-[10px] font-black transition animate-pulse"
                             title={`Hợp nhất 1 bản sao trong kho để tăng lên ${formatQualityLabel(nextQ.nextRarity, nextQ.nextPlus)}`}
                           >
@@ -2663,8 +3157,14 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                   </div>
                   <div>
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[10px] font-semibold text-cyan-400 uppercase tracking-wider bg-cyan-950 px-2 py-0.5 rounded border border-cyan-800">
-                        Slot {idx + 1} • Hệ {pet.element}
+                      <span
+                        className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                          isAssist
+                            ? 'text-rose-300 bg-rose-950 border-rose-700'
+                            : 'text-cyan-400 bg-cyan-950 border-cyan-800'
+                        }`}
+                      >
+                        {isAssist ? 'Phụ Trợ' : `Slot ${(target as number) + 1}`} • Hệ {pet.element}
                       </span>
                       {pet.rarity && (
                         <span
@@ -2682,7 +3182,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                     </div>
                     <h3 className="text-sm font-bold text-white mt-1">{pet.name}</h3>
                     <p className="text-xs text-amber-400 font-medium">
-                      Cấp {pet.level} • {getPetTierName(pet.tier)}
+                      {formatPetRealm(pet.level)} • {getPetTierName(pet.tier)}
                     </p>
                   </div>
                 </div>
@@ -2755,7 +3255,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                           key={food.key}
                           type="button"
                           disabled={count <= 0}
-                          onClick={() => handleFeedPet(idx, food.key)}
+                          onClick={() => handleFeedPet(target, food.key)}
                           className={`py-1.5 px-1 rounded-lg border text-[10px] font-bold flex flex-col items-center justify-center transition disabled:opacity-35 ${food.accent}`}
                           title={`+${food.exp} EXP (Còn: ${count})`}
                         >
@@ -2779,7 +3279,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                           </span>
                           {evo < 2 && (
                             <span className="text-[9px] text-slate-400">
-                              Cần Lv.{evo === 0 ? 12 : 25} + Bảo Vật
+                              Cần {formatPetRealm(evo === 0 ? 12 : 25)}
                             </span>
                           )}
                         </div>
@@ -2787,12 +3287,12 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                           <>
                             <p className="text-[9px] text-slate-400 leading-snug">
                               {evo === 0
-                                ? `Yêu cầu: Lv.12 • 3 Linh Thú Đan • 2 Tẩy Tủy Dịch • 1 Thú Hồn Tinh Thạch`
-                                : `Yêu cầu: Lv.25 • 3 Huyết Nhục • 2 Thú Hồn Tinh Thạch • 1 Thái Cổ Thần Huyết`}
+                                ? `Yêu cầu: ${formatPetRealm(12)} • 3 Linh Thú Đan • 2 Tẩy Tủy Dịch • 1 Thú Hồn Tinh Thạch`
+                                : `Yêu cầu: ${formatPetRealm(25)} • 3 Huyết Nhục • 2 Thú Hồn Tinh Thạch • 1 Thái Cổ Thần Huyết`}
                             </p>
                             <button
                               type="button"
-                              onClick={() => handleAscendPetEvolution(idx)}
+                              onClick={() => handleAscendPetEvolution(target)}
                               className="w-full py-1.5 rounded-lg bg-gradient-to-r from-amber-600/35 to-purple-600/35 hover:brightness-120 border border-amber-400/55 text-amber-200 text-[10px] font-black transition"
                             >
                               👑 Tiến Hóa Bậc {evo + 2} ({evo === 0 ? 'Giác Tỉnh +35%' : 'Thần Hóa +55%'})
@@ -2827,60 +3327,83 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
             </div>
           ))}
         </div>
+          );
+        })()
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {profile.active_gus.map((gu, idx) => {
-            const stockSo = getGuFoodTierStock(gu.favorite_food, 'so');
-            const stockTrung = getGuFoodTierStock(gu.favorite_food, 'trung');
-            const stockCao = getGuFoodTierStock(gu.favorite_food, 'cao');
-            const guMaxExp = gu.max_exp || computeGuMaxExp(gu.chuyen, gu.sub_stage || 0, gu.rarity);
-            const guExp = Math.min(guMaxExp, gu.exp || 0);
-            const canEvolve = guExp >= guMaxExp && !(gu.chuyen >= 10 && (gu.sub_stage || 0) >= 4);
+        (() => {
+          const displayGus = [
+            ...profile.active_gus.map((gu, idx) => ({
+              gu,
+              target: idx as number | 'assist',
+              isAssist: false,
+            })),
+            ...(profile.assist_gu
+              ? [{ gu: profile.assist_gu, target: 'assist' as const, isAssist: true }]
+              : []),
+          ];
+          return (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {displayGus.map(({ gu, target, isAssist }) => {
+                const stockSo = getGuFoodTierStock(gu.favorite_food, 'so');
+                const stockTrung = getGuFoodTierStock(gu.favorite_food, 'trung');
+                const stockCao = getGuFoodTierStock(gu.favorite_food, 'cao');
+                const guMaxExp = gu.max_exp || computeGuMaxExp(gu.chuyen, gu.sub_stage || 0, gu.rarity);
+                const guExp = Math.min(guMaxExp, gu.exp || 0);
+                const canEvolve = guExp >= guMaxExp && !(gu.chuyen >= 10 && (gu.sub_stage || 0) >= 4);
 
-            return (
-              <div
-                key={gu.id}
-                className="rounded-2xl border border-purple-500/20 bg-gradient-to-b from-[#140c1e] to-[#0d0714] p-5 hover:border-purple-500/40 transition shadow-lg space-y-3"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-14 h-14 rounded-xl overflow-hidden border border-purple-500/40 shrink-0 bg-black">
-                      <img
-                        src={getGuArt(gu.name).src}
-                        style={getGuArt(gu.name).filter ? { filter: getGuArt(gu.name).filter } : undefined}
-                        alt={gu.name}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded border text-purple-300 bg-purple-950 border-purple-800">
-                          Chuyển {gu.chuyen} • {GU_SUB_STAGES[gu.sub_stage || 0]}
-                        </span>
-                        <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${getQualityBadgeClass(gu.rarity)}`}>
-                          {formatQualityLabel(gu.rarity, gu.quality_plus)}
-                        </span>
+                return (
+                  <div
+                    key={gu.id}
+                    className={`rounded-2xl border p-5 transition shadow-lg space-y-3 ${
+                      isAssist
+                        ? 'border-rose-500/45 bg-gradient-to-b from-[#1e0c18] to-[#0f060d] hover:border-rose-400/70'
+                        : 'border-purple-500/20 bg-gradient-to-b from-[#140c1e] to-[#0d0714] hover:border-purple-500/40'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-14 h-14 rounded-xl overflow-hidden border border-purple-500/40 shrink-0 bg-black">
+                          <img
+                            src={getGuArt(gu.name).src}
+                            style={getGuArt(gu.name).filter ? { filter: getGuArt(gu.name).filter } : undefined}
+                            alt={gu.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {isAssist && (
+                              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded border text-rose-200 bg-rose-950 border-rose-500/60">
+                                ✨ Phụ Trợ
+                              </span>
+                            )}
+                            <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded border text-purple-300 bg-purple-950 border-purple-800">
+                              Chuyển {gu.chuyen} • {GU_SUB_STAGES[gu.sub_stage || 0]}
+                            </span>
+                            <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${getQualityBadgeClass(gu.rarity)}`}>
+                              {formatQualityLabel(gu.rarity, gu.quality_plus)}
+                            </span>
+                          </div>
+                          <h3 className="text-sm font-bold text-white mt-1">{gu.name}</h3>
+                        </div>
                       </div>
-                      <h3 className="text-sm font-bold text-white mt-1">{gu.name}</h3>
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-end gap-1">
-                    <span className="text-xs font-mono font-bold text-yellow-400">
-                      +{gu.atk_bonus * 3 + gu.def_bonus * 2 + gu.hp_bonus / 2} CP
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {(() => {
-                        const baseKey = normalizeBaseUnitName(gu.name);
-                        const dupCount = (profile.gu_storage || []).filter(
-                          (s) => normalizeBaseUnitName(s.name) === baseKey
-                        ).length;
-                        if (dupCount <= 0) return null;
-                        const nextQ = advanceQuality(gu.rarity, gu.quality_plus);
-                        if (nextQ.isMax) return null;
-                        return (
-                          <button
-                            type="button"
-                            onClick={() => handleFuseDuplicateGu(idx)}
+                      <div className="flex flex-col items-end gap-1">
+                        <span className="text-xs font-mono font-bold text-yellow-400">
+                          +{gu.atk_bonus * 3 + gu.def_bonus * 2 + gu.hp_bonus / 2} CP
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {(() => {
+                            const baseKey = normalizeBaseUnitName(gu.name);
+                            const dupCount = (profile.gu_storage || []).filter(
+                              (s) => normalizeBaseUnitName(s.name) === baseKey
+                            ).length;
+                            if (dupCount <= 0) return null;
+                            const nextQ = advanceQuality(gu.rarity, gu.quality_plus);
+                            if (nextQ.isMax) return null;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => handleFuseDuplicateGu(target)}
                             className="px-2 py-0.5 rounded-lg bg-amber-500/25 hover:bg-amber-500/45 border border-amber-400/60 text-amber-200 text-[10px] font-black transition animate-pulse"
                             title={`Hợp nhất 1 bản sao trong kho để tăng lên ${formatQualityLabel(nextQ.nextRarity, nextQ.nextPlus)}`}
                           >
@@ -2949,7 +3472,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                   <div className="grid grid-cols-3 gap-1.5 pt-1">
                     <button
                       type="button"
-                      onClick={() => handleFeedGu(idx, 'so')}
+                      onClick={() => handleFeedGu(target, 'so')}
                       className="py-1.5 px-1.5 rounded-lg border border-emerald-500/40 bg-emerald-950/45 hover:bg-emerald-900/60 text-emerald-200 text-[10px] font-bold flex flex-col items-center transition"
                     >
                       <span>Sơ Cấp (x{stockSo})</span>
@@ -2957,7 +3480,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleFeedGu(idx, 'trung')}
+                      onClick={() => handleFeedGu(target, 'trung')}
                       className="py-1.5 px-1.5 rounded-lg border border-amber-500/45 bg-amber-950/45 hover:bg-amber-900/60 text-amber-200 text-[10px] font-bold flex flex-col items-center transition"
                     >
                       <span>Trung Cấp (x{stockTrung})</span>
@@ -2965,7 +3488,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleFeedGu(idx, 'cao')}
+                      onClick={() => handleFeedGu(target, 'cao')}
                       className="py-1.5 px-1.5 rounded-lg border border-rose-500/45 bg-rose-950/45 hover:bg-rose-900/60 text-rose-200 text-[10px] font-bold flex flex-col items-center transition"
                     >
                       <span>Cao Cấp (x{stockCao})</span>
@@ -3016,7 +3539,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                           </p>
                           <button
                             type="button"
-                            onClick={() => handleAscendGuEvolution(idx)}
+                            onClick={() => handleAscendGuEvolution(target)}
                             className="w-full py-1.5 rounded-lg bg-gradient-to-r from-purple-600/40 to-amber-600/35 hover:brightness-120 border border-amber-400/55 text-amber-200 text-[10px] font-black transition"
                           >
                             👑 Tiến Hóa Bậc {evo + 2} ({evo === 0 ? 'Cổ Vương +35%' : 'Tiên Cổ +55%'})
@@ -3027,24 +3550,82 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                   );
                 })()}
 
-                {/* Actions */}
-                {canEvolve && (
-                  <div className="flex gap-2 pt-1">
+                  {/* Actions */}
+                  {canEvolve && (
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        onClick={() => handleEvolveGu(target)}
+                        className="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/25 animate-pulse transition"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 fill-slate-950" />
+                        {(gu.sub_stage || 0) >= 4
+                          ? `ĐỘT PHÁ CHUYỂN ${gu.chuyen + 1}!`
+                          : `LÊN ${GU_SUB_STAGES[(gu.sub_stage || 0) + 1].toUpperCase()}!`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Ô thứ 4: Luôn lấp đầy ô trống bên phải cho Trận Vị Phụ Trợ khi chưa gắn Cổ Phụ Trợ */}
+            {!profile.assist_gu && (
+              <div className="rounded-2xl border-2 border-dashed border-rose-500/45 bg-gradient-to-b from-rose-950/20 to-[#0d0714]/80 p-5 flex flex-col justify-between gap-3 min-h-[260px]">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-black uppercase px-2.5 py-1 rounded-lg border border-rose-400/50 bg-rose-950/70 text-rose-200">
+                      ✨ Ô Trận Vị Phụ Trợ (Trống)
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-400">Không Ra Sân</span>
+                  </div>
+                  <h4 className="text-sm font-black text-amber-200 pt-1">
+                    Thêm Cổ Phụ Trợ Kích Hoạt Sát Chiêu
+                  </h4>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Cổ đặt tại ô này không đứng trên sân nhưng sẽ cộng hưởng mở khóa thêm Sát Chiêu hợp kích, cùng xuất hiện tung đòn khi đầy nộ, đứng trên Không Khiếu và nhận EXP Bế Quan!
+                  </p>
+                </div>
+
+                {(profile.gu_storage || []).length > 0 ? (
+                  <div className="space-y-2">
+                    <div className="text-[10px] font-bold text-rose-200 uppercase">
+                      ⚡ Gắn Nhanh Cổ Trùng Từ Kho:
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                      {(profile.gu_storage || []).slice(0, 8).map((sg, sIdx) => (
+                        <button
+                          key={sg.id}
+                          type="button"
+                          onClick={() => handleSwapAssistFromStorage(sIdx)}
+                          className="px-2 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-800/70 border border-rose-400/45 text-[10px] font-bold text-rose-100 flex items-center gap-1.5 transition"
+                        >
+                          <img
+                            src={getGuArt(sg.name, sg.evolution_stage).src}
+                            alt={sg.name}
+                            className="w-4 h-4 rounded object-cover"
+                          />
+                          <span className="truncate max-w-[115px]">{sg.name}</span>
+                        </button>
+                      ))}
+                    </div>
                     <button
-                      onClick={() => handleEvolveGu(idx)}
-                      className="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/25 animate-pulse transition"
+                      type="button"
+                      onClick={() => setSwapSlotIdx('assist')}
+                      className="w-full py-2 rounded-xl bg-gradient-to-r from-rose-600/70 to-purple-600/70 hover:brightness-110 border border-rose-300/50 text-white text-xs font-black transition"
                     >
-                      <Sparkles className="w-3.5 h-3.5 fill-slate-950" />
-                      {(gu.sub_stage || 0) >= 4
-                        ? `ĐỘT PHÁ CHUYỂN ${gu.chuyen + 1}!`
-                        : `LÊN ${GU_SUB_STAGES[(gu.sub_stage || 0) + 1].toUpperCase()}!`}
+                      ✨ Chọn Cổ Phụ Trợ Từ Kho ({(profile.gu_storage || []).length})
                     </button>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-slate-800 bg-black/40 p-3 text-center text-xs text-slate-400">
+                    Kho dự bị đang trống — hãy vào <strong>Tụ Bảo Bồn</strong> thỉnh thêm Cổ Trùng để gắn vào đây!
                   </div>
                 )}
               </div>
-            );
-          })}
-        </div>
+            )}
+          </div>
+          );
+        })()
       )}
 
       {/* ================================================================ */}
@@ -3087,11 +3668,12 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                 Kho dự bị đang trống — tất cả {isNguThu ? 'Linh Thú' : 'Cổ Trùng'} của bạn đang đứng ở đội hình xuất chiến phía trên (hoặc vào <strong>Tụ Bảo Bồn</strong> để triệu hồi thêm!).
               </div>
             ) : isNguThu ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
                 {petList.map((pet, sIdx) => {
                   const art = getPetArt(pet.name, pet.evolution_stage);
                   const el = getUnitFiveElement(pet.name, 'NguThu');
                   const elMeta = FIVE_ELEMENT_META[el];
+                  const clsMeta = COMBAT_CLASS_META[getUnitCombatClass(pet.species || pet.name, 'NguThu')];
                   const baseKey = normalizeBaseUnitName(pet.species || pet.name);
                   const otherDupCount = petList.filter(
                     (s, i) => i !== sIdx && normalizeBaseUnitName(s.species || s.name) === baseKey
@@ -3099,99 +3681,70 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                   const nextQ = advanceQuality(pet.rarity, pet.quality_plus);
                   const baseRarity = getBaseUnitRarity(pet.species || pet.name, 'NguThu', pet.rarity);
                   return (
-                    <div
+                    <button
                       key={pet.id}
-                      className={`rounded-xl border p-3 flex flex-col justify-between gap-2.5 transition ${getBaseBorderClass(
+                      type="button"
+                      onClick={() => setInspectTarget({ kind: 'pet', pet })}
+                      className={`w-full text-left rounded-xl border p-3 flex items-center gap-3 cursor-pointer hover:brightness-110 hover:border-amber-400/60 active:scale-[0.99] transition ${getBaseBorderClass(
                         baseRarity
                       )}`}
+                      title="Nhấn để xem chi tiết, cốt truyện, cho ăn, hợp nhất, luyện hóa & xếp trận"
                     >
-                      <div className="flex items-center gap-3">
-                        <div className={`w-14 h-14 rounded-xl overflow-hidden shrink-0 bg-black ${getBasePortraitBorderClass(baseRarity)}`}>
-                          <img
-                            src={art.src}
-                            style={art.filter ? { filter: art.filter } : undefined}
-                            alt={pet.name}
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span
-                              className={`text-[9px] font-black px-1.5 py-0.5 rounded ${getQualityBadgeClass(
-                                pet.rarity
-                              )}`}
-                            >
-                              {formatQualityLabel(pet.rarity, pet.quality_plus)}
-                            </span>
-                            {pet.rarity && pet.rarity !== baseRarity && (
-                              <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-black/70 border border-slate-600 text-slate-300">
-                                Gốc {baseRarity}
-                              </span>
-                            )}
-                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${elMeta.badgeClass}`}>
-                              {elMeta.icon} {elMeta.label}
-                            </span>
-                          </div>
-                          <div className="text-xs font-bold text-white truncate mt-1">{pet.name}</div>
-                          <div className="text-[10px] text-slate-400 font-mono">
-                            Lv.{pet.level} • HP {pet.max_hp} • ATK {pet.atk} • DEF {pet.def}
-                          </div>
-                        </div>
+                      <div className={`w-14 h-14 rounded-xl overflow-hidden shrink-0 bg-black ${getBasePortraitBorderClass(baseRarity)}`}>
+                        <img
+                          src={art.src}
+                          style={art.filter ? { filter: art.filter } : undefined}
+                          alt={pet.name}
+                          className="w-full h-full object-cover"
+                        />
                       </div>
-
-                      <div className="space-y-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setInspectTarget({ kind: 'pet', pet })}
-                            className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-bold flex items-center gap-1 transition"
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <span
+                            className={`text-[9px] font-black px-1.5 py-0.5 rounded ${getQualityBadgeClass(
+                              pet.rarity
+                            )}`}
                           >
-                            <Eye className="w-3 h-3" /> Chi Tiết
-                          </button>
-                          {otherDupCount > 0 && !nextQ.isMax && (
-                            <button
-                              type="button"
-                              onClick={() => handleFuseStoragePet(sIdx)}
-                              className="flex-1 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/60 text-amber-200 text-[10px] font-black transition"
-                              title={`Hợp nhất bản sao trùng trong kho lên ${formatQualityLabel(nextQ.nextRarity, nextQ.nextPlus)}`}
-                            >
-                              ✨ Hợp Nhất (x{otherDupCount})
-                            </button>
+                            {formatQualityLabel(pet.rarity, pet.quality_plus)}
+                          </span>
+                          {pet.rarity && pet.rarity !== baseRarity && (
+                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-black/70 border border-slate-600 text-slate-300">
+                              Gốc {baseRarity}
+                            </span>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => requestRefineStoragePet(sIdx)}
-                            className="px-2.5 py-1.5 rounded-lg bg-rose-950/75 hover:bg-rose-900 border border-rose-500/45 text-rose-200 text-[10px] font-bold transition"
-                            title="Luyện hóa thành Thức Ăn Linh Thú & Linh Thạch để tăng cấp cho Linh Thú khác"
-                          >
-                            🔥 Luyện Hóa
-                          </button>
+                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${clsMeta.badgeClass}`}>
+                            {clsMeta.icon} {clsMeta.name}
+                          </span>
+                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${elMeta.badgeClass}`}>
+                            {elMeta.icon} {elMeta.label}
+                          </span>
+                          {pet.is_special_reincarnated && (
+                            <span className="text-[8px] font-black px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/60 text-amber-200">
+                              ⏳ {pet.special_class_label || 'Đặc Biệt'}
+                            </span>
+                          )}
+                          {otherDupCount > 0 && !nextQ.isMax && (
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/50 text-amber-200">
+                              ✨ x{otherDupCount}
+                            </span>
+                          )}
                         </div>
-
-                        <div className="flex items-center gap-1.5">
-                          {[0, 1, 2].map((slotIdx) => (
-                            <button
-                              key={slotIdx}
-                              type="button"
-                              onClick={() => handleSwapFromStorage(slotIdx, sIdx)}
-                              className="flex-1 py-1.5 rounded-lg bg-cyan-950/70 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-200 text-[10px] font-bold transition"
-                              title={`Đưa vào Trận ${slotIdx + 1}`}
-                            >
-                              Trận {slotIdx + 1}
-                            </button>
-                          ))}
+                        <div className="text-xs font-bold text-white truncate mt-1">{pet.name}</div>
+                        <div className="text-[10px] text-slate-400 font-mono truncate">
+                          {formatPetRealm(pet.level)} • HP {pet.max_hp} • ATK {pet.atk} • DEF {pet.def}
                         </div>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
                 {guList.map((gu, sIdx) => {
                   const art = getGuArt(gu.name, gu.evolution_stage);
                   const el = getUnitFiveElement(gu.name, 'CoSu');
                   const elMeta = FIVE_ELEMENT_META[el];
+                  const clsMeta = COMBAT_CLASS_META[getUnitCombatClass(gu.name, 'CoSu')];
                   const baseKey = normalizeBaseUnitName(gu.name);
                   const otherDupCount = guList.filter(
                     (s, i) => i !== sIdx && normalizeBaseUnitName(s.name) === baseKey
@@ -3199,90 +3752,60 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
                   const nextQ = advanceQuality(gu.rarity, gu.quality_plus);
                   const baseRarity = getBaseUnitRarity(gu.name, 'CoSu', gu.rarity);
                   return (
-                    <div
+                    <button
                       key={gu.id}
-                      className={`rounded-xl border p-3 flex flex-col justify-between gap-2.5 transition ${getBaseBorderClass(
+                      type="button"
+                      onClick={() => setInspectTarget({ kind: 'gu', gu })}
+                      className={`w-full text-left rounded-xl border p-3 flex items-center gap-3 cursor-pointer hover:brightness-110 hover:border-amber-400/60 active:scale-[0.99] transition ${getBaseBorderClass(
                         baseRarity
                       )}`}
+                      title="Nhấn để xem chi tiết, cốt truyện, cho ăn, hợp nhất, luyện hóa & xếp trận"
                     >
-                      <div className="flex items-center gap-3">
-                        <div className={`w-14 h-14 rounded-xl overflow-hidden shrink-0 bg-black ${getBasePortraitBorderClass(baseRarity)}`}>
-                          <img
-                            src={art.src}
-                            style={art.filter ? { filter: art.filter } : undefined}
-                            alt={gu.name}
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span
-                              className={`text-[9px] font-black px-1.5 py-0.5 rounded ${getQualityBadgeClass(
-                                gu.rarity
-                              )}`}
-                            >
-                              {formatQualityLabel(gu.rarity, gu.quality_plus)}
-                            </span>
-                            {gu.rarity && gu.rarity !== baseRarity && (
-                              <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-black/70 border border-slate-600 text-slate-300">
-                                Gốc {baseRarity}
-                              </span>
-                            )}
-                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${elMeta.badgeClass}`}>
-                              {elMeta.icon} {elMeta.label}
-                            </span>
-                          </div>
-                          <div className="text-xs font-bold text-white truncate mt-1">{gu.name}</div>
-                          <div className="text-[10px] text-slate-400 font-mono">
-                            Chuyển {gu.chuyen} • {GU_SUB_STAGES[gu.sub_stage || 0]} • +{gu.atk_bonus} ATK
-                          </div>
-                        </div>
+                      <div className={`w-14 h-14 rounded-xl overflow-hidden shrink-0 bg-black ${getBasePortraitBorderClass(baseRarity)}`}>
+                        <img
+                          src={art.src}
+                          style={art.filter ? { filter: art.filter } : undefined}
+                          alt={gu.name}
+                          className="w-full h-full object-cover"
+                        />
                       </div>
-
-                      <div className="space-y-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setInspectTarget({ kind: 'gu', gu })}
-                            className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-bold flex items-center gap-1 transition"
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <span
+                            className={`text-[9px] font-black px-1.5 py-0.5 rounded ${getQualityBadgeClass(
+                              gu.rarity
+                            )}`}
                           >
-                            <Eye className="w-3 h-3" /> Chi Tiết
-                          </button>
-                          {otherDupCount > 0 && !nextQ.isMax && (
-                            <button
-                              type="button"
-                              onClick={() => handleFuseStorageGu(sIdx)}
-                              className="flex-1 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/60 text-amber-200 text-[10px] font-black transition"
-                              title={`Hợp nhất bản sao trùng trong kho lên ${formatQualityLabel(nextQ.nextRarity, nextQ.nextPlus)}`}
-                            >
-                              ✨ Hợp Nhất (x{otherDupCount})
-                            </button>
+                            {formatQualityLabel(gu.rarity, gu.quality_plus)}
+                          </span>
+                          {gu.rarity && gu.rarity !== baseRarity && (
+                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-black/70 border border-slate-600 text-slate-300">
+                              Gốc {baseRarity}
+                            </span>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => requestRefineStorageGu(sIdx)}
-                            className="px-2.5 py-1.5 rounded-lg bg-rose-950/75 hover:bg-rose-900 border border-rose-500/45 text-rose-200 text-[10px] font-bold transition"
-                            title={`Luyện hóa lấy ${getFoodDisplayName(gu.favorite_food)} & Nguyên Thạch cho Cổ khác`}
-                          >
-                            🔥 Luyện Hóa
-                          </button>
+                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${clsMeta.badgeClass}`}>
+                            {clsMeta.icon} {clsMeta.name}
+                          </span>
+                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${elMeta.badgeClass}`}>
+                            {elMeta.icon} {elMeta.label}
+                          </span>
+                          {gu.is_special_reincarnated && (
+                            <span className="text-[8px] font-black px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/60 text-amber-200">
+                              ⏳ {gu.special_class_label || 'Đặc Biệt'}
+                            </span>
+                          )}
+                          {otherDupCount > 0 && !nextQ.isMax && (
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/50 text-amber-200">
+                              ✨ x{otherDupCount}
+                            </span>
+                          )}
                         </div>
-
-                        <div className="flex items-center gap-1.5">
-                          {[0, 1, 2].map((slotIdx) => (
-                            <button
-                              key={slotIdx}
-                              type="button"
-                              onClick={() => handleSwapFromStorage(slotIdx, sIdx)}
-                              className="flex-1 py-1.5 rounded-lg bg-purple-950/70 hover:bg-purple-900 border border-purple-500/40 text-purple-200 text-[10px] font-bold transition"
-                              title={`Trang bị vào Trận ${slotIdx + 1}`}
-                            >
-                              Trận {slotIdx + 1}
-                            </button>
-                          ))}
+                        <div className="text-xs font-bold text-white truncate mt-1">{gu.name}</div>
+                        <div className="text-[10px] text-slate-400 font-mono truncate">
+                          Chuyển {gu.chuyen} • {GU_SUB_STAGES[gu.sub_stage || 0]} • +{gu.atk_bonus} ATK
                         </div>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -3294,144 +3817,563 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ profile, setProfil
       )}
 
       {/* ================================================================ */}
-      {/* 4. MODAL XEM CHI TIẾT NHÂN VẬT LINH THÚ / CỔ TRÙNG               */}
+      {/* 4. MODAL XEM CHI TIẾT ĐỒNG HÀNH (ẢNH LỚN TRÁI • FULL INFO PHẢI) */}
       {/* ================================================================ */}
       {inspectTarget && (() => {
         const isPet = inspectTarget.kind === 'pet';
-        const unitName = isPet ? inspectTarget.pet.name : inspectTarget.gu.name;
-        const evo = isPet ? inspectTarget.pet.evolution_stage || 0 : inspectTarget.gu.evolution_stage || 0;
-        const art = isPet
-          ? getPetArt(inspectTarget.pet.name, evo)
-          : getGuArt(inspectTarget.gu.name, evo);
+        const targetId = isPet ? inspectTarget.pet.id : inspectTarget.gu.id;
+
+        const liveLoc:
+          | { loc: 'active'; idx: number }
+          | { loc: 'assist' }
+          | { loc: 'storage'; idx: number }
+          | null = (() => {
+          if (isPet) {
+            const aIdx = profile.active_pets.findIndex((p) => p.id === targetId);
+            if (aIdx >= 0) return { loc: 'active', idx: aIdx };
+            if (profile.assist_pet?.id === targetId) return { loc: 'assist' };
+            const sIdx = (profile.pet_storage || []).findIndex((p) => p.id === targetId);
+            if (sIdx >= 0) return { loc: 'storage', idx: sIdx };
+            return null;
+          } else {
+            const aIdx = profile.active_gus.findIndex((g) => g.id === targetId);
+            if (aIdx >= 0) return { loc: 'active', idx: aIdx };
+            if (profile.assist_gu?.id === targetId) return { loc: 'assist' };
+            const sIdx = (profile.gu_storage || []).findIndex((g) => g.id === targetId);
+            if (sIdx >= 0) return { loc: 'storage', idx: sIdx };
+            return null;
+          }
+        })();
+
+        const curPet = isPet
+          ? liveLoc?.loc === 'active'
+            ? profile.active_pets[liveLoc.idx]
+            : liveLoc?.loc === 'assist'
+            ? profile.assist_pet || inspectTarget.pet
+            : liveLoc?.loc === 'storage'
+            ? (profile.pet_storage || [])[liveLoc.idx] || inspectTarget.pet
+            : inspectTarget.pet
+          : null;
+        const curGu = !isPet
+          ? liveLoc?.loc === 'active'
+            ? profile.active_gus[liveLoc.idx]
+            : liveLoc?.loc === 'assist'
+            ? profile.assist_gu || inspectTarget.gu
+            : liveLoc?.loc === 'storage'
+            ? (profile.gu_storage || [])[liveLoc.idx] || inspectTarget.gu
+            : inspectTarget.gu
+          : null;
+
+        const unitName = isPet ? curPet!.name : curGu!.name;
+        const unitRarity = isPet ? curPet!.rarity : curGu!.rarity;
+        const unitPlus = isPet ? curPet!.quality_plus : curGu!.quality_plus;
+        const evo = isPet ? curPet!.evolution_stage || 0 : curGu!.evolution_stage || 0;
+        const art = isPet ? getPetArt(unitName, evo) : getGuArt(unitName, evo);
         const el = getUnitFiveElement(unitName, isPet ? 'NguThu' : 'CoSu');
         const elMeta = FIVE_ELEMENT_META[el];
+        const clsMeta = COMBAT_CLASS_META[getUnitCombatClass(isPet ? curPet!.species || unitName : unitName, isPet ? 'NguThu' : 'CoSu')];
         const counterMeta = FIVE_ELEMENT_META[elMeta.counters];
+        const baseRarity = getBaseUnitRarity(
+          isPet ? curPet!.species || unitName : unitName,
+          isPet ? 'NguThu' : 'CoSu',
+          unitRarity
+        );
         const kit = isPet
-          ? getUnitSkillKit(inspectTarget.pet.species || inspectTarget.pet.name, 'NguThu', inspectTarget.pet.skill_name)
-          : getUnitSkillKit(inspectTarget.gu.name, 'CoSu', inspectTarget.gu.skill_name);
+          ? getUnitSkillKit(curPet!.species || unitName, 'NguThu', curPet!.skill_name)
+          : getUnitSkillKit(unitName, 'CoSu', curGu!.skill_name);
+        const unitLore =
+          (isPet ? curPet!.lore : curGu!.lore) ||
+          (isPet ? getPetLoreByName(unitName) : getGuLoreByName(unitName));
+
+        const cleanLower = normalizeBaseUnitName(isPet ? curPet!.species || unitName : unitName);
+        const comboRecipes = isPet
+          ? PET_COMBO_RECIPES.filter(
+              (r) =>
+                r.move.participantKeywords?.some((kw) => cleanLower.includes(kw)) ||
+                r.requires.toLowerCase().includes(cleanLower)
+            )
+          : GU_COMBO_RECIPES.filter(
+              (r) =>
+                r.move.participantKeywords?.some((kw) => cleanLower.includes(kw)) ||
+                r.requires.toLowerCase().includes(cleanLower)
+            );
+        const matchingPetBonds = isPet
+          ? PET_GUARDIAN_BOND_CATALOG.filter((b) => {
+              const hay = `${b.name} ${b.requirementText}`.toLowerCase();
+              const spLower = normalizeBaseUnitName(curPet?.species || unitName);
+              return hay.includes(cleanLower) || hay.includes(spLower);
+            })
+          : [];
+
+        const nextQ = advanceQuality(unitRarity, unitPlus);
+        const dupCount = !liveLoc
+          ? 0
+          : isPet
+          ? (profile.pet_storage || []).filter((s) => {
+              if (s.id === targetId) return false;
+              return normalizeBaseUnitName(s.species || s.name) === cleanLower;
+            }).length
+          : (profile.gu_storage || []).filter((s) => {
+              if (s.id === targetId) return false;
+              return normalizeBaseUnitName(s.name) === cleanLower;
+            }).length;
+
+        const handleEquipFromModal = (dest: number | 'assist') => {
+          if (!liveLoc) return;
+          if (liveLoc.loc === 'storage') {
+            if (dest === 'assist') handleSwapAssistFromStorage(liveLoc.idx);
+            else handleSwapFromStorage(dest, liveLoc.idx);
+            return;
+          }
+          if (isPet) {
+            if (liveLoc.loc === 'active') {
+              if (dest === 'assist') {
+                setProfile((prev) => {
+                  const active = [...prev.active_pets];
+                  const chosen = active[liveLoc.idx];
+                  if (!chosen) return prev;
+                  if (prev.assist_pet) {
+                    active[liveLoc.idx] = prev.assist_pet;
+                    return { ...prev, active_pets: active, assist_pet: chosen };
+                  }
+                  if (active.length <= 1) return prev;
+                  active.splice(liveLoc.idx, 1);
+                  return { ...prev, active_pets: active, assist_pet: chosen };
+                });
+                addToast(`✨ Đã chuyển [${unitName}] sang Trận Vị Phụ Trợ!`);
+              } else if (dest !== liveLoc.idx && dest < profile.active_pets.length) {
+                setProfile((prev) => {
+                  const active = [...prev.active_pets];
+                  [active[liveLoc.idx], active[dest]] = [active[dest], active[liveLoc.idx]];
+                  return { ...prev, active_pets: active };
+                });
+                addToast(`⚔️ Đã đổi [${unitName}] sang Trận ${dest + 1}!`);
+              }
+            } else if (liveLoc.loc === 'assist' && dest !== 'assist') {
+              setProfile((prev) => {
+                const active = [...prev.active_pets];
+                const curAssist = prev.assist_pet;
+                if (!curAssist) return prev;
+                if (dest < active.length) {
+                  const old = active[dest];
+                  active[dest] = curAssist;
+                  return { ...prev, active_pets: active, assist_pet: old };
+                }
+                active.push(curAssist);
+                return { ...prev, active_pets: active, assist_pet: null };
+              });
+              addToast(`⚔️ Đã đưa [${unitName}] ra Trận ${dest + 1}!`);
+            }
+          } else {
+            if (liveLoc.loc === 'active') {
+              if (dest === 'assist') {
+                setProfile((prev) => {
+                  const active = [...prev.active_gus];
+                  const chosen = active[liveLoc.idx];
+                  if (!chosen) return prev;
+                  if (prev.assist_gu) {
+                    active[liveLoc.idx] = prev.assist_gu;
+                    return { ...prev, active_gus: active, assist_gu: chosen };
+                  }
+                  if (active.length <= 1) return prev;
+                  active.splice(liveLoc.idx, 1);
+                  return { ...prev, active_gus: active, assist_gu: chosen };
+                });
+                addToast(`✨ Đã chuyển [${unitName}] sang Trận Vị Phụ Trợ!`);
+              } else if (dest !== liveLoc.idx && dest < profile.active_gus.length) {
+                setProfile((prev) => {
+                  const active = [...prev.active_gus];
+                  [active[liveLoc.idx], active[dest]] = [active[dest], active[liveLoc.idx]];
+                  return { ...prev, active_gus: active };
+                });
+                addToast(`⚔️ Đã đổi [${unitName}] sang Trận ${dest + 1}!`);
+              }
+            } else if (liveLoc.loc === 'assist' && dest !== 'assist') {
+              setProfile((prev) => {
+                const active = [...prev.active_gus];
+                const curAssist = prev.assist_gu;
+                if (!curAssist) return prev;
+                if (dest < active.length) {
+                  const old = active[dest];
+                  active[dest] = curAssist;
+                  return { ...prev, active_gus: active, assist_gu: old };
+                }
+                active.push(curAssist);
+                return { ...prev, active_gus: active, assist_gu: null };
+              });
+              addToast(`⚔️ Đã đưa [${unitName}] ra Trận ${dest + 1}!`);
+            }
+          }
+        };
+
+        const guMaxExp = curGu ? curGu.max_exp || computeGuMaxExp(curGu.chuyen, curGu.sub_stage || 0, curGu.rarity) : 100;
+        const guExp = curGu ? Math.min(guMaxExp, curGu.exp || 0) : 0;
+        const guCanEvolve = Boolean(
+          curGu && guExp >= guMaxExp && !(curGu.chuyen >= 10 && (curGu.sub_stage || 0) >= 4)
+        );
 
         return (
           <div
-            className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm"
             onClick={() => setInspectTarget(null)}
           >
             <div
-              className="xianxia-panel rounded-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto p-5 space-y-4 shadow-2xl border border-amber-400/45"
+              className="xianxia-panel rounded-2xl w-full max-w-5xl max-h-[90vh] overflow-y-auto p-5 shadow-2xl border border-amber-400/50 relative"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-start justify-between gap-3 border-b border-amber-500/25 pb-3">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-20 h-20 rounded-2xl overflow-hidden border-2 border-amber-400/70 bg-black shrink-0 shadow-xl">
+              <button
+                type="button"
+                onClick={() => setInspectTarget(null)}
+                className="absolute top-4 right-4 z-10 p-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 transition"
+                title="Đóng"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                {/* ==================== CỘT TRÁI: ARTWORK LỚN + CÂU CHUYỆN ==================== */}
+                <div className="md:col-span-5 space-y-3.5">
+                  <div
+                    className={`relative aspect-square w-full rounded-2xl overflow-hidden bg-black shadow-2xl ${getBasePortraitBorderClass(
+                      baseRarity
+                    )}`}
+                  >
                     <img
                       src={art.src}
                       style={art.filter ? { filter: art.filter } : undefined}
                       alt={unitName}
                       className="w-full h-full object-cover"
                     />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span
-                        className={`text-[10px] font-black px-2 py-0.5 rounded ${getQualityBadgeClass(
-                          isPet ? inspectTarget.pet.rarity : inspectTarget.gu.rarity
-                        )}`}
-                      >
-                        {formatQualityLabel(
-                          isPet ? inspectTarget.pet.rarity : inspectTarget.gu.rarity,
-                          isPet ? inspectTarget.pet.quality_plus : inspectTarget.gu.quality_plus
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-3.5 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className={`text-[10px] font-black px-2 py-0.5 rounded ${getQualityBadgeClass(unitRarity)}`}>
+                          {formatQualityLabel(unitRarity, unitPlus)}
+                        </span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${clsMeta.badgeClass}`}>
+                          {clsMeta.icon} {clsMeta.name} ({clsMeta.roleLabel})
+                        </span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${elMeta.badgeClass}`}>
+                          {elMeta.icon} Hệ {elMeta.label}
+                        </span>
+                        {(isPet ? curPet!.is_special_reincarnated : curGu!.is_special_reincarnated) && (
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-500/25 border border-amber-400/70 text-amber-100">
+                            ⏳ {(isPet ? curPet!.special_class_label : curGu!.special_class_label) || 'Nghịch Chuyển Đặc Biệt'}
+                          </span>
                         )}
-                      </span>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${elMeta.badgeClass}`}>
-                        {elMeta.icon} Hệ {elMeta.label} (Khắc {counterMeta.icon} {counterMeta.label} +30%)
-                      </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-950 border border-purple-500/40 text-purple-200">
-                        {evo === 0 ? 'Bậc 1: Nguyên Bản' : evo === 1 ? (isPet ? '★ Bậc 2: Giác Tỉnh' : '★ Bậc 2: Cổ Vương') : (isPet ? '👑 Bậc 3: Thần Hóa' : '👑 Bậc 3: Tiên Cổ')}
-                      </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-950/90 border border-purple-500/50 text-purple-200">
+                          {evo === 0 ? 'Bậc 1' : evo === 1 ? (isPet ? '★ Giác Tỉnh' : '★ Cổ Vương') : (isPet ? '👑 Thần Hóa' : '👑 Tiên Cổ')}
+                        </span>
+                        {liveLoc && (
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-500/25 border border-amber-400/60 text-amber-200">
+                            {liveLoc.loc === 'active'
+                              ? `⚔️ Trận ${liveLoc.idx + 1}`
+                              : liveLoc.loc === 'assist'
+                              ? '✨ Phụ Trợ'
+                              : '📦 Trong Kho'}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-lg font-black text-amber-100 leading-tight">{unitName}</h3>
+                      <p className="text-[11px] text-slate-300">
+                        {isPet
+                          ? `${curPet!.species} • ${formatPetRealm(curPet!.level)} • ${getPetTierName(curPet!.tier)}`
+                          : `Chuyển ${curGu!.chuyen} • ${GU_SUB_STAGES[curGu!.sub_stage || 0]} • ${curGu!.role}`}
+                      </p>
                     </div>
-                    <h3 className="text-lg font-black text-amber-100 mt-1">{unitName}</h3>
-                    <p className="text-xs text-slate-300">
-                      {isPet
-                        ? `Chủng tộc: ${inspectTarget.pet.species} • Cấp ${inspectTarget.pet.level} • ${getPetTierName(inspectTarget.pet.tier)}`
-                        : `Chuyển ${inspectTarget.gu.chuyen} • ${GU_SUB_STAGES[inspectTarget.gu.sub_stage || 0]} • Vai trò: ${inspectTarget.gu.role} • Thức ăn: ${getFoodDisplayName(inspectTarget.gu.favorite_food)}`}
-                    </p>
                   </div>
-                </div>
 
-                <button
-                  type="button"
-                  onClick={() => setInspectTarget(null)}
-                  className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Truyền Thuyết / Câu Truyện Linh Thú & Cổ Trùng UR */}
-              {(() => {
-                const unitLore = isPet
-                  ? inspectTarget.pet.lore || getPetLoreByName(inspectTarget.pet.name)
-                  : inspectTarget.gu.lore || getGuLoreByName(inspectTarget.gu.name);
-                if (!unitLore) return null;
-                return (
-                  <div className="rounded-xl border border-red-500/40 bg-gradient-to-r from-red-950/55 via-rose-950/35 to-amber-950/30 p-3.5 space-y-1">
-                    <div className="text-[10px] font-black uppercase tracking-wider text-red-300">
-                      📖 {isPet ? 'Truyền Thuyết Thái Cổ Thần Thú' : 'Truyền Thuyết Chí Tôn Tiên Cổ'}
+                  {/* Câu chuyện / Truyền thuyết */}
+                  <div className="rounded-xl border border-rose-500/40 bg-gradient-to-br from-rose-950/45 via-[#140b12] to-amber-950/25 p-3.5 space-y-1.5">
+                    <div className="text-[10px] font-black uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
+                      📖 Câu Chuyện &amp; Truyền Thuyết
                     </div>
                     <p className="text-xs text-rose-100/90 leading-relaxed italic">
-                      "{unitLore}"
+                      &quot;{unitLore}&quot;
                     </p>
                   </div>
-                );
-              })()}
+                </div>
 
-              {/* Chỉ số chi tiết */}
-              <div className="grid grid-cols-4 gap-2 text-center">
-                <div className="p-2.5 rounded-xl bg-black/50 border border-rose-500/30">
-                  <div className="text-[10px] text-slate-400">❤️ Sinh Lực</div>
-                  <div className="text-sm font-mono font-black text-rose-300">
-                    {isPet ? inspectTarget.pet.max_hp : `+${inspectTarget.gu.hp_bonus}`}
+                {/* ==================== CỘT PHẢI: CHỈ SỐ, EXP, SÁT CHIÊU & FULL CHỨC NĂNG ==================== */}
+                <div className="md:col-span-7 space-y-3.5 md:pr-4">
+                  {/* 1. Chỉ số & Ngũ Hành */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Ngũ Hành Khắc Chế: <strong className="text-emerald-300">Khắc {counterMeta.icon} {counterMeta.label} (+30%)</strong></span>
+                      {!isPet && (
+                        <span>Thức ăn: <strong className="text-emerald-300">{getFoodDisplayName(curGu!.favorite_food)}</strong></span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-4 gap-2 text-center">
+                      <div className="p-2 rounded-xl bg-black/55 border border-rose-500/30">
+                        <div className="text-[10px] text-slate-400">❤️ Sinh Lực</div>
+                        <div className="text-sm font-mono font-black text-rose-300">
+                          {isPet ? curPet!.max_hp : `+${curGu!.hp_bonus}`}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-xl bg-black/55 border border-amber-500/30">
+                        <div className="text-[10px] text-slate-400">⚔️ Công Kích</div>
+                        <div className="text-sm font-mono font-black text-amber-300">
+                          {isPet ? curPet!.atk : `+${curGu!.atk_bonus}`}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-xl bg-black/55 border border-cyan-500/30">
+                        <div className="text-[10px] text-slate-400">🛡️ Phòng Ngự</div>
+                        <div className="text-sm font-mono font-black text-cyan-300">
+                          {isPet ? curPet!.def : `+${curGu!.def_bonus}`}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-xl bg-black/55 border border-emerald-500/30">
+                        <div className="text-[10px] text-slate-400">💨 Tốc Độ</div>
+                        <div className="text-sm font-mono font-black text-emerald-300">
+                          {isPet ? curPet!.spd : `+${curGu!.spd_bonus}`}
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-black/50 border border-amber-500/30">
-                  <div className="text-[10px] text-slate-400">⚔️ Công Kích</div>
-                  <div className="text-sm font-mono font-black text-amber-300">
-                    {isPet ? inspectTarget.pet.atk : `+${inspectTarget.gu.atk_bonus}`}
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-black/50 border border-cyan-500/30">
-                  <div className="text-[10px] text-slate-400">🛡️ Phòng Ngự</div>
-                  <div className="text-sm font-mono font-black text-cyan-300">
-                    {isPet ? inspectTarget.pet.def : `+${inspectTarget.gu.def_bonus}`}
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-black/50 border border-emerald-500/30">
-                  <div className="text-[10px] text-slate-400">💨 Tốc Độ</div>
-                  <div className="text-sm font-mono font-black text-emerald-300">
-                    {isPet ? inspectTarget.pet.spd : `+${inspectTarget.gu.spd_bonus}`}
-                  </div>
-                </div>
-              </div>
 
-              {/* Bộ Kỹ Năng Đầy Đủ */}
-              <div className="rounded-xl border border-amber-500/25 bg-black/45 p-4 space-y-2.5 text-xs">
-                <h4 className="text-[11px] font-black uppercase tracking-wider text-amber-300">
-                  📜 Bộ Kỹ Năng Chiến Đấu Chi Tiết
-                </h4>
-                <div>
-                  <span className="font-bold text-cyan-300">⚔️ Đánh Thường — {kit.basicName}: </span>
-                  <span className="text-slate-300">{kit.basicDesc}</span>
-                </div>
-                <div>
-                  <span className="font-bold text-purple-300">✨ Tuyệt Kỹ — {kit.skillName} (35 Nộ): </span>
-                  <span className="text-slate-300">{kit.skillDesc}</span>
-                </div>
-                <div>
-                  <span className="font-bold text-amber-300">⚡ Đại Chiêu — {kit.ultName} (100 Nộ): </span>
-                  <span className="text-slate-300">{kit.ultDesc}</span>
-                </div>
-                <div className="pt-2 border-t border-slate-800">
-                  <span className="font-bold text-emerald-300">🌟 Nội Tại — {kit.passiveName}: </span>
-                  <span className="text-slate-300">{kit.passiveDesc}</span>
+                  {/* 2. Thanh Kinh Nghiệm & Cho Ăn trực tiếp */}
+                  {liveLoc && (
+                    <div className="rounded-xl border border-emerald-500/35 bg-black/55 p-3 space-y-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-emerald-300 flex items-center gap-1.5">
+                          <Utensils className="w-3.5 h-3.5" /> Kinh Nghiệm &amp; Cho Ăn Trực Tiếp
+                        </span>
+                        <span className="font-mono font-bold text-amber-300">
+                          {isPet ? `${curPet!.exp} / ${curPet!.max_exp} EXP` : `${guExp} / ${guMaxExp} EXP`}
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                        <div
+                          className="h-full bg-gradient-to-r from-emerald-500 via-cyan-400 to-amber-300 transition-all rounded-full"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              isPet
+                                ? (curPet!.exp / Math.max(1, curPet!.max_exp)) * 100
+                                : (guExp / Math.max(1, guMaxExp)) * 100
+                            )}%`,
+                          }}
+                        />
+                      </div>
+
+                      {isPet ? (
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {PET_FOOD_ITEMS.map((food) => {
+                            const count = petFoodBag[food.key] || 0;
+                            return (
+                              <button
+                                key={food.key}
+                                type="button"
+                                disabled={count <= 0}
+                                onClick={() =>
+                                  liveLoc.loc === 'storage'
+                                    ? handleFeedStoragePet(liveLoc.idx, food.key)
+                                    : handleFeedPet(liveLoc.loc === 'assist' ? 'assist' : liveLoc.idx, food.key)
+                                }
+                                className={`py-1.5 px-1.5 rounded-lg border text-[10px] font-bold flex flex-col items-center transition disabled:opacity-35 ${food.accent}`}
+                              >
+                                <span className="truncate max-w-full">{food.label}</span>
+                                <span className="text-[9px] font-mono opacity-85">+{food.exp} • x{count}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {(['so', 'trung', 'cao'] as const).map((tier) => {
+                              const st = getGuFoodTierStock(curGu!.favorite_food, tier);
+                              const label = tier === 'so' ? 'Sơ Cấp' : tier === 'trung' ? 'Trung Cấp' : 'Cao Cấp';
+                              const cls =
+                                tier === 'so'
+                                  ? 'border-emerald-500/40 bg-emerald-950/45 hover:bg-emerald-900/60 text-emerald-200'
+                                  : tier === 'trung'
+                                  ? 'border-amber-500/45 bg-amber-950/45 hover:bg-amber-900/60 text-amber-200'
+                                  : 'border-rose-500/45 bg-rose-950/45 hover:bg-rose-900/60 text-rose-200';
+                              return (
+                                <button
+                                  key={tier}
+                                  type="button"
+                                  disabled={st <= 0}
+                                  onClick={() =>
+                                    liveLoc.loc === 'storage'
+                                      ? handleFeedStorageGu(liveLoc.idx, tier)
+                                      : handleFeedGu(liveLoc.loc === 'assist' ? 'assist' : liveLoc.idx, tier)
+                                  }
+                                  className={`py-1.5 px-1.5 rounded-lg border text-[10px] font-bold flex flex-col items-center disabled:opacity-35 transition ${cls}`}
+                                >
+                                  <span>{label} (x{st})</span>
+                                  <span className="text-[9px] font-mono">+{GU_FOOD_TIER_EXP[tier]} EXP</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {guCanEvolve && liveLoc.loc !== 'storage' && (
+                            <button
+                              type="button"
+                              onClick={() => handleEvolveGu(liveLoc.loc === 'assist' ? 'assist' : liveLoc.idx)}
+                              className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-lg animate-pulse transition"
+                            >
+                              <Sparkles className="w-3.5 h-3.5 fill-slate-950" />
+                              {(curGu!.sub_stage || 0) >= 4
+                                ? `ĐỘT PHÁ CHUYỂN ${curGu!.chuyen + 1}!`
+                                : `LÊN ${GU_SUB_STAGES[(curGu!.sub_stage || 0) + 1].toUpperCase()}!`}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 3. Các Sát Chiêu / Trận Pháp Có Thể Kết Hợp Cùng */}
+                  <div className="rounded-xl border border-orange-500/35 bg-black/50 p-3 space-y-2">
+                    <h4 className="text-[11px] font-black uppercase tracking-wider text-orange-300 flex items-center gap-1.5">
+                      <Flame className="w-3.5 h-3.5 text-orange-400" />
+                      {isPet
+                        ? `Trận Pháp & Liên Kết Hợp Kích (${comboRecipes.length + matchingPetBonds.length})`
+                        : `Sát Chiêu Có Thể Kết Hợp Cùng (${comboRecipes.length})`}
+                    </h4>
+                    {comboRecipes.length === 0 && matchingPetBonds.length === 0 ? (
+                      <p className="text-[11px] text-slate-400">
+                        Đơn vị này có thể linh hoạt phối hợp vào các Sát Chiêu / Trận Pháp tổng hợp khi đủ đội hình.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                        {comboRecipes.map((r) => (
+                          <div
+                            key={r.id}
+                            className="p-2 rounded-lg border border-amber-500/30 bg-amber-950/20 text-[10px] space-y-0.5"
+                          >
+                            <div className="font-bold text-amber-200 flex items-center justify-between gap-2">
+                              <span>🔥 {r.move.name}</span>
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-black/60 text-cyan-300 shrink-0">
+                                {r.tier}
+                              </span>
+                            </div>
+                            <div className="text-cyan-300">Cần kết hợp: {r.requires}</div>
+                            <div className="text-slate-300">{r.move.desc}</div>
+                          </div>
+                        ))}
+                        {matchingPetBonds.map((b) => (
+                          <div
+                            key={b.id}
+                            className="p-2 rounded-lg border border-emerald-500/30 bg-emerald-950/20 text-[10px] space-y-0.5"
+                          >
+                            <div className="font-bold text-emerald-200">
+                              {b.icon} {b.name} ({b.statSummary})
+                            </div>
+                            <div className="text-cyan-300">Cần: {b.requirementText}</div>
+                            <div className="text-slate-300">{b.skillUpgradeText}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 4. Bộ Kỹ Năng Chiến Đấu */}
+                  <div className="rounded-xl border border-amber-500/25 bg-black/45 p-3 space-y-1.5 text-[11px]">
+                    <h4 className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                      📜 Bộ Kỹ Năng Chiến Đấu
+                    </h4>
+                    <div>
+                      <span className="font-bold text-cyan-300">⚔️ Đánh Thường — {kit.basicName}: </span>
+                      <span className="text-slate-300">{kit.basicDesc}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-purple-300">✨ Tuyệt Kỹ — {kit.skillName} (35 Nộ): </span>
+                      <span className="text-slate-300">{kit.skillDesc}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-amber-300">⚡ Đại Chiêu — {kit.ultName} (100 Nộ): </span>
+                      <span className="text-slate-300">{kit.ultDesc}</span>
+                    </div>
+                    <div className="pt-1 border-t border-slate-800">
+                      <span className="font-bold text-emerald-300">🌟 Nội Tại — {kit.passiveName}: </span>
+                      <span className="text-slate-300">{kit.passiveDesc}</span>
+                    </div>
+                    <div className="pt-1 border-t border-slate-800">
+                      <span className="font-bold text-sky-300">
+                        {clsMeta.icon} Đặc Tính Class [{clsMeta.name} • {clsMeta.roleLabel} ({clsMeta.line === 'front' ? 'Tiền Tuyến' : 'Hậu Tuyến'})]:{' '}
+                      </span>
+                      <span className="text-slate-300">{clsMeta.classPassiveName} — {clsMeta.classPassiveDesc}</span>
+                    </div>
+                  </div>
+
+                  {/* 5. Toàn Bộ Chức Năng: Xếp Trận / Phụ Trợ / Hợp Nhất / Luyện Hóa */}
+                  {liveLoc && (
+                    <div className="rounded-xl border border-slate-700/80 bg-black/55 p-3 space-y-2.5">
+                      <div className="text-[10px] font-black uppercase tracking-wider text-slate-300">
+                        ⚙️ Điều Phối &amp; Nâng Cấp Nhanh
+                      </div>
+
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {[0, 1, 2, 3].map((slotIdx) => {
+                          const isHere = liveLoc.loc === 'active' && liveLoc.idx === slotIdx;
+                          return (
+                            <button
+                              key={slotIdx}
+                              type="button"
+                              disabled={isHere}
+                              onClick={() => handleEquipFromModal(slotIdx)}
+                              className={`py-1.5 rounded-lg border text-[10px] font-bold transition ${
+                                isHere
+                                  ? 'bg-cyan-500/30 border-cyan-300 text-white cursor-default'
+                                  : 'bg-cyan-950/60 hover:bg-cyan-900 border-cyan-500/40 text-cyan-200'
+                              }`}
+                            >
+                              {isHere ? `✓ Trận ${slotIdx + 1}` : `Trận ${slotIdx + 1}`}
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          disabled={liveLoc.loc === 'assist'}
+                          onClick={() => handleEquipFromModal('assist')}
+                          className={`py-1.5 rounded-lg border text-[10px] font-bold transition ${
+                            liveLoc.loc === 'assist'
+                              ? 'bg-rose-500/35 border-rose-300 text-white cursor-default'
+                              : 'bg-rose-950/70 hover:bg-rose-900 border-rose-500/45 text-rose-200'
+                          }`}
+                        >
+                          {liveLoc.loc === 'assist' ? '✓ Phụ Trợ' : '✨ Phụ Trợ'}
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {dupCount > 0 && !nextQ.isMax && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (liveLoc.loc === 'storage') {
+                                if (isPet) handleFuseStoragePet(liveLoc.idx);
+                                else handleFuseStorageGu(liveLoc.idx);
+                              } else {
+                                const t = liveLoc.loc === 'assist' ? 'assist' : liveLoc.idx;
+                                if (isPet) handleFuseDuplicatePet(t);
+                                else handleFuseDuplicateGu(t);
+                              }
+                            }}
+                            className="flex-1 py-2 px-3 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/60 text-amber-200 text-xs font-black transition"
+                          >
+                            ✨ Hợp Nhất Bản Sao (x{dupCount}) ➔ {formatQualityLabel(nextQ.nextRarity, nextQ.nextPlus)}
+                          </button>
+                        )}
+                        {liveLoc.loc === 'storage' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInspectTarget(null);
+                              if (isPet) requestRefineStoragePet(liveLoc.idx);
+                              else requestRefineStorageGu(liveLoc.idx);
+                            }}
+                            className="py-2 px-4 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/50 text-rose-200 text-xs font-bold transition"
+                          >
+                            🔥 Luyện Hóa
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

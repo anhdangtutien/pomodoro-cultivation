@@ -23,6 +23,7 @@ export interface VfxBurstEvent {
   id: string;
   style: VfxStyle;
   tier: 'basic' | 'skill' | 'ult' | 'combo';
+  attackMode?: 'melee' | 'ranged' | 'support';
   fromX: number; // 0..100 (% of arena width)
   fromY: number; // 0..100 (% of arena height)
   toX: number;
@@ -308,6 +309,130 @@ export const BattleVfxCanvas: React.FC<BattleVfxCanvasProps> = ({ events }) => {
         const fy = (ev.fromY / 100) * H;
         const tx = (ev.toX / 100) * W;
         const ty = (ev.toY / 100) * H;
+
+        // 0. HIỆU ỨNG ĐÁNH XA (VIỄN KÍCH / HỖ TRỢ): Pháp trận tụ linh + đạn đạo / linh phù bay tới mục tiêu
+        if (ev.attackMode === 'ranged' || ev.attackMode === 'support') {
+          const isSupport = ev.attackMode === 'support';
+          const projPalette = isSupport
+            ? { core: '220, 252, 231', glow: '52, 211, 153', accent: '253, 224, 71' }
+            : ev.style === 'fire_phoenix' || ev.style === 'nirvana_supernova'
+            ? { core: '254, 240, 138', glow: '249, 115, 22', accent: '239, 68, 68' }
+            : ev.style === 'ice_spear'
+            ? { core: '236, 254, 255', glow: '34, 211, 238', accent: '56, 189, 248' }
+            : ev.style === 'thunder_dragon' || ev.style === 'ancestral_dragon'
+            ? { core: '224, 242, 254', glow: '56, 189, 248', accent: '250, 204, 21' }
+            : ev.style === 'poison_blood' || ev.style === 'shadow_void'
+            ? { core: '245, 208, 254', glow: '192, 132, 252', accent: '244, 63, 94' }
+            : ev.style === 'fate_strings' || ev.style === 'samsara_wheel'
+            ? { core: '254, 249, 195', glow: '250, 204, 21', accent: '244, 63, 94' }
+            : { core: '243, 232, 255', glow: '167, 139, 250', accent: '56, 189, 248' };
+
+          // Pháp trận tụ khí tại chân / trước mặt đơn vị đánh xa
+          if (p < 0.62) {
+            const castFade = p < 0.4 ? 1 : (0.62 - p) / 0.22;
+            const castR = (isSupport ? 34 : 38) * scale * (0.7 + Math.min(0.5, p * 1.4));
+            ctx.save();
+            ctx.translate(fx, fy);
+            ctx.rotate(p * (isSupport ? 3.2 : -4.5));
+            ctx.beginPath();
+            ctx.arc(0, 0, castR, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(${projPalette.glow}, ${0.85 * castFade})`;
+            ctx.lineWidth = 2.6;
+            ctx.setLineDash([8, 6]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Khung bát giác / phù chú xoay ngược
+            ctx.rotate(-p * 6);
+            const sides = isSupport ? 6 : 4;
+            ctx.beginPath();
+            for (let sIdx = 0; sIdx <= sides; sIdx++) {
+              const a = (sIdx / sides) * Math.PI * 2;
+              const rx = Math.cos(a) * castR * 0.72;
+              const ry = Math.sin(a) * castR * 0.72;
+              if (sIdx === 0) ctx.moveTo(rx, ry);
+              else ctx.lineTo(rx, ry);
+            }
+            ctx.strokeStyle = `rgba(${projPalette.accent}, ${0.75 * castFade})`;
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Đạn đạo bay từ (fx, fy) -> (tx, ty)
+          const flightWindow = isSupport ? 0.56 : 0.45;
+          if (p <= flightWindow + 0.08) {
+            const tFlight = Math.min(1, p / flightWindow);
+            const easeFlight = 1 - Math.pow(1 - tFlight, 2);
+            const dx = tx - fx;
+            const dy = ty - fy;
+            const dist = Math.hypot(dx, dy) || 1;
+            const nx = -dy / dist;
+            const ny = dx / dist;
+            const boltOffsets = isSupport
+              ? [0]
+              : isGrand || ev.tier === 'skill'
+              ? [-22 * scale, 0, 22 * scale]
+              : [0];
+
+            boltOffsets.forEach((arcAmp, bIdx) => {
+              const curveFactor = isSupport ? -48 * Math.sin(easeFlight * Math.PI) : arcAmp * Math.sin(easeFlight * Math.PI);
+              const px = fx + dx * easeFlight + nx * curveFactor;
+              const py = fy + dy * easeFlight + ny * curveFactor;
+
+              const tailFlight = Math.max(0, easeFlight - 0.24);
+              const tailCurve = isSupport ? -48 * Math.sin(tailFlight * Math.PI) : arcAmp * Math.sin(tailFlight * Math.PI);
+              const tailX = fx + dx * tailFlight + nx * tailCurve;
+              const tailY = fy + dy * tailFlight + ny * tailCurve;
+
+              // Vệt sáng đuôi tên / linh phù
+              const beamGrad = ctx.createLinearGradient(tailX, tailY, px, py);
+              beamGrad.addColorStop(0, `rgba(${projPalette.glow}, 0)`);
+              beamGrad.addColorStop(0.55, `rgba(${projPalette.glow}, ${0.78 * fade})`);
+              beamGrad.addColorStop(1, `rgba(${projPalette.core}, ${0.98 * fade})`);
+              ctx.beginPath();
+              ctx.moveTo(tailX, tailY);
+              ctx.lineTo(px, py);
+              ctx.strokeStyle = beamGrad;
+              ctx.lineWidth = (isGrand ? 11 : ev.tier === 'skill' ? 8 : 6) * (bIdx === 1 || boltOffsets.length === 1 ? 1 : 0.72);
+              ctx.lineCap = 'round';
+              ctx.stroke();
+
+              // Đầu phi kiếm / linh châu rực sáng
+              const headAngle = Math.atan2(py - tailY, px - tailX);
+              ctx.save();
+              ctx.translate(px, py);
+              ctx.rotate(headAngle);
+              const headGlow = ctx.createRadialGradient(0, 0, 2, 0, 0, 18 * scale);
+              headGlow.addColorStop(0, `rgba(${projPalette.core}, ${fade})`);
+              headGlow.addColorStop(0.45, `rgba(${projPalette.glow}, ${0.72 * fade})`);
+              headGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+              ctx.fillStyle = headGlow;
+              ctx.beginPath();
+              ctx.arc(0, 0, 18 * scale, 0, Math.PI * 2);
+              ctx.fill();
+
+              if (!isSupport) {
+                // Mũi phi kiếm / linh tiễn nhọn lao tới mục tiêu
+                ctx.beginPath();
+                ctx.moveTo(16 * scale, 0);
+                ctx.lineTo(-8 * scale, -4.5 * scale);
+                ctx.lineTo(-4 * scale, 0);
+                ctx.lineTo(-8 * scale, 4.5 * scale);
+                ctx.closePath();
+                ctx.fillStyle = `rgba(${projPalette.core}, ${0.98 * fade})`;
+                ctx.fill();
+              } else {
+                // Ngọc phù xoay tròn cho Hỗ Trợ
+                ctx.beginPath();
+                ctx.arc(0, 0, 7.5 * scale, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${projPalette.core}, ${0.95 * fade})`;
+                ctx.fill();
+              }
+              ctx.restore();
+            });
+          }
+        }
 
         // 1. HIỆU ỨNG ĐỘC QUYỀN THEO HỆ SSR
         if (ev.style === 'fire_phoenix') {

@@ -51,6 +51,7 @@ import {
   getRealmInfo,
   computeNextRealm,
   getBreakthroughRequirement,
+  computeBreakthroughSuccessChance,
   modifyBreakthroughItem,
   computeCurrentStamina,
 } from './data/realmSystem';
@@ -176,7 +177,7 @@ export function App() {
   const [cameraReady, setCameraReady] = useState<boolean>(false);
   const [showPatchNotes, setShowPatchNotes] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('dao_tam_seen_patch_1_0_3') !== '1';
+      return localStorage.getItem('dao_tam_seen_patch_1_0_4') !== '1';
     } catch {
       return false;
     }
@@ -187,6 +188,20 @@ export function App() {
     artifactIcon: string;
     targetRealmLabel: string;
     isLegendary: boolean;
+    itemsUsed: number;
+    succeeded: boolean;
+    chancePct: number;
+  } | null>(null);
+  const [breakthroughPrep, setBreakthroughPrep] = useState<{
+    artifactId: string;
+    artifactName: string;
+    artifactIcon: string;
+    targetRealmLabel: string;
+    isLegendary: boolean;
+    owned: number;
+    fromMajorTier: number;
+    minRequired: number;
+    itemsToUse: number;
   } | null>(null);
   const [toast, setToast] = useState<string | null>(
     'Chào mừng đạo hữu trở về Động Phủ! Bấm vào Pet để vuốt ve hoặc chọn icon bên phải.'
@@ -391,10 +406,25 @@ export function App() {
   const realmDisplay = computeProfileRealm(profile);
   const tuViPercent = Math.min(100, (profile.tu_vi_exp / profile.tu_vi_max) * 100);
 
-  const finalizeMajorBreakthrough = (artifactId: string, artifactName: string) => {
+  const finalizeMajorBreakthrough = (
+    artifactId: string,
+    artifactName: string,
+    itemsUsed: number,
+    succeeded: boolean
+  ) => {
     setPendingTribulation(null);
     setProfile((prev) => {
-      let updated = modifyBreakthroughItem({ ...prev }, artifactId, -1);
+      let updated = modifyBreakthroughItem({ ...prev }, artifactId, -Math.max(1, itemsUsed));
+
+      if (!succeeded) {
+        const lossExp = Math.floor(updated.tu_vi_max * 0.25);
+        updated.tu_vi_exp = Math.max(0, updated.tu_vi_exp - lossExp);
+        addToast(
+          `💥 ĐỘ KIẾP THẤT BẠI! Đã tiêu hao ${itemsUsed} ${artifactName} & tổn hao ${lossExp} Tu Vi (25%), giữ nguyên cảnh giới!`
+        );
+        return updated;
+      }
+
       const currentRaw = updated.faction === 'NguThu' ? updated.nguthu_realm : updated.cosu_realm;
       const { nextRealm, label, isLegendary } = computeNextRealm(updated.faction, currentRaw);
 
@@ -408,9 +438,9 @@ export function App() {
       }
 
       if (isLegendary) {
-        addToast(`👑 THÁNH TÔN GIÁNG LÂM! Vượt qua 3 đạo Thiên Lôi & tiêu hao ${artifactName}, chứng đạo TRUYỀN THUYẾT: ${label}!`);
+        addToast(`👑 THÁNH TÔN GIÁNG LÂM! Vượt qua 3 đạo Thiên Lôi & tiêu hao ${itemsUsed} ${artifactName}, chứng đạo TRUYỀN THUYẾT: ${label}!`);
       } else {
-        addToast(`🔥 ĐỘ KIẾP THÀNH CÔNG! Tiêu hao 1 ${artifactName}, chính thức bước vào ${label}!`);
+        addToast(`🔥 ĐỘ KIẾP THÀNH CÔNG! Tiêu hao ${itemsUsed} ${artifactName}, chính thức bước vào ${label}!`);
       }
 
       return updated;
@@ -430,21 +460,24 @@ export function App() {
 
     const req = getBreakthroughRequirement(profile);
     if (req) {
-      if (req.owned < 1) {
+      if (req.owned < req.odds.minRequired) {
         addToast(
-          `⚠️ Đột phá lên ${req.artifact.targetRealmName} bắt buộc cần 1 ${req.artifact.icon} [${req.artifact.name}]! Hãy Bế Quan 25p/50p hoặc Luyện Chế (${req.artifact.craftCost} Thạch) trong Túi Đồ!`
+          `⚠️ Đột phá lên ${req.artifact.targetRealmName} cần tối thiểu ${req.odds.minRequired} ${req.artifact.icon} [${req.artifact.name}] (hiện có ${req.owned}/${req.odds.minRequired}, tỉ lệ gốc ${req.odds.baseChancePct}% — dùng thêm sẽ tăng tỉ lệ thành công)!`
         );
         return;
       }
-      // Khởi động Nghi Thức Độ Kiếp 3 Đạo Thiên Lôi cho Đại Cảnh Giới!
       const currentRaw = profile.faction === 'NguThu' ? profile.nguthu_realm : profile.cosu_realm;
       const { label, isLegendary } = computeNextRealm(profile.faction, currentRaw);
-      setPendingTribulation({
+      setBreakthroughPrep({
         artifactId: req.artifact.id,
         artifactName: req.artifact.name,
         artifactIcon: req.artifact.icon,
         targetRealmLabel: label,
         isLegendary,
+        owned: req.owned,
+        fromMajorTier: curRealmInfo.majorTier,
+        minRequired: req.odds.minRequired,
+        itemsToUse: req.odds.minRequired,
       });
       return;
     }
@@ -906,16 +939,155 @@ export function App() {
           </div>
         </div>
       )}
+      {breakthroughPrep && (() => {
+        const chancePct = computeBreakthroughSuccessChance(
+          breakthroughPrep.fromMajorTier,
+          breakthroughPrep.itemsToUse
+        );
+        return (
+          <div className="fixed inset-0 z-[115] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+            <div className="xianxia-panel rounded-2xl w-full max-w-md p-6 space-y-4 border border-amber-400/60 shadow-2xl">
+              <div className="text-center space-y-1">
+                <span className="inline-block text-[10px] font-black uppercase tracking-widest px-3 py-0.5 rounded-full bg-amber-950/90 border border-amber-400/50 text-amber-300">
+                  Chuẩn Bị Độ Kiếp Đại Cảnh Giới
+                </span>
+                <h3 className="text-lg font-black text-amber-100 font-xianxia">
+                  ⚡ Phá Cảnh lên {breakthroughPrep.targetRealmLabel}
+                </h3>
+                <p className="text-xs text-slate-300">
+                  {breakthroughPrep.artifactIcon} Dùng thêm <strong>{breakthroughPrep.artifactName}</strong> để tăng tỉ lệ thành công vượt Thiên Kiếp!
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-700 bg-black/55 p-4 space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-300">Hiện có trong túi:</span>
+                  <span className="font-mono font-bold text-cyan-300">{breakthroughPrep.owned} cái (Tối thiểu {breakthroughPrep.minRequired})</span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-slate-300">Số lượng sử dụng:</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBreakthroughPrep((p) =>
+                          p ? { ...p, itemsToUse: Math.max(p.minRequired, p.itemsToUse - 1) } : null
+                        )
+                      }
+                      className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs"
+                    >
+                      -
+                    </button>
+                    <span className="w-12 text-center font-mono font-black text-sm text-amber-300">
+                      {breakthroughPrep.itemsToUse}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBreakthroughPrep((p) =>
+                          p ? { ...p, itemsToUse: Math.min(p.owned, p.itemsToUse + 1) } : null
+                        )
+                      }
+                      className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-black text-xs"
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBreakthroughPrep((p) => (p ? { ...p, itemsToUse: p.owned } : null))
+                      }
+                      className="px-2 py-1 rounded-lg bg-amber-950/80 hover:bg-amber-900 border border-amber-500/45 text-[10px] font-bold text-amber-200"
+                    >
+                      Tối Đa
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1 pt-1">
+                  <div className="flex items-center justify-between text-xs font-black">
+                    <span className="text-slate-200">Tỉ Lệ Thành Công:</span>
+                    <span
+                      className={
+                        chancePct >= 75
+                          ? 'text-emerald-300'
+                          : chancePct >= 40
+                          ? 'text-amber-300'
+                          : 'text-rose-300'
+                      }
+                    >
+                      {chancePct}%
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-200 ${
+                        chancePct >= 75
+                          ? 'bg-emerald-400'
+                          : chancePct >= 40
+                          ? 'bg-amber-400'
+                          : 'bg-rose-500'
+                      }`}
+                      style={{ width: `${chancePct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-rose-300/90 leading-snug bg-rose-950/35 border border-rose-500/35 rounded-lg p-2">
+                  ⚠️ Nếu thất bại: tiêu hao số vật phẩm đã đặt vào và mất <strong>25% Tu Vi</strong> thanh hiện tại (không bị tụt cảnh giới).
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBreakthroughPrep(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs font-bold"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const prep = breakthroughPrep;
+                    const rollSuccess = Math.random() * 100 < chancePct;
+                    setBreakthroughPrep(null);
+                    setPendingTribulation({
+                      artifactId: prep.artifactId,
+                      artifactName: prep.artifactName,
+                      artifactIcon: prep.artifactIcon,
+                      targetRealmLabel: prep.targetRealmLabel,
+                      isLegendary: prep.isLegendary,
+                      itemsUsed: prep.itemsToUse,
+                      succeeded: rollSuccess,
+                      chancePct,
+                    });
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:brightness-110 text-slate-950 font-black text-xs shadow-lg"
+                >
+                  ⚡ Bắt Đầu Độ Kiếp ({chancePct}%)
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {pendingTribulation && (
         <TribulationOverlay
           targetRealmLabel={pendingTribulation.targetRealmLabel}
           artifactName={pendingTribulation.artifactName}
           artifactIcon={pendingTribulation.artifactIcon}
           isLegendary={pendingTribulation.isLegendary}
+          succeeded={pendingTribulation.succeeded}
+          successChancePct={pendingTribulation.chancePct}
           onComplete={() =>
             finalizeMajorBreakthrough(
               pendingTribulation.artifactId,
-              pendingTribulation.artifactName
+              pendingTribulation.artifactName,
+              pendingTribulation.itemsUsed,
+              pendingTribulation.succeeded
             )
           }
         />
@@ -986,39 +1158,39 @@ export function App() {
         </div>
       )}
 
-      {/* THÔNG BÁO CẬP NHẬT TOÀN SERVER — PHIÊN BẢN v1.0.3 (1 LẦN DUY NHẤT) */}
+      {/* THÔNG BÁO CẬP NHẬT TOÀN SERVER — PHIÊN BẢN v1.0.4 (1 LẦN DUY NHẤT) */}
       {!needsForcedRename && showPatchNotes && (
         <div className="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
           <div className="xianxia-panel rounded-2xl w-full max-w-lg p-6 space-y-4 border border-amber-400/60 shadow-2xl">
             <div className="text-center space-y-1.5 border-b border-amber-500/25 pb-3">
               <span className="inline-block text-[10px] font-black uppercase tracking-widest px-3 py-0.5 rounded-full badge-ur-crimson">
-                Thông Báo Toàn Server • v1.0.3
+                Thông Báo Toàn Server • v1.0.4
               </span>
               <h2 className="text-lg font-black text-amber-200 font-xianxia">
-                📢 CẬP NHẬT PHIÊN BẢN v1.0.3
+                📢 CẬP NHẬT PHIÊN BẢN v1.0.4
               </h2>
               <p className="text-xs text-slate-300">
-                Bổ sung Bách Khoa Linh Thú đầy đủ &amp; nâng cấp Tự Động Cập Nhật 1-Chạm ngay trong app!
+                Ra mắt 4 Class Tu Tiên, Đội Hình 4 + 1 Ngũ Giác Trận, Nghịch Chuyển Thời Không &amp; 3 Cảnh Động Phủ mới!
               </p>
             </div>
 
             <ul className="space-y-2 text-xs text-slate-200 leading-relaxed max-h-[55vh] overflow-y-auto pr-1">
               <li className="flex items-start gap-2">
-                <span className="text-amber-300 shrink-0">⚡</span>
+                <span className="text-amber-300 shrink-0">⚔️</span>
                 <span>
-                  <strong>Tự Động Cập Nhật Ngay Trên App (1-Chạm):</strong> Khi có phiên bản mới, chỉ cần bấm <strong>Tự Động Cập Nhật Ngay</strong> để tải và tự cài đè + mở lại game — bỏ qua hoàn toàn bước setup thủ công, nhấn xác nhận hay gỡ bản cũ!
+                  <strong>4 Class Tu Tiên &amp; Đội Hình 4 + 1 Phụ Trận:</strong> <strong>🛡️ Huyền Giáp</strong> (Đỡ Đòn), <strong>⚔️ Phá Quân</strong> (Đấu Sĩ), <strong>🏹 Linh Xạ</strong> (Viễn Kích) và <strong>✨ Linh Y</strong> (Hỗ Trợ) kèm hiệu ứng đạn đạo/linh phù đánh xa, AI đề xuất Tiền Tuyến &amp; Ngũ Giác Trận.
                 </span>
               </li>
               <li className="flex items-start gap-2">
-                <span className="text-emerald-300 shrink-0">📜</span>
+                <span className="text-cyan-300 shrink-0">⏳</span>
                 <span>
-                  <strong>Bách Khoa Liên Kết &amp; Trận Pháp Linh Thú:</strong> Bổ sung đầy đủ <strong>9 Trận Pháp Hợp Kích</strong> (<code>UR×UR×UR</code>, <code>UR×UR</code>, <code>UR×SSR</code>, <code>SSR×SSR</code>, <code>SR/R</code>) cùng <strong>12 Liên Kết Hộ Mệnh</strong>, bộ lọc Tư Chất <code>UR/SSR/SR/R</code> &amp; nút <strong>⚡ Xếp Nhanh</strong>!
+                  <strong>Nghịch Chuyển Thời Không (Late Game):</strong> Đạt <strong>6–10 Chuyển / Luyện Hư–Tiên Đế</strong> hoặc xong <strong>Cốt Truyện 10/10</strong> có thể dùng <em>Quang Âm Nghịch Chuyển Lệnh</em> mang theo 1 Cổ/Thú UR/SSR/SR quay lại từ đầu &amp; chọn lại phái (<strong>Xuân Thu Thiền</strong> sang Tu Tiên hóa thân <strong>Thời Quang Linh Thú</strong>).
                 </span>
               </li>
               <li className="flex items-start gap-2">
-                <span className="text-red-400 shrink-0">🔴</span>
+                <span className="text-emerald-300 shrink-0">🖼️</span>
                 <span>
-                  <strong>Gồm trọn nội dung v1.0.2:</strong> Tư chất <strong>UR/LR</strong> (3 Cổ + 3 Thú UR), Đồ Giám 29 đơn vị, Pomodoro 25p/5p + Chuông Thiền &amp; Thiên Nhãn AI lọc chính xác hơn, thua ải trừ 40% thể lực &amp; 3 nhánh Cốt Truyện.
+                  <strong>Nâng Cấp UI &amp; Trải Nghiệm:</strong> Cửa sổ chi tiết 2 cột kèm Cốt Truyện, 5 phong cảnh Động Phủ Trang Chủ, Bế Quan nhận EXP cho toàn đội + Phụ Trợ, giới hạn 5 lượt AI Tự Đánh/ngày (+2 lượt mỗi phiên 25p học) &amp; mua Vé Triệu Hồi.
                 </span>
               </li>
             </ul>
@@ -1027,7 +1199,7 @@ export function App() {
               type="button"
               onClick={() => {
                 try {
-                  localStorage.setItem('dao_tam_seen_patch_1_0_3', '1');
+                  localStorage.setItem('dao_tam_seen_patch_1_0_4', '1');
                 } catch {
                   // ignore
                 }

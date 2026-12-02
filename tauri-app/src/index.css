@@ -346,3 +346,75 @@
 .animate-impact-ink {
   animation: impactInkFlash 0.14s ease-out forwards;
 }
+
+/* ==================== CÂY RẼ TAM ĐẠO (1 -> 3 BRANCHING) ==================== */
+@keyframes branchDraw {
+  from {
+    stroke-dasharray: 420;
+    stroke-dashoffset: 420;
+    opacity: 0.25;
+  }
+  to {
+    stroke-dasharray: 420;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes branchPopIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.72);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes branchVanish {
+  0% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.62);
+  }
+}
+
+@keyframes branchCommitPulse {
+  0% {
+    stroke-width: 3;
+    filter: drop-shadow(0 0 2px currentColor);
+  }
+  50% {
+    stroke-width: 6;
+    filter: drop-shadow(0 0 12px currentColor);
+  }
+  100% {
+    stroke-width: 4.5;
+    filter: drop-shadow(0 0 8px currentColor);
+  }
+}
+
+.animate-branch-draw {
+  animation: branchDraw 0.65s ease-out forwards;
+}
+
+.animate-branch-pop {
+  animation: branchPopIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-branch-vanish {
+  animation: branchVanish 0.32s ease-in forwards;
+}
+
+.animate-branch-edge-vanish {
+  transition: opacity 0.3s ease-in;
+  opacity: 0 !important;
+}
+
+.animate-branch-commit {
+  animation: branchCommitPulse 0.36s ease-out forwards;
+}
