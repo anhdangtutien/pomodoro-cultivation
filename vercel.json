@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "cd tauri-app && npm install",
-  "buildCommand": "cd tauri-app && npm run build",
+  "installCommand": "if [ -d tauri-app ]; then cd tauri-app && npm install; else npm install; fi",
+  "buildCommand": "if [ -d tauri-app ]; then cd tauri-app && npm run build; else npm run build; fi",
   "outputDirectory": "tauri-app/dist",
   "rewrites": [
     {
