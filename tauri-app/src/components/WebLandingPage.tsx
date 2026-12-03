@@ -188,7 +188,7 @@ const COMBAT_CLASSES = [
 
 export const WebLandingPage: React.FC<WebLandingPageProps> = ({ onPlayWeb }) => {
   const [release, setRelease] = useState<LatestReleaseInfo>({
-    tag: 'v1.0.4',
+    tag: 'v1.0.5',
     publishedDate: '',
     releaseUrl: FALLBACK_RELEASES_URL,
     winExe: null,
@@ -235,7 +235,7 @@ export const WebLandingPage: React.FC<WebLandingPageProps> = ({ onPlayWeb }) => 
         const rawDate = data.published_at ? new Date(data.published_at).toLocaleDateString('vi-VN') : '';
 
         setRelease({
-          tag: String(data.tag_name || 'v1.0.4'),
+          tag: String(data.tag_name || 'v1.0.5'),
           publishedDate: rawDate,
           releaseUrl: String(data.html_url || FALLBACK_RELEASES_URL),
           winExe,
@@ -244,7 +244,7 @@ export const WebLandingPage: React.FC<WebLandingPageProps> = ({ onPlayWeb }) => 
           macIntel,
         });
       } catch {
-        // Giữ nguyên fallback release v1.0.4
+        // Giữ nguyên fallback release v1.0.5
       } finally {
         if (active) setLoadingRelease(false);
       }
@@ -529,7 +529,7 @@ export const WebLandingPage: React.FC<WebLandingPageProps> = ({ onPlayWeb }) => 
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1.5">
               <span className="text-[11px] font-black uppercase tracking-[0.2em] text-cyan-300">
-                Chiến Thuật Đội Hình v1.0.4
+                Chiến Thuật Đội Hình v1.0.5
               </span>
               <h2 className="font-xianxia text-2xl sm:text-3xl font-black text-white">
                 4 Class Tu Tiên &amp; Trận Hình Ngũ Giác (4 Ra Sân + 1 Phụ Trợ)
