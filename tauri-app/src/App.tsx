@@ -22,6 +22,7 @@ import { LeaderboardView } from './components/LeaderboardView';
 import { InventoryView } from './components/InventoryView';
 import { SanctuaryHubView, AVATAR_FRAMES } from './components/SanctuaryHubView';
 import { TribulationOverlay } from './components/TribulationOverlay';
+import { XiangqiView } from './components/XiangqiView';
 import {
   getActiveSessionUsername,
   loadAllAccounts,
@@ -70,6 +71,7 @@ import {
   LoiDaiIcon,
   PhongThanIcon,
   TuiDoIcon,
+  KyDaoIcon,
   CurrencyIcon,
 } from './components/XianxiaIcons';
 import confetti from 'canvas-confetti';
@@ -129,6 +131,7 @@ type ModalId =
   | 'CotTruyen'
   | 'Gacha'
   | 'LoiDai'
+  | 'KyDao'
   | 'BangPhongThan'
   | 'KhoDo'
   | 'SuKien';
@@ -217,6 +220,7 @@ export function App() {
     fromMajorTier: number;
     minRequired: number;
     itemsToUse: number;
+    daoYSpend?: 0 | 20 | 40 | 60;
   } | null>(null);
   const [toast, setToast] = useState<string | null>(
     'Chào mừng đạo hữu trở về Động Phủ! Bấm vào Pet để vuốt ve hoặc chọn icon bên phải.'
@@ -508,6 +512,7 @@ export function App() {
         fromMajorTier: curRealmInfo.majorTier,
         minRequired: req.odds.minRequired,
         itemsToUse: req.odds.minRequired,
+        daoYSpend: 0,
       });
       return;
     }
@@ -595,6 +600,12 @@ export function App() {
       accent: 'border-rose-400/50 text-rose-200 hover:border-rose-300 hover:shadow-rose-500/25',
     },
     {
+      id: 'KyDao',
+      label: 'Kỳ Đạo',
+      icon: KyDaoIcon,
+      accent: 'border-cyan-400/50 text-cyan-200 hover:border-amber-300 hover:shadow-cyan-500/25',
+    },
+    {
       id: 'BangPhongThan',
       label: 'Phong Thần',
       icon: PhongThanIcon,
@@ -624,6 +635,8 @@ export function App() {
         return '🎲 Tụ Bảo Bồn • Triệu Hồi Tiên Duyên';
       case 'LoiDai':
         return '⚔️ Vạn Thú Đài • Luận Đạo Theo Lượt';
+      case 'KyDao':
+        return '♟️ Thiên Cơ Kỳ Đạo • Luận Cờ Ngộ Đạo Ý';
       case 'BangPhongThan':
         return `🏆 Bảng Phong Thần & Đạo Hữu • ${currentServer}`;
       case 'KhoDo':
@@ -822,7 +835,7 @@ export function App() {
       {/* ================================================================= */}
       {/* 5. THANH THÔNG BÁO DƯỚI ĐÁY (TOAST SCROLL BAR)                    */}
       {/* ================================================================= */}
-      <footer className="fixed bottom-0 inset-x-0 z-20 border-t border-amber-500/20 bg-[#050b0a]/85 backdrop-blur-md px-5 py-2 text-xs text-slate-300 flex items-center justify-between">
+      <footer className="fixed bottom-0 inset-x-0 z-[60] pointer-events-none border-t border-amber-500/20 bg-[#050b0a]/90 backdrop-blur-md px-5 py-2 text-xs text-slate-300 flex items-center justify-between">
         <span className="truncate max-w-2xl text-amber-100/90 font-medium">
           {toast ? `📜 ${toast}` : 'Đạo tâm thanh tịnh, nhất tâm cầu đạo.'}
         </span>
@@ -863,6 +876,7 @@ export function App() {
                 cameraReady={cameraReady}
                 addToast={addToast}
                 onBreakthrough={handleBreakthrough}
+                onOpenChess={() => setActiveModal('KyDao')}
               />
             </div>
             <div className="md:col-span-1">
@@ -965,15 +979,32 @@ export function App() {
                   addToast={addToast}
                 />
               )}
+              {activeModal === 'KyDao' && (
+                <XiangqiView
+                  profile={profile}
+                  setProfile={setProfile}
+                  addToast={addToast}
+                />
+              )}
             </div>
           </div>
         </div>
       )}
       {breakthroughPrep && (() => {
-        const chancePct = computeBreakthroughSuccessChance(
+        const daoYBonusPct =
+          breakthroughPrep.daoYSpend === 60
+            ? 15
+            : breakthroughPrep.daoYSpend === 40
+            ? 10
+            : breakthroughPrep.daoYSpend === 20
+            ? 5
+            : 0;
+        const rawChancePct = computeBreakthroughSuccessChance(
           breakthroughPrep.fromMajorTier,
           breakthroughPrep.itemsToUse
         );
+        const chancePct = Math.min(100, Math.round((rawChancePct + daoYBonusPct) * 10) / 10);
+        const ownedDaoY = profile.dao_y_points || 0;
         return (
           <div className="fixed inset-0 z-[115] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
             <div className="xianxia-panel rounded-2xl w-full max-w-md p-6 space-y-4 border border-amber-400/60 shadow-2xl">
@@ -1035,6 +1066,44 @@ export function App() {
                   </div>
                 </div>
 
+                <div className="space-y-1.5 pt-1 border-t border-slate-800">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-cyan-200 font-bold">✨ Trợ Lực Đạo Ý (Từ Kỳ Đạo):</span>
+                    <span className="text-[11px] font-mono text-amber-300">Hiện có: {ownedDaoY} Đạo Ý</span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {([
+                      { spend: 0 as const, label: '0', bonus: '+0%' },
+                      { spend: 20 as const, label: '20 ✨', bonus: '+5%' },
+                      { spend: 40 as const, label: '40 ✨', bonus: '+10%' },
+                      { spend: 60 as const, label: '60 ✨', bonus: '+15%' },
+                    ]).map((opt) => {
+                      const active = (breakthroughPrep.daoYSpend || 0) === opt.spend;
+                      const disabled = opt.spend > ownedDaoY;
+                      return (
+                        <button
+                          key={opt.spend}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() =>
+                            setBreakthroughPrep((p) => (p ? { ...p, daoYSpend: opt.spend } : null))
+                          }
+                          className={`py-1.5 px-1 rounded-lg border text-[10px] font-bold transition ${
+                            active
+                              ? 'border-cyan-400 bg-cyan-500/25 text-cyan-100'
+                              : disabled
+                              ? 'border-slate-800 bg-slate-950/50 text-slate-600 cursor-not-allowed'
+                              : 'border-slate-700 bg-black/50 text-slate-300 hover:border-cyan-400/50'
+                          }`}
+                        >
+                          <div>{opt.label}</div>
+                          <div className="text-emerald-300">{opt.bonus}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="space-y-1 pt-1">
                   <div className="flex items-center justify-between text-xs font-black">
                     <span className="text-slate-200">Tỉ Lệ Thành Công:</span>
@@ -1047,7 +1116,7 @@ export function App() {
                           : 'text-rose-300'
                       }
                     >
-                      {chancePct}%
+                      {chancePct}%{daoYBonusPct > 0 ? ` (+${daoYBonusPct}% Đạo Ý)` : ''}
                     </span>
                   </div>
                   <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
@@ -1081,6 +1150,13 @@ export function App() {
                   type="button"
                   onClick={() => {
                     const prep = breakthroughPrep;
+                    const spendDaoY = prep.daoYSpend || 0;
+                    if (spendDaoY > 0) {
+                      setProfile((prev) => ({
+                        ...prev,
+                        dao_y_points: Math.max(0, (prev.dao_y_points || 0) - spendDaoY),
+                      }));
+                    }
                     const rollSuccess = Math.random() * 100 < chancePct;
                     setBreakthroughPrep(null);
                     setPendingTribulation({

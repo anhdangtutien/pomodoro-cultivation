@@ -418,6 +418,48 @@ export function addAutoBattleCharges(
 }
 
 // =========================================================================
+// THIÊN CƠ KỲ ĐẠO (CỜ TƯỚNG CHỐNG BRAIN ROT • KỲ DUYÊN LỆNH)
+// =========================================================================
+export const DAILY_BASE_CHESS_CHARGES = 3;
+export const POMODORO_25M_CHESS_BONUS = 2;
+
+export function getTodayChessCharges(
+  profile: PlayerProfile,
+  todayKey: string = new Date().toISOString().slice(0, 10)
+): number {
+  if (profile.chess_date !== todayKey || typeof profile.chess_charges !== 'number') {
+    return DAILY_BASE_CHESS_CHARGES;
+  }
+  return Math.max(0, profile.chess_charges);
+}
+
+export function consumeChessCharge(
+  profile: PlayerProfile,
+  todayKey: string = new Date().toISOString().slice(0, 10)
+): PlayerProfile | null {
+  const cur = getTodayChessCharges(profile, todayKey);
+  if (cur <= 0) return null;
+  return {
+    ...profile,
+    chess_date: todayKey,
+    chess_charges: cur - 1,
+  };
+}
+
+export function addChessCharges(
+  profile: PlayerProfile,
+  amount: number,
+  todayKey: string = new Date().toISOString().slice(0, 10)
+): PlayerProfile {
+  const cur = getTodayChessCharges(profile, todayKey);
+  return {
+    ...profile,
+    chess_date: todayKey,
+    chess_charges: cur + Math.max(0, amount),
+  };
+}
+
+// =========================================================================
 // NGHỊCH CHUYỂN THỜI KHÔNG (QUAY LẠI TỪ ĐẦU • MANG THEO 1 CỔ/LINH THÚ ĐẶC BIỆT)
 // =========================================================================
 export const TIME_REVERSAL_ITEM_ID = 'quang_am_nghich_chuyen_lenh';

@@ -17,6 +17,8 @@ import {
   computeCurrentStamina,
   addAutoBattleCharges,
   POMODORO_25M_AUTO_BATTLE_BONUS,
+  addChessCharges,
+  POMODORO_25M_CHESS_BONUS,
 } from '../data/realmSystem';
 
 interface PomodoroTimerProps {
@@ -26,6 +28,7 @@ interface PomodoroTimerProps {
   cameraReady: boolean;
   addToast: (msg: string) => void;
   onBreakthrough: () => void;
+  onOpenChess?: () => void;
 }
 
 const AWAY_PENALTY_SECONDS = 15 * 60; // Rời ghế quá 15 phút bắt đầu bị phạt
@@ -65,6 +68,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
   cameraReady,
   addToast,
   onBreakthrough,
+  onOpenChess,
 }) => {
   const [duration, setDuration] = useState<number>(25 * 60);
   const [timeLeft, setTimeLeft] = useState<number>(25 * 60);
@@ -376,6 +380,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
       }
       if (isGrandMilestone) {
         nextProfile = addAutoBattleCharges(nextProfile, POMODORO_25M_AUTO_BATTLE_BONUS, todayKey);
+        nextProfile = addChessCharges(nextProfile, POMODORO_25M_CHESS_BONUS, todayKey);
         if (grandCycle >= 2) {
           nextProfile = modifyBreakthroughItem(nextProfile, 'tay_tuy_linh_dich', 1);
         }
@@ -393,7 +398,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
       const artifactBonusText = droppedArtifact
         ? ` & 🎁 RỚT HIẾM +1 ${droppedArtifact.icon} ${droppedArtifact.name}!`
         : '';
-      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (${grandTierLabel})! +${staminaGain} ⚡ Thể Lực, +${totalExp} Tu Vi, Đội Hình Hưởng Ké +${companionExp} EXP, +${totalStone} ${currencyLabel}, +${POMODORO_25M_AUTO_BATTLE_BONUS} 🤖 Lượt Tự Đánh${artifactBonusText}`;
+      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (${grandTierLabel})! +${staminaGain} ⚡ Thể Lực, +${totalExp} Tu Vi, Đội Hình Hưởng Ké +${companionExp} EXP, +${totalStone} ${currencyLabel}, +${POMODORO_25M_AUTO_BATTLE_BONUS} 🤖 Lượt Tự Đánh & +${POMODORO_25M_CHESS_BONUS} ♟️ Kỳ Duyên Lệnh${artifactBonusText}`;
       setLastRewardBanner(msg);
       addToast(msg);
 
@@ -488,18 +493,29 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
           <p className="text-[11px] text-emerald-100/90 leading-relaxed">
             Thiên Nhãn AI đang <strong>TẠM MIỄN PHẠT</strong> — bạn có thể thoải mái <strong>bấm điện thoại</strong> hoặc <strong>rời khỏi chỗ ngồi</strong> thư giãn mắt &amp; uống nước! Hết 5 phút chuông thiền sẽ vang lên báo quay lại.
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              setIsBreakMode(false);
-              setBreakTimeLeft(BREAK_DURATION_SECONDS);
-              setCompletionAlert(null);
-              addToast('✨ Đã kết thúc giờ thư giãn sớm — tiếp tục Bế Quan!');
-            }}
-            className="w-full py-1.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/50 text-emerald-100 text-[11px] font-bold transition"
-          >
-            ⏭️ Bỏ Qua Nghỉ &amp; Tiếp Tục Bế Quan Ngay
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {onOpenChess && (
+              <button
+                type="button"
+                onClick={onOpenChess}
+                className="flex-1 min-w-[180px] py-1.5 px-3 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/60 text-amber-100 text-[11px] font-bold transition"
+              >
+                ♟️ Đánh Cờ Tướng Ngộ Đạo Ý (Chống Brain Rot)
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setIsBreakMode(false);
+                setBreakTimeLeft(BREAK_DURATION_SECONDS);
+                setCompletionAlert(null);
+                addToast('✨ Đã kết thúc giờ thư giãn sớm — tiếp tục Bế Quan!');
+              }}
+              className="flex-1 min-w-[180px] py-1.5 px-3 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/50 text-emerald-100 text-[11px] font-bold transition"
+            >
+              ⏭️ Bỏ Qua Nghỉ &amp; Tiếp Tục Bế Quan Ngay
+            </button>
+          </div>
         </div>
       )}
 
@@ -944,19 +960,23 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
                     <span className="text-amber-200 font-bold">
                       🔒 Đột phá {req.artifact.targetRealmName} cần:{' '}
                     </span>
-                    <span className={req.owned >= 1 ? 'text-emerald-300 font-black' : 'text-rose-300 font-black'}>
-                      {req.artifact.icon} {req.artifact.name} ({req.owned}/1)
+                    <span
+                      className={
+                        req.owned >= req.odds.minRequired
+                          ? 'text-emerald-300 font-black'
+                          : 'text-rose-300 font-black'
+                      }
+                    >
+                      {req.artifact.icon} {req.artifact.name} ({req.owned}/{req.odds.minRequired} tối thiểu • Tỉ lệ gốc {req.odds.baseChancePct}%)
                     </span>
                   </div>
-                  {req.owned < 1 && (
-                    <button
-                      type="button"
-                      onClick={handleQuickCraft}
-                      className="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/50 text-amber-200 font-bold transition"
-                    >
-                      🔥 Luyện Chế ({req.artifact.craftCost} {currencyName})
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={handleQuickCraft}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/50 text-amber-200 font-bold transition"
+                  >
+                    🔥 Luyện Chế (+1 • {req.artifact.craftCost} {currencyName})
+                  </button>
                 </div>
               )}
 
@@ -964,14 +984,14 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
                 <button
                   onClick={onBreakthrough}
                   className={`w-full py-2.5 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-lg transition ${
-                    req && req.owned < 1
+                    req && req.owned < req.odds.minRequired
                       ? 'bg-slate-800 border border-rose-500/50 text-rose-200 hover:bg-slate-700'
                       : 'bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:brightness-110 text-slate-950 shadow-amber-500/30 animate-pulse'
                   }`}
                 >
                   <Zap className="w-4 h-4" />
-                  {req && req.owned < 1
-                    ? `🔒 THIẾU ${req.artifact.name.toUpperCase()} — CHƯA THỂ ĐỘT PHÁ ĐẠI CẢNH GIỚI`
+                  {req && req.owned < req.odds.minRequired
+                    ? `🔒 CẦN TỐI THIỂU ${req.odds.minRequired} ${req.artifact.name.toUpperCase()} (${req.owned}/${req.odds.minRequired}) — CHƯA THỂ ĐỘT PHÁ`
                     : '⚡ TU VI VIÊN MÃN — KHAI THÔNG KINH MẠCH ĐỘT PHÁ NGAY!'}
                 </button>
               )}

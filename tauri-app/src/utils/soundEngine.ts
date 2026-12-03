@@ -303,6 +303,19 @@ class SoundEngine {
       this.ambienceTimer = window.setInterval(strikeBell, 7000);
     }
   }
+
+  // Tiếng đặt quân cờ cạch gỗ thanh thoát
+  public playChessMove() {
+    this.playTone(420, 140, 0.06, 'triangle', 0.14);
+    this.playNoiseBurst(0.04, 0.07, 1600);
+  }
+
+  // Hiệu ứng âm thanh ăn quân cờ uy lực (tăng lực với Xe / Mã / Pháo / Tướng)
+  public playChessCapture(isHeavy = false) {
+    this.playTone(isHeavy ? 260 : 320, 75, 0.16, 'sawtooth', isHeavy ? 0.16 : 0.12);
+    this.playNoiseBurst(0.14, isHeavy ? 0.16 : 0.11, isHeavy ? 1800 : 1400);
+    this.playTone(isHeavy ? 880 : 720, isHeavy ? 1320 : 980, 0.22, 'sine', 0.1, 0.04);
+  }
 }
 
 export const sfx = new SoundEngine();

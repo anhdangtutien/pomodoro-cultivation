@@ -172,6 +172,12 @@ export interface PlayerProfile {
   auto_battle_charges?: number;        // Số lượt AI Tự Đánh còn lại trong ngày (mặc định 5/ngày, +2 mỗi phiên 25p)
   reincarnation_count?: number;        // Số lần Nghịch Chuyển Thời Không quay lại từ đầu
   last_reincarnation_companion?: string; // Tên linh thú / cổ trùng mang theo khi nghịch chuyển gần nhất
+  dao_y_points?: number;               // Đạo Ý tích lũy từ Kỳ Đạo (dùng tăng tỷ lệ Độ Kiếp & danh hiệu)
+  total_dao_y_earned?: number;         // Tổng Đạo Ý từng ngộ được (mở khóa danh hiệu Kỳ Đạo)
+  chess_wins?: number;                 // Số ván thắng AI (Cờ Thường + Cờ Tu Tiên)
+  chess_puzzles_solved?: number;       // Số Trân Lung Tàn Cục đã phá giải
+  chess_date?: string;                 // YYYY-MM-DD ngày tính Kỳ Duyên Lệnh
+  chess_charges?: number;              // Số Kỳ Duyên Lệnh còn lại trong ngày (mặc định 3/ngày, +2 mỗi phiên 25p)
 }
 
 export interface GachaReward {

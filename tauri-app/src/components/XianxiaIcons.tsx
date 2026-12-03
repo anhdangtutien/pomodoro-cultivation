@@ -359,6 +359,37 @@ export const NguyenThachIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) 
   </svg>
 );
 
+/** Thiên Cơ Kỳ Đạo — Quân Cờ Tướng Ngọc Bích Khắc Chữ 帥 */
+export const KyDaoIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 36 36" fill="none" className={className}>
+    <defs>
+      <radialGradient id="kyDaoJade" cx="38%" cy="32%" r="70%">
+        <stop offset="0%" stopColor="#fef08a" />
+        <stop offset="55%" stopColor="#0f766e" />
+        <stop offset="100%" stopColor="#042f2e" />
+      </radialGradient>
+    </defs>
+    {/* Bàn cờ lưới tinh xảo nền */}
+    <rect x="4" y="4" width="28" height="28" rx="4" stroke="#d97706" strokeWidth="1.2" strokeOpacity="0.45" fill="#061614" />
+    <path d="M10 4V32M18 4V32M26 4V32M4 10H32M4 18H32M4 26H32" stroke="#2dd4bf" strokeWidth="0.6" strokeOpacity="0.28" />
+    {/* Quân cờ ngọc bích chính giữa */}
+    <circle cx="18" cy="18" r="10.5" fill="url(#kyDaoJade)" stroke="#fbbf24" strokeWidth="1.7" />
+    <circle cx="18" cy="18" r="8" stroke="#fef08a" strokeWidth="0.7" strokeOpacity="0.6" />
+    <text
+      x="18"
+      y="22.2"
+      textAnchor="middle"
+      fill="#fef3c7"
+      fontSize="11.5"
+      fontWeight="bold"
+      fontFamily="serif"
+    >
+      帥
+    </text>
+    <circle cx="28" cy="8" r="1.3" fill="#22d3ee" />
+  </svg>
+);
+
 export const CurrencyIcon: React.FC<{ faction: 'NguThu' | 'CoSu'; className?: string }> = ({
   faction,
   className = 'w-4 h-4',
