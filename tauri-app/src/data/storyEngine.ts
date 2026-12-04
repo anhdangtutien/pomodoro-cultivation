@@ -163,7 +163,68 @@ export function getMaTinhPenalty(maTinh: number): MaTinhPenaltyInfo {
   };
 }
 
-export const TOTAL_STORY_CHAPTERS = 10;
+export const STAGES_PER_CHAPTER = 10;
+export const TOTAL_STORY_ARCS = 3;
+export const TOTAL_STORY_STAGES = STAGES_PER_CHAPTER * TOTAL_STORY_ARCS; // 30 Ải (10 Ải / Chương)
+export const TOTAL_STORY_CHAPTERS = TOTAL_STORY_STAGES;
+
+export interface StoryChapterArc {
+  chapterNum: number;
+  title: string;
+  subtitle: string;
+  startStage: number;
+  endStage: number;
+  realmHint: string;
+}
+
+export const STORY_CHAPTER_ARCS: StoryChapterArc[] = [
+  {
+    chapterNum: 1,
+    title: 'Thanh Vân Khởi Nguyên',
+    subtitle: 'Phàm Giới Tranh Phong • Ngoại Môn đến Nghĩa Thiên Sơn (Ải 1–10)',
+    startStage: 1,
+    endStage: 10,
+    realmHint: 'Luyện Khí → Kim Đan • Nhất → Tứ Chuyển',
+  },
+  {
+    chapterNum: 2,
+    title: 'Ngũ Vực Phong Vân',
+    subtitle: 'Cổ Tiên Đạo Chiến • Trung Châu & Bắc Nguyên (Ải 1–10)',
+    startStage: 11,
+    endStage: 20,
+    realmHint: 'Nguyên Anh → Hợp Thể • Ngũ → Thất Chuyển',
+  },
+  {
+    chapterNum: 3,
+    title: 'Cửu Thiên Luân Hồi',
+    subtitle: 'Chí Tôn Chung Cực • Thiên Đình & Vạn Kiếp Ma Uyên (Ải 1–10)',
+    startStage: 21,
+    endStage: 30,
+    realmHint: 'Đại Thừa → Tiên Đế • Bát → Thập Chuyển',
+  },
+];
+
+export function getStageChapterCoord(globalStage: number): {
+  globalStage: number;
+  chapterNum: number;
+  stageInChapter: number;
+  arc: StoryChapterArc;
+  isChapterStart: boolean;
+  isChapterBoss: boolean;
+} {
+  const clamped = Math.max(1, Math.min(TOTAL_STORY_STAGES, Math.floor(globalStage || 1)));
+  const chapterIdx = Math.min(TOTAL_STORY_ARCS - 1, Math.floor((clamped - 1) / STAGES_PER_CHAPTER));
+  const stageInChapter = ((clamped - 1) % STAGES_PER_CHAPTER) + 1;
+  const arc = STORY_CHAPTER_ARCS[chapterIdx];
+  return {
+    globalStage: clamped,
+    chapterNum: chapterIdx + 1,
+    stageInChapter,
+    arc,
+    isChapterStart: stageInChapter === 1,
+    isChapterBoss: stageInChapter === STAGES_PER_CHAPTER,
+  };
+}
 
 export interface StoryPathMeta {
   id: StoryPath;
@@ -217,7 +278,7 @@ export const STORY_PATH_META: Record<StoryPath, StoryPathMeta> = {
   },
 };
 
-const STAGE_CP_CURVE = [1050, 1450, 1950, 2600, 3400, 4350, 5450, 6650, 7900, 9200];
+const STAGE_CP_CURVE = [980, 1320, 1760, 2300, 2950, 3720, 4600, 5600, 6650, 7750];
 
 export function getStageRequiredCp(stageNum: number): number {
   const clamped = Math.max(1, stageNum);
@@ -257,65 +318,133 @@ export function getResolvedStoryPath(story?: StoryState): StoryPath | null {
   return null;
 }
 
+export interface AverageStoryAlignmentInfo {
+  label: string;
+  resolvedPath: StoryPath | null;
+  averageScore: number;
+  totalChoices: number;
+  counts: { chinh: number; ky: number; ma: number };
+}
+
+/** Tính Đạo Lộ Tu Hành dựa theo trung bình cộng các lựa chọn (Chính +1, Kỳ 0, Ma -1) trong cốt truyện. */
+export function computeAverageStoryAlignment(story?: StoryState): AverageStoryAlignmentInfo {
+  const counts = { chinh: 0, ky: 0, ma: 0 };
+  const entries = story?.path_history ? Object.values(story.path_history) : [];
+  for (const p of entries) {
+    if (p === 'chinh' || p === 'ky' || p === 'ma') {
+      counts[p] += 1;
+    }
+  }
+  const totalChoices = counts.chinh + counts.ky + counts.ma;
+  if (totalChoices === 0) {
+    const fallbackPath = getResolvedStoryPath(story);
+    if (!fallbackPath) {
+      return {
+        label: 'Sơ Nhập Đạo Đồ',
+        resolvedPath: null,
+        averageScore: 0,
+        totalChoices: 0,
+        counts,
+      };
+    }
+    return {
+      label:
+        fallbackPath === 'chinh'
+          ? '☀️ Chính Đạo Tiên Đồ'
+          : fallbackPath === 'ma'
+          ? '🩸 Ma Đạo Bá Đồ'
+          : '☯️ Kỳ Đạo Trung Dung',
+      resolvedPath: fallbackPath,
+      averageScore: fallbackPath === 'chinh' ? 1 : fallbackPath === 'ma' ? -1 : 0,
+      totalChoices: 0,
+      counts,
+    };
+  }
+
+  const averageScore = (counts.chinh * 1 + counts.ky * 0 + counts.ma * -1) / totalChoices;
+  let resolvedPath: StoryPath = 'ky';
+  let label = '☯️ Kỳ Đạo Trung Dung';
+  if (averageScore >= 0.35) {
+    resolvedPath = 'chinh';
+    label = '☀️ Chính Đạo Tiên Đồ';
+  } else if (averageScore <= -0.35) {
+    resolvedPath = 'ma';
+    label = '🩸 Ma Đạo Bá Đồ';
+  }
+
+  return {
+    label,
+    resolvedPath,
+    averageScore: Math.round(averageScore * 100) / 100,
+    totalChoices,
+    counts,
+  };
+}
+
 export interface StageSituation {
   title: string;
   summary: string;
 }
 
 export function getStageSituation(stageNum: number, profile: PlayerProfile): StageSituation {
-  const ch = Math.max(1, Math.min(TOTAL_STORY_CHAPTERS, stageNum));
+  const coord = getStageChapterCoord(stageNum);
+  const localStage = coord.stageInChapter;
   const name = profile.username;
   const isNguThu = profile.faction === 'NguThu';
   const aptName = getAptitudeDisplayName(profile.faction, profile.aptitude_tier || 'HaPham');
   const leadUnit = isNguThu
     ? profile.active_pets?.[0]?.name || 'Linh Thú Đồng Hành'
     : profile.active_gus?.[0]?.name || 'Bản Mệnh Cổ';
+  const arcPrefix = coord.chapterNum === 1 ? '' : `[Chương ${coord.chapterNum} • ${coord.arc.title}] `;
 
   const situations: StageSituation[] = [
     {
-      title: 'Ải 1 • Khinh Khi Ngoại Môn & Sơ Tâm Lập Đạo',
-      summary: isNguThu
-        ? `Trong ngoại môn đại hội, trưởng lão thấy ${name} mang ${aptName} liền cắt giảm phân nửa linh thạch. Đêm khuya, cùng [${leadUnit}] đánh bại tên ác bá Vương Hổ tại khe đá sau núi để mở ra 3 con đường tu đạo phía trước!`
-        : `Giữa gia tộc Cổ Nguyệt, tộc nhân cười nhạo ${name} chỉ mang ${aptName}. Đêm mưa tầm tã, thúc giục [${leadUnit}] đánh bại Vương Hổ để đoạt cơ duyên đầu tiên và mở ra ngã rẽ Tam Đạo!`,
+      title: `Chương ${coord.chapterNum} • Ải 1 • ${coord.chapterNum === 1 ? 'Khinh Khi Ngoại Môn & Sơ Tâm Lập Đạo' : `${coord.arc.title} — Khai Mở Tân Chương`}`,
+      summary:
+        coord.chapterNum === 1
+          ? isNguThu
+            ? `Trong ngoại môn đại hội, trưởng lão thấy ${name} mang ${aptName} liền cắt giảm phân nửa linh thạch. Đêm khuya, cùng [${leadUnit}] đánh bại tên ác bá Vương Hổ tại khe đá sau núi để mở ra 3 con đường tu đạo phía trước!`
+            : `Giữa gia tộc Cổ Nguyệt, tộc nhân cười nhạo ${name} chỉ mang ${aptName}. Đêm mưa tầm tã, thúc giục [${leadUnit}] đánh bại Vương Hổ để đoạt cơ duyên đầu tiên và mở ra ngã rẽ Tam Đạo!`
+          : `${arcPrefix}${name} cùng [${leadUnit}] đặt chân tới biên giới ${coord.arc.title}. Đánh bại kẻ trấn thủ cửa ải đầu tiên để khai mở 3 nhánh Tam Đạo cho Chương ${coord.chapterNum}!`,
     },
     {
-      title: 'Ải 2 • Cổ Động Mê Vụ & Tàn Niệm Tâm Ma',
-      summary: `Bước ra từ ngoại môn, ${name} cùng [${leadUnit}] tiến vào một tòa cổ động phủ đầy sương mù. Trên thạch đài đặt bí tịch cổ xưa, xung quanh bị tàn niệm Tâm Ma bao phủ cùng những người tu hành khác đang dòm ngó.`,
+      title: `Chương ${coord.chapterNum} • Ải 2 • Cổ Động Mê Vụ & Tàn Niệm Tâm Ma`,
+      summary: `${arcPrefix}Bước vào địa giới mới, ${name} cùng [${leadUnit}] tiến vào tòa cổ động phủ đầy sương mù. Trên thạch đài đặt bí tịch cổ xưa, xung quanh bị tàn niệm Tâm Ma bao phủ cùng những cường giả khác đang dòm ngó.`,
     },
     {
-      title: 'Ải 3 • Thương Đoàn Gặp Nạn Tại Hắc Phong Cốc',
-      summary: `Thương đoàn chở đầy linh tài và bảo vật triệu hồi đang bị sơn tặc Hắc Phong Cốc phục kích. Cả hai phe đã kiệt sức — ${name} và [${leadUnit}] sẽ giải cứu, đánh tráo hay quét sạch tất cả?`,
+      title: `Chương ${coord.chapterNum} • Ải 3 • Thương Đoàn Gặp Nạn Tại Hắc Phong Cốc`,
+      summary: `${arcPrefix}Thương đoàn chở đầy linh tài và bảo vật triệu hồi đang bị mai phục giữa hẻm núi. Cả hai phe đã kiệt sức — ${name} và [${leadUnit}] sẽ giải cứu, đánh tráo hay quét sạch tất cả?`,
     },
     {
-      title: 'Ải 4 • Đấu Giá Hội Vạn Bảo Thành & Mật Tàng Ngầm',
-      summary: `Đấu giá hội Thiên Bảo rúng động khi xuất hiện tin đồn về kho báu thượng cổ ẩn dưới hầm ngầm. Các trưởng lão Hắc Sát và thế lực ngầm đang bày sát cục vây quanh quảng trường thành.`,
+      title: `Chương ${coord.chapterNum} • Ải 4 • Đấu Giá Hội Vạn Bảo Thành & Mật Tàng Ngầm`,
+      summary: `${arcPrefix}Đấu giá hội Thiên Bảo rúng động khi xuất hiện tin đồn về kho báu thượng cổ ẩn dưới hầm ngầm. Các trưởng lão Hắc Sát và thế lực ngầm đang bày sát cục vây quanh quảng trường thành.`,
     },
     {
-      title: 'Ải 5 • Tam Vương Truyền Thừa — Ba Cột Lửa Thiên Địa',
-      summary: `Truyền thừa Tam Vương trăm năm mở một lần! Dung nham cuồn cuộn dưới chân, hàng trăm cao thủ Chính – Ma đang chém giết tranh giành lối vào mật điện.`,
+      title: `Chương ${coord.chapterNum} • Ải 5 • Tam Vương Truyền Thừa — Ba Cột Lửa Thiên Địa`,
+      summary: `${arcPrefix}Truyền thừa Tam Vương trăm năm mở một lần! Dung nham cuồn cuộn dưới chân, hàng trăm cao thủ Chính – Ma đang chém giết tranh giành lối vào mật điện.`,
     },
     {
-      title: 'Ải 6 • Nghĩa Thiên Sơn & Lõi Tiên Cổ Ốc',
-      summary: `Khói lửa ngút trời trên đỉnh Nghĩa Thiên Sơn! Hai phe Chính – Ma tổng động viên tranh đoạt lõi Tiên Cổ Ốc mới xuất thế. Một quyết định ứng xử của ${name} sẽ định đoạt chiến lợi phẩm toàn trường.`,
+      title: `Chương ${coord.chapterNum} • Ải 6 • Nghĩa Thiên Sơn & Lõi Tiên Cổ Ốc`,
+      summary: `${arcPrefix}Khói lửa ngút trời trên đỉnh Nghĩa Thiên Sơn! Hai phe Chính – Ma tổng động viên tranh đoạt lõi Tiên Cổ Ốc mới xuất thế. Một quyết định ứng xử của ${name} sẽ định đoạt chiến lợi phẩm toàn trường.`,
     },
     {
-      title: 'Ải 7 • Huyền Băng Tế Đàn Dưới Bạch Cốt Sơn',
-      summary: `Hàn khí thấu xương bao trùm tế đàn băng ngọc sâu trong Bạch Cốt Sơn Động. Tàn hồn Cổ Ma vừa tỉnh giấc cất lời dụ dỗ ký kết khế ước đổi lấy sức mạnh đột phá.`,
+      title: `Chương ${coord.chapterNum} • Ải 7 • Huyền Băng Tế Đàn Dưới Bạch Cốt Sơn`,
+      summary: `${arcPrefix}Hàn khí thấu xương bao trùm tế đàn băng ngọc sâu trong Bạch Cốt Sơn Động. Tàn hồn Cổ Ma vừa tỉnh giấc cất lời dụ dỗ ký kết khế ước đổi lấy sức mạnh đột phá.`,
     },
     {
-      title: 'Ải 8 • Bát Thập Bát Giác Chân Dương Thánh Tháp',
-      summary: `Tòa tháp hoàng kim 88 tầng giáng lâm Bắc Nguyên. Khí Linh cổ xưa canh giữ tầng cao nhất, trong khi mắt trận dưới đáy tháp đang lộ ra khe nứt không gian.`,
+      title: `Chương ${coord.chapterNum} • Ải 8 • Bát Thập Bát Giác Chân Dương Thánh Tháp`,
+      summary: `${arcPrefix}Tòa tháp hoàng kim 88 tầng giáng lâm Bắc Nguyên. Khí Linh cổ xưa canh giữ tầng cao nhất, trong khi mắt trận dưới đáy tháp đang lộ ra khe nứt không gian.`,
     },
     {
-      title: 'Ải 9 • Vạn Kiếm Trũng & Cửu U Ma Điện',
-      summary: `Trước ngưỡng cửa chung kết, thiên địa rung chuyển giữa hai cực Vạn Kiếm Chính Khí và Cửu U Ma Uyên. ${name} cần dốc toàn lực tích lũy át chủ bài trước khi đối đầu Boss Cuối!`,
+      title: `Chương ${coord.chapterNum} • Ải 9 • Vạn Kiếm Trũng & Cửu U Ma Điện`,
+      summary: `${arcPrefix}Trước ngưỡng cửa chung kết Chương ${coord.chapterNum}, thiên địa rung chuyển giữa hai cực Vạn Kiếm Chính Khí và Cửu U Ma Uyên. ${name} cần dốc toàn lực tích lũy át chủ bài trước khi đối đầu Boss Chương!`,
     },
     {
-      title: 'Ải 10 (BOSS CUỐI) • Cửu Thiên Luân Hồi Chung Cực Chiến',
-      summary: `Khoảnh khắc định đoạt kỷ nguyên tu hành đã tới! Với tư chất ${aptName} cùng [${leadUnit}], ${name} đối mặt Boss Cuối tối thượng. Chính Đạo cứu thế, Kỳ Đạo siêu thoát hay Ma Đạo độc tôn — tất cả nằm ở lựa chọn cuối cùng này!`,
+      title: `Chương ${coord.chapterNum} • Ải 10 (BOSS CHƯƠNG) • ${coord.chapterNum === TOTAL_STORY_ARCS ? 'Cửu Thiên Luân Hồi Chung Cực Chiến' : `Quyết Chiến Chủ Tể ${coord.arc.title}`}`,
+      summary: `${arcPrefix}Khoảnh khắc định đoạt Chương ${coord.chapterNum} đã tới! Với tư chất ${aptName} cùng [${leadUnit}], ${name} đối mặt Boss tối thượng của chương. Chính Đạo cứu thế, Kỳ Đạo siêu thoát hay Ma Đạo độc tôn — tất cả nằm ở lựa chọn này!`,
     },
   ];
-  return situations[ch - 1];
+  return situations[localStage - 1];
 }
 
 export interface StageBranchNode {
@@ -344,7 +473,8 @@ export interface StageBranchNode {
 }
 
 export function getBranchPersonalStory(stageNum: number, path: StoryPath, profile: PlayerProfile): string {
-  const ch = Math.max(1, Math.min(TOTAL_STORY_CHAPTERS, stageNum));
+  const coord = getStageChapterCoord(stageNum);
+  const localCh = coord.stageInChapter;
   const name = profile.username || 'Ta';
   const leadUnit =
     profile.faction === 'NguThu'
@@ -353,8 +483,8 @@ export function getBranchPersonalStory(stageNum: number, path: StoryPath, profil
 
   const stories: Record<number, Record<StoryPath, string>> = {
     1: {
-      chinh: `${name} giữ vững đạo tâm nơi sơn môn Thanh Vân, dẫn [${leadUnit}] nghênh chiến trực diện Vương Hổ để lập uy chính đạo.`,
-      ky: `${name} quan sát thế công của Vương Hổ, cùng [${leadUnit}] nhử địch vào góc hẹp rồi tung chiêu chế ngự gọn gàng.`,
+      chinh: `${name} giữ vững đạo tâm tại cửa ải đầu Chương ${coord.chapterNum}, dẫn [${leadUnit}] nghênh chiến trực diện để lập uy chính đạo.`,
+      ky: `${name} quan sát thế công của đối thủ ở cửa ải đầu Chương ${coord.chapterNum}, cùng [${leadUnit}] nhử địch vào góc hẹp rồi tung chiêu chế ngự gọn gàng.`,
       ma: `${name} ánh mắt lạnh băng, thúc giục [${leadUnit}] dồn sát khí áp đảo hoàn toàn kẻ khiêu khích ngay từ chiêu đầu.`,
     },
     2: {
@@ -403,22 +533,24 @@ export function getBranchPersonalStory(stageNum: number, path: StoryPath, profil
       ma: `${name} ngạo nghễ bước lên đỉnh Luân Hồi, cùng [${leadUnit}] nghịch thiên đoạt đạo, ép Boss Cuối quỳ phục để chứng thành Chí Tôn độc tôn.`,
     },
   };
-  return stories[ch]?.[path] || '';
+  return stories[localCh]?.[path] || '';
 }
 
 export function getStageTreeBranches(stageNum: number, profile: PlayerProfile): StageBranchNode[] {
-  const ch = Math.max(1, Math.min(TOTAL_STORY_CHAPTERS, stageNum));
+  const coord = getStageChapterCoord(stageNum);
+  const ch = coord.globalStage;
+  const stageInCh = coord.stageInChapter;
   const upcomingArt = getUpcomingBreakthroughArtifact(profile);
   const artIcon = upcomingArt?.icon || '💎';
   const artShortName = upcomingArt ? upcomingArt.name : 'Vật Phẩm Đột Phá';
   const isNguThu = profile.faction === 'NguThu';
   const foodIcon = isNguThu ? '🍑' : '☠️';
   const foodShort = isNguThu ? 'Chu Quả Ngàn Năm' : 'Thiên Niên Độc Thảo';
-  const artQty = ch >= 5 ? 3 : 2;
-  const foodQty = ch >= 6 ? 3 : 2;
-  const baseExp = 45 + ch * 22;
-  const baseStones = 50 + ch * 26;
-  const pattern = (ch - 1) % 5;
+  const artQty = ch >= 21 ? 5 : ch >= 11 ? 4 : ch >= 5 ? 3 : 2;
+  const foodQty = ch >= 16 ? 4 : ch >= 6 ? 3 : 2;
+  const baseExp = 45 + ch * 28;
+  const baseStones = 50 + ch * 32;
+  const pattern = (stageInCh - 1) % 5;
 
   const makeNode = (
     path: StoryPath,
@@ -432,7 +564,7 @@ export function getStageTreeBranches(stageNum: number, profile: PlayerProfile): 
   ): StageBranchNode => ({
     stageNum: ch,
     path,
-    stageName: BRANCH_STAGE_NAMES[path][ch - 1] || `Chương ${ch}`,
+    stageName: `Ch.${coord.chapterNum} • Ải ${stageInCh} • ${BRANCH_STAGE_NAMES[path][stageInCh - 1] || `Ải ${stageInCh}`}`,
     rewardTag,
     approachTitle,
     approachDesc,
@@ -676,7 +808,7 @@ export function getBranchStageNames(path: StoryPath | null): string[] {
   if (path && BRANCH_STAGE_NAMES[path]) return BRANCH_STAGE_NAMES[path];
   return [
     'Thanh Vân Khởi Nguyên',
-    ...Array.from({ length: 9 }, (_, i) => `Ngã Rẽ Tam Đạo • Chương ${i + 2}`),
+    ...Array.from({ length: 9 }, (_, i) => `Ngã Rẽ Tam Đạo • Ải ${i + 2}`),
   ];
 }
 
@@ -720,6 +852,7 @@ export interface StoryBoss {
   bossName: string;
   bossRealm: string;
   unitName: string;
+  bossPortrait?: string;
   faction: Faction;
   recommendedCp: number;
   maxHp: number;
@@ -825,22 +958,46 @@ interface BossStatRow {
 }
 
 const BOSS_STAT_CURVE: BossStatRow[] = [
-  { cp: 1050, hp: 280, atk: 42, def: 14, realm: 'Luyện Khí Sơ Kỳ / Nhất Chuyển' },
-  { cp: 1450, hp: 460, atk: 62, def: 22, realm: 'Luyện Khí Viên Mãn / Nhị Chuyển' },
-  { cp: 1950, hp: 680, atk: 84, def: 32, realm: 'Trúc Cơ Sơ Kỳ / Nhị Chuyển Đỉnh' },
-  { cp: 2600, hp: 940, atk: 108, def: 44, realm: 'Trúc Cơ Đỉnh Phong / Tam Chuyển' },
-  { cp: 3400, hp: 1260, atk: 136, def: 58, realm: 'Kim Đan Hạ Phẩm / Tứ Chuyển' },
-  { cp: 4350, hp: 1650, atk: 168, def: 74, realm: 'Kim Đan Thượng Phẩm / Tứ Chuyển Đỉnh' },
-  { cp: 5450, hp: 2100, atk: 202, def: 90, realm: 'Nguyên Anh Kỳ / Ngũ Chuyển Đỉnh' },
-  { cp: 6650, hp: 2620, atk: 238, def: 108, realm: 'Hóa Thần / Lục Chuyển Cổ Tiên' },
-  { cp: 7900, hp: 3200, atk: 276, def: 126, realm: 'Đại Thừa / Thất Chuyển Cổ Tiên' },
-  { cp: 9200, hp: 3850, atk: 315, def: 145, realm: 'Chí Tôn Đỉnh Phong / Cửu Chuyển Cổ Tôn (Boss Cuối)' },
+  // Chương 1 (Ải 1–10): Thanh Vân Khởi Nguyên
+  { cp: 980, hp: 255, atk: 38, def: 13, realm: 'Luyện Khí Sơ Kỳ / Nhất Chuyển' },
+  { cp: 1320, hp: 410, atk: 54, def: 19, realm: 'Luyện Khí Viên Mãn / Nhị Chuyển' },
+  { cp: 1760, hp: 595, atk: 73, def: 28, realm: 'Trúc Cơ Sơ Kỳ / Nhị Chuyển Đỉnh' },
+  { cp: 2300, hp: 810, atk: 93, def: 38, realm: 'Trúc Cơ Đỉnh Phong / Tam Chuyển' },
+  { cp: 2950, hp: 1080, atk: 116, def: 50, realm: 'Kim Đan Hạ Phẩm / Tứ Chuyển' },
+  { cp: 3720, hp: 1410, atk: 142, def: 63, realm: 'Kim Đan Thượng Phẩm / Tứ Chuyển Đỉnh' },
+  { cp: 4600, hp: 1790, atk: 171, def: 77, realm: 'Nguyên Anh Sơ Kỳ / Ngũ Chuyển' },
+  { cp: 5600, hp: 2220, atk: 202, def: 92, realm: 'Nguyên Anh Đỉnh / Ngũ Chuyển Đỉnh' },
+  { cp: 6650, hp: 2700, atk: 234, def: 108, realm: 'Hóa Thần Sơ Kỳ / Lục Chuyển Cổ Tiên' },
+  { cp: 7750, hp: 3260, atk: 268, def: 124, realm: 'Hóa Thần Đỉnh (Boss Chương 1)' },
+  // Chương 2 (Ải 11–20): Ngũ Vực Phong Vân
+  { cp: 8800, hp: 3800, atk: 295, def: 138, realm: 'Luyện Hư Sơ Kỳ / Lục Chuyển Trung Giai' },
+  { cp: 9950, hp: 4320, atk: 325, def: 152, realm: 'Luyện Hư Trung Kỳ / Lục Chuyển Đỉnh' },
+  { cp: 11150, hp: 4860, atk: 356, def: 167, realm: 'Luyện Hư Đỉnh / Thất Chuyển Sơ Giai' },
+  { cp: 12400, hp: 5420, atk: 388, def: 182, realm: 'Hợp Thể Sơ Kỳ / Thất Chuyển Trung Giai' },
+  { cp: 13700, hp: 5980, atk: 420, def: 198, realm: 'Hợp Thể Trung Kỳ / Thất Chuyển Cao Giai' },
+  { cp: 15000, hp: 6550, atk: 454, def: 214, realm: 'Hợp Thể Hậu Kỳ / Thất Chuyển Đỉnh' },
+  { cp: 16350, hp: 7130, atk: 488, def: 230, realm: 'Hợp Thể Đỉnh Phong / Bát Chuyển Sơ Giai' },
+  { cp: 17700, hp: 7720, atk: 522, def: 245, realm: 'Đại Thừa Sơ Kỳ / Bát Chuyển Trung Giai' },
+  { cp: 19100, hp: 8310, atk: 556, def: 260, realm: 'Đại Thừa Trung Kỳ / Bát Chuyển Cao Giai' },
+  { cp: 20500, hp: 8900, atk: 590, def: 275, realm: 'Đại Thừa Đỉnh Phong (Boss Chương 2)' },
+  // Chương 3 (Ải 21–30): Cửu Thiên Luân Hồi
+  { cp: 22500, hp: 9800, atk: 630, def: 295, realm: 'Độ Kiếp Sơ Kỳ / Bát Chuyển Đỉnh Phong' },
+  { cp: 24600, hp: 10800, atk: 678, def: 318, realm: 'Độ Kiếp Trung Kỳ / Cửu Chuyển Sơ Giai' },
+  { cp: 26700, hp: 11850, atk: 726, def: 342, realm: 'Độ Kiếp Hậu Kỳ / Cửu Chuyển Trung Giai' },
+  { cp: 28850, hp: 12900, atk: 775, def: 366, realm: 'Độ Kiếp Đỉnh Phong / Cửu Chuyển Cao Giai' },
+  { cp: 31000, hp: 14000, atk: 825, def: 392, realm: 'Bán Tiên Chi Cảnh / Cửu Chuyển Đỉnh Phong' },
+  { cp: 33200, hp: 15100, atk: 876, def: 418, realm: 'Chân Tiên Sơ Kỳ / Á Thập Chuyển' },
+  { cp: 35400, hp: 16200, atk: 928, def: 444, realm: 'Kim Tiên Chí Tôn / Thập Chuyển Sơ Khởi' },
+  { cp: 37600, hp: 17300, atk: 980, def: 470, realm: 'Thái Ất Tiên Tôn / Thập Chuyển Đại Thành' },
+  { cp: 39800, hp: 18400, atk: 1030, def: 495, realm: 'Đại La Đạo Tổ / Chuẩn Vĩnh Sinh' },
+  { cp: 42000, hp: 19500, atk: 1080, def: 520, realm: 'Tiên Đế Vĩnh Hằng / Thập Chuyển Chí Tôn (Boss Cuối)' },
 ];
 
 interface BranchBossFlavor {
   bossName: string;
   petUnit: string;
   guUnit: string;
+  bossPortrait?: string;
   skillName: string;
   ultimateName: string;
   taunt: string;
@@ -848,7 +1005,7 @@ interface BranchBossFlavor {
 
 const BRANCH_BOSS_TABLE: Record<StoryPath, BranchBossFlavor[]> = {
   chinh: [
-    // Ch 2 -> Ch 10
+    // Ch 2 -> Ch 10 (Càng về sau càng là cường giả nhân loại / tông chủ / cổ tiên)
     {
       bossName: 'Tâm Ma Huyễn Tượng • U Minh Lang',
       petUnit: 'U Minh Thương Lang',
@@ -858,7 +1015,7 @@ const BRANCH_BOSS_TABLE: Record<StoryPath, BranchBossFlavor[]> = {
       taunt: 'Bỏ tu hành đi... mở điện thoại lướt giải trí một chút chẳng sướng hơn sao?',
     },
     {
-      bossName: 'Hắc Phong Đạo Tặc Thủ Lĩnh',
+      bossName: 'Hắc Phong Đạo Tặc Thủ Lĩnh • Triệu Cuồng',
       petUnit: 'Tiểu Hỏa Hồ',
       guUnit: 'Ám Ảnh Độn Cổ',
       skillName: 'Hắc Phong Ám Kích',
@@ -866,49 +1023,55 @@ const BRANCH_BOSS_TABLE: Record<StoryPath, BranchBossFlavor[]> = {
       taunt: 'Đệ tử chính đạo cũng dám một thân chắn ngang Hắc Phong Cốc?',
     },
     {
-      bossName: 'Hắc Sát Trưởng Lão (Phục Kích)',
+      bossName: 'Hắc Sát Trưởng Lão • Mặc Cửu U',
       petUnit: 'Xích Giao Huyết Long',
       guUnit: 'Bạch Cốt Thuẫn Cổ',
+      bossPortrait: '/assets/boss-ma-tu.jpg',
       skillName: 'Hắc Sát Phá Giáp',
       ultimateName: 'SÁT CHIÊU: Cốt Hải Đao Sơn',
       taunt: 'Muốn bảo vệ Đấu Giá Hội? Bước qua xác lão phu trước đã!',
     },
     {
-      bossName: 'Tam Vương Hỏa Linh Thủ Hộ',
+      bossName: 'Tam Vương Truyền Nhân • Viêm Liệt Chân Nhân',
       petUnit: 'Chu Tước Thánh Điểu',
       guUnit: 'Hồng Liên Huyết Lệ Cổ',
+      bossPortrait: '/assets/char-cosu.jpg',
       skillName: 'Tam Vương Phần Thiên',
       ultimateName: 'BIỂN LỬA TAM VƯƠNG',
       taunt: 'Truyền thừa chính thống chỉ công nhận kẻ đạo tâm bất khuất!',
     },
     {
-      bossName: 'Nghĩa Thiên Ma Tướng • Huyết Sát',
+      bossName: 'Nghĩa Thiên Ma Tướng • Huyết Sát Đạo Nhân',
       petUnit: 'Bạch Hổ U Minh',
       guUnit: 'Toàn Lực Dĩ Phó Cổ',
+      bossPortrait: '/assets/boss-ma-tu.jpg',
       skillName: 'Huyết Sát Cuồng Trảm',
       ultimateName: 'MA TRẬN: Nghĩa Thiên Phá Quân',
       taunt: 'Chính đạo các ngươi toàn lũ giả nhân giả nghĩa! Tiếp chiêu!',
     },
     {
-      bossName: 'Bạch Cốt Ma Quân (Tàn Hồn)',
+      bossName: 'Bạch Cốt Ma Quân • Cốt Lão Ma',
       petUnit: 'Băng Tinh Huyền Quy',
       guUnit: 'Băng Phách Tiên Cốt Cổ',
+      bossPortrait: '/assets/char-ma-nu-female.jpg',
       skillName: 'Hàn Cốt Trói Buộc',
       ultimateName: 'MA ĐẠO: Bạch Cốt Băng Phong',
       taunt: 'Khí tức chính đạo thật chướng mắt — hóa thành băng cốt ở đây đi!',
     },
     {
-      bossName: 'Chân Dương Lâu Thủ Tháp Linh',
+      bossName: 'Chân Dương Lâu Chủ • Diệu Âm Tiên Tôn',
       petUnit: 'Kim Sí Đại Bằng',
       guUnit: 'Nguyệt Mang Cổ',
+      bossPortrait: '/assets/char-nguthu.jpg',
       skillName: 'Chân Dương Kim Quang',
       ultimateName: 'BÁT THẬP BÁT GIÁC TRẤN ÁP',
       taunt: 'Chứng minh chính khí của ngươi đủ sức kế thừa Chân Dương Lâu!',
     },
     {
-      bossName: 'Vạn Kiếm Trũng • Cổ Kiếm Tiên',
+      bossName: 'Vạn Kiếm Tông Chủ • Lăng Tiêu Kiếm Tôn',
       petUnit: 'Thái Cổ Thanh Long',
       guUnit: 'Thanh Liên Kiếm Cổ',
+      bossPortrait: '/assets/char-kiem-ton-male.jpg',
       skillName: 'Vạn Kiếm Quy Tông',
       ultimateName: 'TIÊN CHIÊU: Cửu Thiên Kiếm Vũ',
       taunt: 'Kiếm của ngươi có đủ quang minh để trảm yêu trừ ma không?',
@@ -917,6 +1080,7 @@ const BRANCH_BOSS_TABLE: Record<StoryPath, BranchBossFlavor[]> = {
       bossName: 'Huyết Hải Ma Tổ • Vạn Kiếp Ma Hoàng',
       petUnit: 'Huyền Minh Ứng Long',
       guUnit: 'Hỗn Độn Đế Hoàng Cổ',
+      bossPortrait: '/assets/boss-ma-tu.jpg',
       skillName: 'Huyết Hải Phệ Thiên',
       ultimateName: 'CHUNG CỰC MA KIẾP: Vạn Giới Trầm Luân',
       taunt: 'Bản tổ đã luyện hóa chín đại linh mạch! Kẻ chính đạo như ngươi ngăn sao nổi đại kiếp này?!',
@@ -933,7 +1097,7 @@ const BRANCH_BOSS_TABLE: Record<StoryPath, BranchBossFlavor[]> = {
       taunt: 'Người không hiểu biến hóa Âm Dương đừng mong chạm tay vào tàn thư!',
     },
     {
-      bossName: 'Hắc Phong Quỷ Sư • Ảnh Tông',
+      bossName: 'Hắc Phong Quỷ Sư • Ảnh Tông Mưu Sĩ',
       petUnit: 'Tiểu Hỏa Hồ',
       guUnit: 'Ám Ảnh Độn Cổ',
       skillName: 'Hoán Ảnh Đoạt Bảo',
@@ -941,57 +1105,64 @@ const BRANCH_BOSS_TABLE: Record<StoryPath, BranchBossFlavor[]> = {
       taunt: 'Ngươi định làm ngư ông? Lão tử mới là kẻ giăng lưới chờ ngươi!',
     },
     {
-      bossName: 'Vạn Bảo Mật Sứ • Kim Diện Nhân',
+      bossName: 'Vạn Bảo Mật Sứ • Kim Diện Kiếm Khách',
       petUnit: 'Xích Giao Huyết Long',
       guUnit: 'Bạch Cốt Thuẫn Cổ',
+      bossPortrait: '/assets/char-cosu.jpg',
       skillName: 'Tiên Cơ Ám Tiễn',
       ultimateName: 'SÁT CHIÊU: Phá Bảo Thiên La',
       taunt: 'Đã dám tham gia ván cờ ngầm ở Vạn Bảo Thành thì phải có thực lực giữ mạng!',
     },
     {
-      bossName: 'Tứ Tượng Mật Thất Hộ Vệ',
+      bossName: 'Tứ Tượng Mật Điện • Huyền Cơ Đạo Sĩ',
       petUnit: 'Chu Tước Thánh Điểu',
       guUnit: 'Hồng Liên Huyết Lệ Cổ',
+      bossPortrait: '/assets/char-nguthu.jpg',
       skillName: 'Ngũ Hành Chuyển Hoán',
       ultimateName: 'KỲ MÔN: Tam Vương Ẩn Thế Trận',
       taunt: 'Hiếm kẻ tìm thấy cánh cửa thứ tư — vượt qua ta mới lấy được kỳ trân!',
     },
     {
-      bossName: 'Huyền Băng Long Tướng',
+      bossName: 'Huyền Băng Tướng Quân • Băng Lăng Công Tử',
       petUnit: 'Băng Tinh Huyền Quy',
       guUnit: 'Băng Phách Tiên Cốt Cổ',
+      bossPortrait: '/assets/char-kiem-ton-male.jpg',
       skillName: 'Hàn Băng Trấn Ngục',
       ultimateName: 'KỲ THUẬT: Tuyệt Địa Băng Phong',
       taunt: 'Kẻ đứng ngoài Chính – Ma như ngươi liệu có gánh nổi mật khố ngàn năm?',
     },
     {
-      bossName: 'Nghĩa Thiên Kỳ Chủ • Mưu Sĩ',
+      bossName: 'Nghĩa Thiên Kỳ Chủ • Thiên Cơ Mưu Sĩ',
       petUnit: 'Cửu Vĩ Thiên Hồ',
       guUnit: 'Mộng Điệp Cổ',
+      bossPortrait: '/assets/char-ma-nu-female.jpg',
       skillName: 'Mộng Cảnh Loạn Tâm',
       ultimateName: 'KỲ CỤC: Vạn Tượng Đảo Điên',
       taunt: 'Chính hay Ma chỉ là quân cờ! Để xem mưu lược ai cao hơn một bậc!',
     },
     {
-      bossName: 'Chân Dương Trận Linh Tôn Giả',
+      bossName: 'Chân Dương Điện Chủ • Cự Dương Mật Sứ',
       petUnit: 'Kim Sí Đại Bằng',
       guUnit: 'Lôi Đình Cổ',
+      bossPortrait: '/assets/boss-thien-dinh-tien.jpg',
       skillName: 'Cửu Cung Phá Trận',
       ultimateName: 'ĐẠI TRẬN: Bát Thập Bát Giác Nghịch Chuyển',
       taunt: 'Phá được mắt trận tầng 88 thì toàn bộ bí bảo Chân Dương thuộc về ngươi!',
     },
     {
-      bossName: 'Vô Cực Thiên Đình • Tinh Tú Sứ',
+      bossName: 'Vô Cực Thiên Đình • Tinh Tú Tiên Tử',
       petUnit: 'Hỗn Độn Bạch Trạch',
       guUnit: 'Xuân Thu Thiền',
+      bossPortrait: '/assets/char-ma-nu-female.jpg',
       skillName: 'Thời Gian Nghịch Lưu',
       ultimateName: 'TIÊN CHIÊU: Xuân Thu Luân Chuyển',
       taunt: 'Quá khứ và tương lai đều nằm trong bàn cờ — ngươi dám đặt cược không?',
     },
     {
-      bossName: 'Thiên Đạo Chấp Pháp Giả • Túc Mệnh Cổ Thần',
+      bossName: 'Thiên Đạo Chấp Pháp Giả • Túc Mệnh Cổ Tiên',
       petUnit: 'Hỗn Độn Bạch Trạch',
       guUnit: 'Túc Mệnh Cổ',
+      bossPortrait: '/assets/boss-thien-dinh-tien.jpg',
       skillName: 'Tơ Mệnh Khóa Hồn',
       ultimateName: 'THIÊN ĐẠO CHUNG CỰC: Túc Mệnh Đoạn Tuyệt',
       taunt: 'Mọi biến số đều phải quy thuận Túc Mệnh! Kẻ Kỳ Đạo siêu thoát như ngươi hôm nay phải bị xóa sổ!',
@@ -1008,7 +1179,7 @@ const BRANCH_BOSS_TABLE: Record<StoryPath, BranchBossFlavor[]> = {
       taunt: 'Muốn nuốt chửng bản tọa để luyện công? Để xem ai thôn phệ ai!',
     },
     {
-      bossName: 'Hắc Phong Thiết Huyết Vệ',
+      bossName: 'Hắc Phong Thiết Huyết Vệ • Vương Sát',
       petUnit: 'Tiểu Hỏa Hồ',
       guUnit: 'Ám Ảnh Độn Cổ',
       skillName: 'Thiết Huyết Sát Trận',
@@ -1016,41 +1187,46 @@ const BRANCH_BOSS_TABLE: Record<StoryPath, BranchBossFlavor[]> = {
       taunt: 'Đồ ma đầu tàn nhẫn! Hôm nay bọn ta dù chết cũng kéo ngươi chôn cùng!',
     },
     {
-      bossName: 'Chính Đạo Truy Sát Sứ • Lôi Âm',
+      bossName: 'Chính Đạo Truy Sát Sứ • Lôi Âm Kiếm Sĩ',
       petUnit: 'Bạch Hổ U Minh',
       guUnit: 'Lôi Đình Cổ',
+      bossPortrait: '/assets/char-kiem-ton-male.jpg',
       skillName: 'Thiên Lôi Trừng Giới',
       ultimateName: 'CHÍNH ĐẠO: Cửu Tiêu Trảm Ma Lôi',
       taunt: 'Ma đầu! Vạn Bảo Thành đã phát lệnh truy nã ngươi toàn Ngũ Vực!',
     },
     {
-      bossName: 'Tam Vương Phản Kháng Liên Minh',
+      bossName: 'Tam Vương Liên Minh • Lục Thanh Vân',
       petUnit: 'Chu Tước Thánh Điểu',
       guUnit: 'Hồng Liên Huyết Lệ Cổ',
+      bossPortrait: '/assets/char-nguthu.jpg',
       skillName: 'Liệt Hỏa Phần Ma',
       ultimateName: 'BIỂN LỬA DIỆT MA',
       taunt: 'Độc chiếm truyền thừa còn muốn diệt khẩu? Các vị đồng đạo, cùng lên!',
     },
     {
-      bossName: 'Bạch Cốt Cổ Tôn (Thức Tỉnh)',
+      bossName: 'Bạch Cốt Cổ Tôn • U Tuyền Lão Tổ',
       petUnit: 'Băng Tinh Huyền Quy',
       guUnit: 'Băng Phách Tiên Cốt Cổ',
+      bossPortrait: '/assets/boss-ma-tu.jpg',
       skillName: 'Bạch Cốt Phản Phệ',
       ultimateName: 'CỔ MA: Vạn Cốt Đảo Hải',
       taunt: 'Dám phản phệ huyết khế của bản tôn? Ngươi rất hợp khẩu vị của ta!',
     },
     {
-      bossName: 'Thất Đại Chính Phái Minh Chủ',
+      bossName: 'Thất Đại Chính Phái Minh Chủ • Tiêu Chính Đạo',
       petUnit: 'Thái Cổ Thanh Long',
       guUnit: 'Thanh Liên Kiếm Cổ',
+      bossPortrait: '/assets/char-kiem-ton-male.jpg',
       skillName: 'Chính Khí Trấn Ma',
       ultimateName: 'CHÍNH ĐẠO ĐẠI TRẬN: Hàng Ma Phục Yêu',
       taunt: 'Nghĩa Thiên Sơn hôm nay chính là ngày tàn của ma đạo ngươi!',
     },
     {
-      bossName: 'Chân Dương Tiên Tôn (Ý Chí Tàn Lưu)',
+      bossName: 'Chân Dương Tiên Tôn • Cự Dương Bản Tôn',
       petUnit: 'Thần Thú Kỳ Lân',
       guUnit: 'Toàn Lực Dĩ Phó Cổ',
+      bossPortrait: '/assets/boss-thien-dinh-tien.jpg',
       skillName: 'Chân Dương Thần Uy',
       ultimateName: 'TIÊN TÔN: Cự Dương Phá Ma Quyền',
       taunt: 'Cả lõi Chân Dương Lâu mà ngươi cũng dám luyện hóa? Cuồng vọng!',
@@ -1059,6 +1235,7 @@ const BRANCH_BOSS_TABLE: Record<StoryPath, BranchBossFlavor[]> = {
       bossName: 'Cửu U Ma Quân • Huyết Ma Tử',
       petUnit: 'Bất Tử Niết Bàn Phượng',
       guUnit: 'Hồng Liên Huyết Lệ Cổ',
+      bossPortrait: '/assets/boss-ma-tu.jpg',
       skillName: 'Huyết Hải Thôn Phệ',
       ultimateName: 'MA TÔN: Cửu U Huyết Kiếp',
       taunt: 'Một núi không thể có hai Ma Tôn! Giao toàn bộ ma nguyên của ngươi ra đây!',
@@ -1067,6 +1244,7 @@ const BRANCH_BOSS_TABLE: Record<StoryPath, BranchBossFlavor[]> = {
       bossName: 'Cửu Thiên Tiên Đế • Thiên Đình Chí Tôn',
       petUnit: 'Thái Cổ Tổ Long',
       guUnit: 'Vĩnh Hằng Luân Hồi Cổ',
+      bossPortrait: '/assets/boss-thien-dinh-tien.jpg',
       skillName: 'Thiên Đế Pháp Chỉ',
       ultimateName: 'THIÊN ĐÌNH CHÍ TÔN: Cửu Thiên Diệt Ma Kiếp',
       taunt: 'Kẻ phàm phu dám đạp nát Túc Mệnh, đồ sát Cửu Thiên? Bản Đế sẽ nghiền nát thần hồn ngươi!',
@@ -1079,13 +1257,49 @@ function buildBranchBoss(
   path: StoryPath | null,
   playerFaction: Faction
 ): StoryBoss {
-  const ch = Math.max(1, Math.min(TOTAL_STORY_CHAPTERS, stageNumber));
+  const coord = getStageChapterCoord(stageNumber);
+  const ch = coord.globalStage;
+  const localStage = coord.stageInChapter;
   const stat = BOSS_STAT_CURVE[ch - 1];
   const enemyFaction: Faction = ch % 2 === 0 ? 'CoSu' : 'NguThu';
 
-  if (ch === 1) {
+  if (localStage === 1) {
+    if (coord.chapterNum === 2) {
+      return {
+        stageNumber: ch,
+        bossName: 'Trung Châu Chấp Pháp Sứ • Lục Thanh Phong',
+        bossRealm: stat.realm,
+        unitName: enemyFaction === 'NguThu' ? 'Thái Cổ Thanh Long' : 'Thanh Liên Kiếm Cổ',
+        bossPortrait: '/assets/char-kiem-ton-male.jpg',
+        faction: enemyFaction,
+        recommendedCp: stat.cp,
+        maxHp: stat.hp,
+        atk: stat.atk,
+        def: stat.def,
+        skillName: 'Trung Châu Kiếm Trận',
+        ultimateName: 'CỔ TIÊN PHÁP CHỈ: Thanh Vân Trảm',
+        taunt: 'Bước vào Ngũ Vực Cổ Tiên giới mà chưa đủ bản lĩnh? Hãy tiếp chiêu của ta trước!',
+      };
+    }
+    if (coord.chapterNum === 3) {
+      return {
+        stageNumber: ch,
+        bossName: 'Thiên Đình Thủ Môn Thần Tướng • Huyền Minh Kim Tiên',
+        bossRealm: stat.realm,
+        unitName: enemyFaction === 'NguThu' ? 'Hỗn Độn Bạch Trạch' : 'Túc Mệnh Tiên Cổ',
+        bossPortrait: '/assets/boss-thien-dinh-tien.jpg',
+        faction: enemyFaction,
+        recommendedCp: stat.cp,
+        maxHp: stat.hp,
+        atk: stat.atk,
+        def: stat.def,
+        skillName: 'Nam Thiên Thần Quang',
+        ultimateName: 'CHÍ TÔN CẤM TRẬN: Cửu Thiên Trấn Ngục',
+        taunt: 'Kẻ phàm trần dám đặt chân lên Nam Thiên Môn? Bước qua thần trận của ta đã!',
+      };
+    }
     return {
-      stageNumber: 1,
+      stageNumber: ch,
       bossName: 'Ngoại Môn Ác Bá • Vương Hổ',
       bossRealm: stat.realm,
       unitName: enemyFaction === 'NguThu' ? 'Thiết Giáp Sơn Hùng' : 'Thiết Bì Cổ',
@@ -1101,17 +1315,34 @@ function buildBranchBoss(
   }
 
   const activePath: StoryPath = path || 'chinh';
-  const flavor = BRANCH_BOSS_TABLE[activePath][ch - 2];
-  // Ở Boss Cuối (Chương 10) giữ đúng bản thể tối thượng theo phe đối lập hoặc biểu tượng nhánh
+  const flavor = BRANCH_BOSS_TABLE[activePath][localStage - 2];
   const unitName = enemyFaction === 'NguThu' ? flavor.petUnit : flavor.guUnit;
   const _unusedPlayerFaction = playerFaction;
   void _unusedPlayerFaction;
 
+  const bossPrefix =
+    coord.chapterNum === 2
+      ? '[Cổ Tiên Giới] '
+      : coord.chapterNum === 3
+      ? '[Cửu Thiên Đế Vực] '
+      : '';
+
+  const bossPortrait =
+    flavor.bossPortrait ||
+    (coord.chapterNum >= 2
+      ? activePath === 'ma'
+        ? '/assets/boss-ma-tu.jpg'
+        : activePath === 'ky'
+        ? '/assets/char-cosu.jpg'
+        : '/assets/char-nguthu.jpg'
+      : undefined);
+
   return {
     stageNumber: ch,
-    bossName: flavor.bossName,
+    bossName: `${bossPrefix}${flavor.bossName}`,
     bossRealm: stat.realm,
     unitName,
+    bossPortrait,
     faction: enemyFaction,
     recommendedCp: stat.cp,
     maxHp: stat.hp,
@@ -1616,26 +1847,35 @@ export function generateNextChapter(
   const isNguThu = profile.faction === 'NguThu';
   const name = profile.username;
   const aptName = getAptitudeDisplayName(profile.faction, tier);
-  const ch = Math.max(1, Math.min(TOTAL_STORY_CHAPTERS, overrideStageNumber ?? story.chapters_completed + 1));
+  const coord = getStageChapterCoord(overrideStageNumber ?? story.chapters_completed + 1);
+  const ch = coord.globalStage;
+  const localStage = coord.stageInChapter;
   const leadUnit = isNguThu
     ? profile.active_pets?.[0]?.name || 'Linh Thú Đồng Hành'
     : profile.active_gus?.[0]?.name || 'Bản Mệnh Cổ';
   const playerCp = estimatePlayerCp(profile);
 
-  // Ải 1: Khởi Nguyên chung (CHƯA phân đạo) — thắng Ải 1 mới rẽ 1 -> 3 đạo ở Ải 2!
-  if (ch === 1) {
-    const boss = buildBranchBoss(1, null, profile.faction);
-    const dialogue = buildPreBattleDialogue(profile, boss, 'Chương 1', null, leadUnit, playerCp);
-    const situation = getStageSituation(1, profile);
+  // Ải 1 mỗi Chương (1, 11, 21): Khởi Nguyên chung của Chương (CHƯA phân đạo) — thắng Ải 1 mới rẽ 1 -> 3 đạo ở Ải 2!
+  if (localStage === 1) {
+    const boss = buildBranchBoss(ch, null, profile.faction);
+    const dialogue = buildPreBattleDialogue(
+      profile,
+      boss,
+      `Chương ${coord.chapterNum} • Ải 1`,
+      null,
+      leadUnit,
+      playerCp
+    );
+    const situation = getStageSituation(ch, profile);
     return {
-      stageName: 'Chương 1 • Thanh Vân Khởi Nguyên',
+      stageName: `Chương ${coord.chapterNum} • Ải 1 • ${coord.arc.title}`,
       title: situation.title,
       narrative: situation.summary,
       boss,
-      choices: tuneBranchChoices(STAGE_1_SCRIPTS.chinh.choices, 'chinh', 1, name),
+      choices: tuneBranchChoices(STAGE_1_SCRIPTS.chinh.choices, 'chinh', ch, name),
       preBattleDialogue: dialogue,
-      starRules: getStageStarRules(1),
-      drops: getStageDropInfo(1),
+      starRules: getStageStarRules(ch),
+      drops: getStageDropInfo(ch),
       activePath: null,
       isFinalChapter: false,
     };
@@ -1646,12 +1886,20 @@ export function generateNextChapter(
   const stageNames = getBranchStageNames(chosenPath);
 
   const boss = buildBranchBoss(ch, chosenPath, profile.faction);
-  const dialogue = buildPreBattleDialogue(profile, boss, `Chương ${ch}`, chosenPath, leadUnit, playerCp);
+  const dialogue = buildPreBattleDialogue(
+    profile,
+    boss,
+    `Chương ${coord.chapterNum} • Ải ${localStage}`,
+    chosenPath,
+    leadUnit,
+    playerCp
+  );
 
-  // Đếm chuỗi ải đi liên tiếp cùng 1 nhánh (ví dụ đi 3 ải Ma Đạo liên tục!)
+  // Đếm chuỗi ải đi liên tiếp cùng 1 nhánh trong cùng chương
   let consecutiveStreak = 1;
   const hist = story.path_history || {};
-  for (let prev = ch - 1; prev >= 2; prev--) {
+  const chapterStart = (coord.chapterNum - 1) * STAGES_PER_CHAPTER + 1;
+  for (let prev = ch - 1; prev >= chapterStart + 1; prev--) {
     if (hist[prev] === chosenPath) consecutiveStreak += 1;
     else break;
   }
@@ -1663,8 +1911,8 @@ export function generateNextChapter(
     const prevMeta = STORY_PATH_META[prevChoice.alignment];
     const streakNote =
       consecutiveStreak >= 3
-        ? ` 🔥 [Chuỗi ${consecutiveStreak} chương liên tiếp theo ${pathMeta.shortName}]`
-        : prevChoice.alignment !== chosenPath && prevChoice.chapter >= 2
+        ? ` 🔥 [Chuỗi ${consecutiveStreak} ải liên tiếp theo ${pathMeta.shortName}]`
+        : prevChoice.alignment !== chosenPath && prevChoice.chapter > chapterStart
         ? ` 🔄 [Đổi hướng từ ${prevMeta.shortName} ➔ ${pathMeta.shortName}]`
         : '';
     continuityPrefix = `${pathMeta.icon}${streakNote} (Tiếp nối "${prevChoice.title}"): `;
@@ -1678,18 +1926,21 @@ export function generateNextChapter(
     });
   }
 
-  const script = BRANCH_SCRIPTS[chosenPath][ch - 2];
+  const script = BRANCH_SCRIPTS[chosenPath][localStage - 2];
+  const cleanTitle = script.title.replace(/^Chương\s+\d+\s*:\s*/i, `Ải ${localStage}: `);
+  const arcNote =
+    coord.chapterNum === 1 ? '' : `[${coord.arc.title}] `;
   return {
-    stageName: `Chương ${ch} • ${stageNames[ch - 1]}`,
-    title: script.title,
-    narrative: `${continuityPrefix}${script.narrative(name, leadUnit, aptName)}`,
+    stageName: `Chương ${coord.chapterNum} • Ải ${localStage} • ${stageNames[localStage - 1]}`,
+    title: `Chương ${coord.chapterNum} • ${cleanTitle}`,
+    narrative: `${continuityPrefix}${arcNote}${script.narrative(name, leadUnit, aptName)}`,
     boss,
     choices: tuneBranchChoices(script.choices, chosenPath, ch, name),
     preBattleDialogue: dialogue,
     starRules: getStageStarRules(ch),
     drops: getStageDropInfo(ch),
     activePath: chosenPath,
-    isFinalChapter: ch === TOTAL_STORY_CHAPTERS,
+    isFinalChapter: ch === TOTAL_STORY_STAGES,
   };
 }
 
@@ -1703,7 +1954,7 @@ export interface FinalEndingMeta {
 }
 
 /**
- * Đại Kết Cục tại Chương 10 dựa theo nhánh Tam Đạo đã chọn (Chính Đạo / Kỳ Đạo / Ma Đạo)
+ * Đại Kết Cục sau khi hoàn thành toàn bộ 3 Chương (30 Ải) dựa theo Đạo Lộ trung bình cộng
  */
 export function resolveFinalEnding(profile: PlayerProfile): FinalEndingMeta {
   const story = profile.story || createInitialStoryState();
@@ -1713,10 +1964,10 @@ export function resolveFinalEnding(profile: PlayerProfile): FinalEndingMeta {
     return {
       id: 'vinh-sinh-ma-ton',
       title: 'VĨNH SINH MA TÔN • LUYỆN THIÊN ĐẠI ĐẠO',
-      subtitle: 'Đại Kết Cục Nhánh Ma Đạo (Chinh Phục 10/10 Chương)',
+      subtitle: 'Đại Kết Cục Nhánh Ma Đạo (Chinh Phục 3/3 Chương • 30 Ải)',
       badge: '🩸 MA ĐẠO CHÍ TÔN',
       colorClass: 'from-rose-500 via-purple-400 to-amber-400',
-      description: `Đạp đổ Cửu Thiên Tiên Đế tại Chương 10, ${profile.username} không từ thủ đoạn để vượt qua giới hạn tư chất và số mệnh. Ngươi luyện hóa cả Thiên Đạo thành nền tảng, bước lên ngôi vị VĨNH SINH MA TÔN chấn động vạn giới!`,
+      description: `Đạp đổ Cửu Thiên Tiên Đế tại Chương 3 — Ải 10, ${profile.username} không từ thủ đoạn để vượt qua giới hạn tư chất và số mệnh. Ngươi luyện hóa cả Thiên Đạo thành nền tảng, bước lên ngôi vị VĨNH SINH MA TÔN chấn động vạn giới!`,
     };
   }
 
@@ -1724,19 +1975,19 @@ export function resolveFinalEnding(profile: PlayerProfile): FinalEndingMeta {
     return {
       id: 'hon-don-ky-ton',
       title: 'HỖN ĐỘN KỲ TÔN • SIÊU THOÁT TÚC MỆNH',
-      subtitle: 'Đại Kết Cục Nhánh Kỳ Đạo (Chinh Phục 10/10 Chương)',
+      subtitle: 'Đại Kết Cục Nhánh Kỳ Đạo (Chinh Phục 3/3 Chương • 30 Ải)',
       badge: '☯️ KỲ ĐẠO CHÍ TÔN',
       colorClass: 'from-cyan-300 via-teal-300 to-amber-300',
-      description: `Bằng mưu lược thâm sâu qua 10 chương biến ảo, ${profile.username} lật ngược bàn cờ của Thiên Đạo Chấp Pháp Giả và cắt đứt sợi tơ Túc Mệnh. Không phục tùng bất kỳ trật tự nào, ngươi trở thành HỖN ĐỘN KỲ TÔN tự do tuyệt đối giữa vạn tượng!`,
+      description: `Bằng mưu lược thâm sâu qua 3 Chương (30 Ải) biến ảo, ${profile.username} lật ngược bàn cờ của Thiên Đạo Chấp Pháp Giả và cắt đứt sợi tơ Túc Mệnh. Không phục tùng bất kỳ trật tự nào, ngươi trở thành HỖN ĐỘN KỲ TÔN tự do tuyệt đối giữa vạn tượng!`,
     };
   }
 
   return {
     id: 'vo-thuong-dao-ton',
     title: 'VÔ THƯỢNG ĐẠO TÔN • BẠCH NHẬT PHI THĂNG',
-    subtitle: 'Đại Kết Cục Nhánh Chính Đạo (Chinh Phục 10/10 Chương)',
+    subtitle: 'Đại Kết Cục Nhánh Chính Đạo (Chinh Phục 3/3 Chương • 30 Ải)',
     badge: '🌿 CHÍNH ĐẠO PHI THĂNG',
     colorClass: 'from-amber-300 via-yellow-200 to-emerald-400',
-    description: `Qua trăm ngàn phiên bế quan giữ vững đạo tâm và tiêu diệt Huyết Hải Ma Tổ ở Chương 10, ${profile.username} đã cứu rỗi linh mạch Ngũ Vực. Tiên môn rộng mở, rồng phượng đón chào, ngươi chính thức bạch nhật phi thăng thành VÔ THƯỢNG ĐẠO TÔN!`,
+    description: `Qua trăm ngàn phiên bế quan giữ vững đạo tâm và tiêu diệt Huyết Hải Ma Tổ ở Chương 3 — Ải 10, ${profile.username} đã cứu rỗi linh mạch Ngũ Vực. Tiên môn rộng mở, rồng phượng đón chào, ngươi chính thức bạch nhật phi thăng thành VÔ THƯỢNG ĐẠO TÔN!`,
   };
 }

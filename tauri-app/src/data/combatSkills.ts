@@ -2287,3 +2287,49 @@ export function suggestBestComboSquads(
   }
   return top;
 }
+
+/** Tính Nộ tiêu hao cho Skill 2 (50–70 Nộ) & Đại Chiêu Ulti (100–125 Nộ) tùy sức mạnh chiêu thức & phẩm chất. */
+export function getUnitRageCosts(
+  kit: UnitSkillKit,
+  rarity: string = 'R'
+): { skill2Cost: number; ultiCost: number } {
+  let skill2 = 50;
+  if (['silence', 'revive_heal', 'cleanse_rage', 'detonate_dot'].includes(kit.skillEffect)) {
+    skill2 += 10;
+  } else if (
+    [
+      'team_heal',
+      'shield_strike',
+      'taunt_fortify',
+      'fortify_stance',
+      'buff_team_atk',
+      'buff_team_def',
+      'buff_team_pierce',
+      'rage_drain',
+      'counter_stance',
+      'poison',
+      'pierce',
+    ].includes(kit.skillEffect)
+  ) {
+    skill2 += 5;
+  }
+  if ((kit.skillMult || 0) >= 1.65) skill2 += 5;
+  if (rarity === 'UR' || rarity === 'LR') skill2 += 5;
+  const skill2Cost = Math.min(70, Math.max(50, skill2));
+
+  let ulti = 100;
+  if (rarity === 'SR') ulti += 5;
+  else if (rarity === 'SSR') ulti += 10;
+  else if (rarity === 'UR' || rarity === 'LR') ulti += 15;
+
+  if (
+    kit.ultIsAoe ||
+    ['revive_heal', 'silence', 'rage_drain', 'cleanse_rage', 'detonate_dot'].includes(kit.ultEffect)
+  ) {
+    ulti += 5;
+  }
+  if ((kit.ultMult || 0) >= 2.55) ulti += 5;
+  const ultiCost = Math.min(125, Math.max(100, ulti));
+
+  return { skill2Cost, ultiCost };
+}

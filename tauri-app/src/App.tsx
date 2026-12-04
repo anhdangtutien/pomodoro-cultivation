@@ -58,9 +58,7 @@ import {
   computeCurrentStamina,
 } from './data/realmSystem';
 import {
-  LogOut,
   X,
-  Server,
 } from 'lucide-react';
 import {
   BeQuanIcon,
@@ -71,6 +69,8 @@ import {
   LoiDaiIcon,
   PhongThanIcon,
   TuiDoIcon,
+  LuyenDoIcon,
+  CuaHangIcon,
   KyDaoIcon,
   CurrencyIcon,
 } from './components/XianxiaIcons';
@@ -134,6 +134,8 @@ type ModalId =
   | 'KyDao'
   | 'BangPhongThan'
   | 'KhoDo'
+  | 'LuyenDo'
+  | 'CuaHang'
   | 'SuKien';
 
 function computeProfileRealm(profile: PlayerProfile): string {
@@ -191,6 +193,7 @@ export function App() {
 
   // null = Đang ở Động Phủ Mặc Định (Home)
   const [activeModal, setActiveModal] = useState<ModalId>(null);
+  const [homeInspectId, setHomeInspectId] = useState<string | null>(null);
   const [aiStatus, setAiStatus] = useState<AiFocusStatus>('NhapDinh');
   const [cameraReady, setCameraReady] = useState<boolean>(false);
   const [showPatchNotes, setShowPatchNotes] = useState<boolean>(() => {
@@ -376,7 +379,7 @@ export function App() {
         step={account.onboardingStep}
         selectedFaction={account.profile.faction}
         aptitudeTier={account.profile.aptitude_tier}
-        onSelectRole={(faction: Faction, characterName: string) => {
+        onSelectRole={(faction: Faction, characterName: string, avatarId?: string) => {
           const rolledTier = rollInitialAptitude();
           setAccount((prev) =>
             prev
@@ -390,7 +393,7 @@ export function App() {
                     aptitude_tier: rolledTier,
                     linh_can: getAptitudeDisplayName(faction, rolledTier),
                     story: prev.profile.story || createInitialStoryState(),
-                    avatar_id: faction === 'NguThu' ? 'thanh-y-tien-tu' : 'hac-y-co-su',
+                    avatar_id: avatarId || 'pham-nhan-nam',
                   },
                 }
               : null
@@ -448,16 +451,21 @@ export function App() {
   ) => {
     setPendingTribulation(null);
     setProfile((prev) => {
-      let updated = modifyBreakthroughItem({ ...prev }, artifactId, -Math.max(1, itemsUsed));
-
       if (!succeeded) {
-        const lossExp = Math.floor(updated.tu_vi_max * 0.25);
+        const lostItems =
+          itemsUsed <= 1 ? (Math.random() < 0.5 ? 1 : 0) : Math.floor(itemsUsed * 0.5);
+        const keptItems = Math.max(0, itemsUsed - lostItems);
+        const updated =
+          lostItems > 0 ? modifyBreakthroughItem({ ...prev }, artifactId, -lostItems) : { ...prev };
+        const lossExp = Math.floor(updated.tu_vi_max * 0.2);
         updated.tu_vi_exp = Math.max(0, updated.tu_vi_exp - lossExp);
         addToast(
-          `💥 ĐỘ KIẾP THẤT BẠI! Đã tiêu hao ${itemsUsed} ${artifactName} & tổn hao ${lossExp} Tu Vi (25%), giữ nguyên cảnh giới!`
+          `💥 ĐỘ KIẾP THẤT BẠI! Chỉ tiêu hao ${lostItems}/${itemsUsed} ${artifactName} (giữ lại ${keptItems} vật phẩm) & tổn hao ${lossExp} Tu Vi (20%), giữ nguyên cảnh giới!`
         );
         return updated;
       }
+
+      const updated = modifyBreakthroughItem({ ...prev }, artifactId, -Math.max(1, itemsUsed));
 
       const currentRaw = updated.faction === 'NguThu' ? updated.nguthu_realm : updated.cosu_realm;
       const { nextRealm, label, isLegendary } = computeNextRealm(updated.faction, currentRaw);
@@ -563,12 +571,14 @@ export function App() {
       .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
   })();
 
-  const sideDockItems: Array<{
+  type DockItem = {
     id: Exclude<ModalId, null | 'NhanVat'>;
     label: string;
     icon: React.FC<{ className?: string }>;
     accent: string;
-  }> = [
+  };
+
+  const leftDockItems: DockItem[] = [
     {
       id: 'TuLuyen',
       label: 'Bế Quan',
@@ -581,6 +591,27 @@ export function App() {
       icon: profile.faction === 'NguThu' ? LinhThuIcon : CoTrungIcon,
       accent: 'border-emerald-400/45 text-emerald-200 hover:border-emerald-300 hover:shadow-emerald-500/25',
     },
+    {
+      id: 'KhoDo',
+      label: 'Túi Đồ',
+      icon: TuiDoIcon,
+      accent: 'border-purple-400/50 text-purple-200 hover:border-purple-300 hover:shadow-purple-500/25',
+    },
+    {
+      id: 'LuyenDo',
+      label: 'Luyện Đồ',
+      icon: LuyenDoIcon,
+      accent: 'border-orange-400/50 text-orange-200 hover:border-orange-300 hover:shadow-orange-500/25',
+    },
+    {
+      id: 'CuaHang',
+      label: 'Cửa Hàng',
+      icon: CuaHangIcon,
+      accent: 'border-amber-400/50 text-amber-200 hover:border-amber-300 hover:shadow-amber-500/25',
+    },
+  ];
+
+  const rightDockItems: DockItem[] = [
     {
       id: 'CotTruyen',
       label: 'Cốt Truyện',
@@ -611,12 +642,6 @@ export function App() {
       icon: PhongThanIcon,
       accent: 'border-yellow-400/50 text-yellow-200 hover:border-yellow-300 hover:shadow-yellow-500/30',
     },
-    {
-      id: 'KhoDo',
-      label: 'Túi Đồ',
-      icon: TuiDoIcon,
-      accent: 'border-purple-400/50 text-purple-200 hover:border-purple-300 hover:shadow-purple-500/25',
-    },
   ];
 
   const getModalTitle = (m: ModalId): string => {
@@ -627,8 +652,8 @@ export function App() {
         return '👤 Hồ Sơ Tu Sĩ & Căn Cốt';
       case 'DongHanh':
         return profile.faction === 'NguThu'
-          ? '🦁 Chăm Sóc & Nâng Cấp Linh Thú'
-          : '🦗 Không Khiếu Cổ Trùng & Tiến Hóa';
+          ? '🦁 Linh Thú Động Phủ & Vị Trận'
+          : '🦗 Không Khiếu Cổ Trùng & Vị Trận';
       case 'CotTruyen':
         return '📜 Cốt Truyện Đạo Đồ • Tẩy Tủy & Thiên Mệnh';
       case 'Gacha':
@@ -640,9 +665,11 @@ export function App() {
       case 'BangPhongThan':
         return `🏆 Bảng Phong Thần & Đạo Hữu • ${currentServer}`;
       case 'KhoDo':
-        return profile.faction === 'NguThu'
-          ? '🎒 Túi Trữ Vật • Linh Dược & Bảo Vật Tu Tiên'
-          : '🎒 Túi Trữ Vật • Thức Ăn Cổ & Xá Lợi Cổ Sư';
+        return '🎒 Hành Trang & Túi Trữ Vật';
+      case 'LuyenDo':
+        return '🔥 Luyện Đan Đường — Luyện Vật Phẩm';
+      case 'CuaHang':
+        return '🏮 Tiên Bảo Các — Cửa Hàng';
       case 'SuKien':
         return '🎁 Nhiệm Vụ Ngày • Thống Kê Bế Quan • Boss Tâm Ma & Khung Vinh Danh';
       default:
@@ -659,6 +686,7 @@ export function App() {
         profile={profile}
         aiStatus={aiStatus}
         onOpenModal={(m) => setActiveModal(m)}
+        onInspectCompanion={(id) => setHomeInspectId(id)}
         addToast={addToast}
       />
 
@@ -782,34 +810,37 @@ export function App() {
           <span>🎁</span>
           <span>Điểm Danh & Quà</span>
         </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setHasEnteredGame(false);
-            setActiveModal(null);
-          }}
-          className="px-2.5 py-1.5 rounded-xl border border-cyan-500/40 bg-black/70 hover:bg-cyan-950/80 hover:border-cyan-400 text-cyan-200 backdrop-blur-xl shadow-lg transition flex items-center gap-1.5 font-semibold"
-          title={`Về Màn Hình Chính đổi Server (Hiện tại: ${currentServer})`}
-        >
-          <Server className="w-3.5 h-3.5 text-cyan-300" />
-          <span className="hidden sm:inline">Đổi Server</span>
-        </button>
-
-        <button
-          onClick={handleLogout}
-          className="p-2 rounded-xl border border-slate-700/80 bg-black/70 hover:bg-red-950/80 hover:border-red-700 text-slate-300 hover:text-red-200 backdrop-blur-xl shadow-lg transition"
-          title="Đăng xuất tài khoản"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-        </button>
       </div>
 
       {/* ================================================================= */}
-      {/* 4. CẠNH PHẢI: THANH ICON NỔI NGHỆ THUẬT TU TIÊN                   */}
+      {/* 4. HAI CẠNH TRÁI & PHẢI: THANH ICON NỔI CÂN BẰNG TU TIÊN          */}
       {/* ================================================================= */}
+      <aside className="fixed left-3.5 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-2">
+        {leftDockItems.map((item) => {
+          const Icon = item.icon;
+          const isOpen = activeModal === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveModal(isOpen ? null : item.id)}
+              className={`group relative flex flex-col items-center justify-center w-[74px] py-2 px-1 rounded-2xl border backdrop-blur-xl shadow-xl transition-all duration-200 transform hover:scale-105 ${
+                isOpen
+                  ? 'xianxia-tab-active scale-105 ring-1 ring-amber-300/60'
+                  : `bg-gradient-to-b from-[#0b1815]/90 to-[#050c0a]/95 ${item.accent}`
+              }`}
+            >
+              <Icon className="w-9 h-9 mb-0.5 drop-shadow-[0_2px_6px_rgba(0,0,0,0.75)] transition-transform duration-200 group-hover:scale-110 group-hover:-translate-y-0.5" />
+              <span className="text-[10px] font-extrabold tracking-tight leading-none whitespace-nowrap drop-shadow">
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </aside>
+
       <aside className="fixed right-3.5 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-2">
-        {sideDockItems.map((item) => {
+        {rightDockItems.map((item) => {
           const Icon = item.icon;
           const isOpen = activeModal === item.id;
           return (
@@ -899,7 +930,9 @@ export function App() {
           onClick={() => setActiveModal(null)}
         >
           <div
-            className="xianxia-panel rounded-2xl w-full max-w-5xl max-h-[84vh] flex flex-col overflow-hidden shadow-2xl"
+            className={`xianxia-panel rounded-2xl w-full ${
+              activeModal === 'DongHanh' || activeModal === 'Gacha' ? 'max-w-6xl' : 'max-w-5xl'
+            } max-h-[84vh] flex flex-col overflow-hidden shadow-2xl`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-3.5 border-b border-amber-500/25 flex items-center justify-between bg-black/40">
@@ -922,6 +955,12 @@ export function App() {
                   realmDisplay={realmDisplay}
                   combatPower={currentCp}
                   addToast={addToast}
+                  currentServer={currentServer}
+                  onSwitchServer={() => {
+                    setHasEnteredGame(false);
+                    setActiveModal(null);
+                  }}
+                  onLogout={handleLogout}
                 />
               )}
               {activeModal === 'DongHanh' && (
@@ -966,6 +1005,25 @@ export function App() {
               )}
               {activeModal === 'KhoDo' && (
                 <InventoryView
+                  mode="inventory"
+                  inventory={profile.inventory}
+                  profile={profile}
+                  setProfile={setProfile}
+                  addToast={addToast}
+                />
+              )}
+              {activeModal === 'LuyenDo' && (
+                <InventoryView
+                  mode="craft"
+                  inventory={profile.inventory}
+                  profile={profile}
+                  setProfile={setProfile}
+                  addToast={addToast}
+                />
+              )}
+              {activeModal === 'CuaHang' && (
+                <InventoryView
+                  mode="shop"
                   inventory={profile.inventory}
                   profile={profile}
                   setProfile={setProfile}
@@ -989,6 +1047,17 @@ export function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Popup Chi Tiết + Cho Ăn + Tiến Hóa khi nhấn trực tiếp vào Cổ/Linh Thú ở Màn Hình Chính */}
+      {homeInspectId && activeModal !== 'DongHanh' && (
+        <CompanionView
+          profile={profile}
+          setProfile={setProfile}
+          addToast={addToast}
+          inspectOnlyId={homeInspectId}
+          onCloseInspectOnly={() => setHomeInspectId(null)}
+        />
       )}
       {breakthroughPrep && (() => {
         const daoYBonusPct =
@@ -1134,7 +1203,7 @@ export function App() {
                 </div>
 
                 <p className="text-[11px] text-rose-300/90 leading-snug bg-rose-950/35 border border-rose-500/35 rounded-lg p-2">
-                  ⚠️ Nếu thất bại: tiêu hao số vật phẩm đã đặt vào và mất <strong>25% Tu Vi</strong> thanh hiện tại (không bị tụt cảnh giới).
+                  ⚠️ Nếu thất bại: chỉ tiêu hao <strong>50% số vật phẩm</strong> đã đặt vào (giữ lại một nửa!) và mất <strong>20% Tu Vi</strong> thanh hiện tại (không bị tụt cảnh giới).
                 </p>
               </div>
 

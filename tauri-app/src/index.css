@@ -14,20 +14,30 @@
   font-family: 'Cinzel', 'Be Vietnam Pro', Georgia, serif;
 }
 
-/* Custom Xianxia Gold-Jade Scrollbar */
+/* Auto-hiding Xianxia Scrollbar (ẩn hoàn toàn khi không rê chuột vào vùng cuộn) */
+* {
+  scrollbar-width: none;
+}
+*:hover {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(217, 175, 86, 0.35) transparent;
+}
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: #060b0a;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #5c4922, #1b3833);
-  border-radius: 4px;
+  background: transparent;
+  border-radius: 9999px;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: rgba(217, 175, 86, 0.35);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, #9a7b38, #28544d);
+  background: rgba(251, 191, 36, 0.65);
 }
 
 /* Ornate Xianxia RPG Panel */

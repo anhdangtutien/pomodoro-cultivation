@@ -12,7 +12,7 @@ interface OnboardingFlowProps {
   step: 'role' | 'starter_gacha';
   selectedFaction: Faction;
   aptitudeTier?: AptitudeTier;
-  onSelectRole: (faction: Faction, characterName: string) => void;
+  onSelectRole: (faction: Faction, characterName: string, avatarId?: string) => void;
   onCompleteStarterGacha: (reward: GachaReward) => void;
 }
 
@@ -25,6 +25,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   onCompleteStarterGacha,
 }) => {
   const [chosen, setChosen] = useState<Faction>(selectedFaction);
+  const [starterAvatarId, setStarterAvatarId] = useState<'pham-nhan-nam' | 'pham-nhan-nu'>('pham-nhan-nam');
   const [charName, setCharName] = useState<string>(() =>
     validateCharacterName(username).valid ? username.trim() : ''
   );
@@ -90,6 +91,44 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               className="w-full px-3.5 py-2.5 rounded-xl bg-black/70 border border-slate-700 focus:border-amber-400 text-sm text-white font-semibold outline-none transition"
             />
             {nameError && <p className="text-[11px] text-rose-400 font-semibold">⚠️ {nameError}</p>}
+          </div>
+
+          {/* Chọn Pháp Tướng Phàm Nhân Khởi Đầu (Nam / Nữ) */}
+          <div className="max-w-md mx-auto rounded-2xl border border-cyan-500/30 bg-[#0a1412]/90 p-4 space-y-2.5 shadow-xl">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-cyan-200">🧑 Chọn Pháp Tướng Khởi Đầu (Phàm Nhân)</span>
+              <span className="text-[10px] text-slate-400">Pháp tướng cao cấp mở qua Cốt Truyện</span>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {([
+                { id: 'pham-nhan-nam' as const, label: 'Nam Đệ Tử', sub: 'Ngoại Môn Bình Phàm', src: '/assets/char-starter-male.jpg' },
+                { id: 'pham-nhan-nu' as const, label: 'Nữ Đệ Tử', sub: 'Ngoại Môn Bình Phàm', src: '/assets/char-starter-female.jpg' },
+              ]).map((av) => {
+                const active = starterAvatarId === av.id;
+                return (
+                  <button
+                    key={av.id}
+                    type="button"
+                    onClick={() => setStarterAvatarId(av.id)}
+                    className={`rounded-xl border p-2.5 flex items-center gap-2.5 text-left transition ${
+                      active
+                        ? 'border-amber-400 bg-amber-500/15 shadow-md shadow-amber-500/20'
+                        : 'border-slate-800 bg-black/50 hover:border-slate-600'
+                    }`}
+                  >
+                    <img
+                      src={av.src}
+                      alt={av.label}
+                      className="w-12 h-12 rounded-lg object-cover object-top border border-slate-700 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white">{av.label}</div>
+                      <div className="text-[10px] text-slate-400 truncate">{av.sub}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* 2 Faction Cards */}
@@ -186,7 +225,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   setNameError(check.error || 'Đạo hiệu không hợp lệ!');
                   return;
                 }
-                onSelectRole(chosen, check.cleaned);
+                onSelectRole(chosen, check.cleaned, starterAvatarId);
               }}
               className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-extrabold text-sm flex items-center gap-2 hover:brightness-110 shadow-lg shadow-amber-500/20 transition"
             >

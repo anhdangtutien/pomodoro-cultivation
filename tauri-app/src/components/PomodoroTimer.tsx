@@ -19,6 +19,7 @@ import {
   POMODORO_25M_AUTO_BATTLE_BONUS,
   addChessCharges,
   POMODORO_25M_CHESS_BONUS,
+  ARENA_SKIP_ITEM_ID,
 } from '../data/realmSystem';
 
 interface PomodoroTimerProps {
@@ -381,6 +382,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
       if (isGrandMilestone) {
         nextProfile = addAutoBattleCharges(nextProfile, POMODORO_25M_AUTO_BATTLE_BONUS, todayKey);
         nextProfile = addChessCharges(nextProfile, POMODORO_25M_CHESS_BONUS, todayKey);
+        nextProfile = modifyBreakthroughItem(nextProfile, ARENA_SKIP_ITEM_ID, 1);
         if (grandCycle >= 2) {
           nextProfile = modifyBreakthroughItem(nextProfile, 'tay_tuy_linh_dich', 1);
         }
@@ -398,7 +400,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
       const artifactBonusText = droppedArtifact
         ? ` & 🎁 RỚT HIẾM +1 ${droppedArtifact.icon} ${droppedArtifact.name}!`
         : '';
-      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (${grandTierLabel})! +${staminaGain} ⚡ Thể Lực, +${totalExp} Tu Vi, Đội Hình Hưởng Ké +${companionExp} EXP, +${totalStone} ${currencyLabel}, +${POMODORO_25M_AUTO_BATTLE_BONUS} 🤖 Lượt Tự Đánh & +${POMODORO_25M_CHESS_BONUS} ♟️ Kỳ Duyên Lệnh${artifactBonusText}`;
+      const msg = `🏆 ĐẠI THƯỞNG ${totalContinuousMins} PHÚT LIÊN TỤC (${grandTierLabel})! +${staminaGain} ⚡ Thể Lực, +${totalExp} Tu Vi, Đội Hình Hưởng Ké +${companionExp} EXP, +${totalStone} ${currencyLabel}, +${POMODORO_25M_AUTO_BATTLE_BONUS} 🤖 Lượt Tự Đánh, +${POMODORO_25M_CHESS_BONUS} ♟️ Kỳ Duyên Lệnh & +1 ⚔️ Khiêu Chiến Lệnh${artifactBonusText}`;
       setLastRewardBanner(msg);
       addToast(msg);
 

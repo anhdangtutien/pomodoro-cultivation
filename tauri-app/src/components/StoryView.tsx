@@ -7,11 +7,16 @@ import {
   getAptitudeMeta,
   getMaTinhPenalty,
   getResolvedStoryPath,
+  getStageChapterCoord,
   getStageSituation,
   getStageTreeBranches,
   resolveFinalEnding,
+  STAGES_PER_CHAPTER,
+  STORY_CHAPTER_ARCS,
   STORY_PATH_META,
+  TOTAL_STORY_ARCS,
   TOTAL_STORY_CHAPTERS,
+  TOTAL_STORY_STAGES,
 } from '../data/storyEngine';
 import {
   Flame,
@@ -50,6 +55,8 @@ import {
   getTodayAutoBattleCharges,
   consumeAutoBattleCharge,
   TIME_REVERSAL_ITEM_ID,
+  getRealmInfo,
+  getSlotUnlockRequirement,
 } from '../data/realmSystem';
 
 function getRewardChipTooltip(
@@ -167,18 +174,22 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
   const story = profile.story || createInitialStoryState();
   const lockedPath = getResolvedStoryPath(story);
   const completedPaths = story.completed_paths || [];
-  const chaptersCleared = Math.min(TOTAL_STORY_CHAPTERS, story.chapters_completed || 0);
-  const currentStage = Math.min(TOTAL_STORY_CHAPTERS, chaptersCleared + 1);
-  const isCampaignCompleted = chaptersCleared >= TOTAL_STORY_CHAPTERS;
+  const chaptersCleared = Math.min(TOTAL_STORY_STAGES, story.chapters_completed || 0);
+  const currentStage = Math.min(TOTAL_STORY_STAGES, chaptersCleared + 1);
+  const isCampaignCompleted = chaptersCleared >= TOTAL_STORY_STAGES;
+  const currentCoord = getStageChapterCoord(currentStage);
+  const unlockedMaxChapter = Math.min(TOTAL_STORY_ARCS, Math.floor(chaptersCleared / STAGES_PER_CHAPTER) + 1);
+  const [viewChapter, setViewChapter] = useState<number>(currentCoord.chapterNum);
   const [selectedStageNum, setSelectedStageNum] = useState<number>(currentStage);
+  const selectedCoord = getStageChapterCoord(selectedStageNum);
   const [selectedBranchPath, setSelectedBranchPath] = useState<StoryPath>(
     () => story.path_history?.[currentStage] || lockedPath || 'chinh'
   );
   const [previewPath, setPreviewPath] = useState<StoryPath | null>(
-    () => (currentStage === 1 ? 'chinh' : story.path_history?.[currentStage] || null)
+    () => (currentCoord.isChapterStart ? 'chinh' : story.path_history?.[currentStage] || null)
   );
   const [committedBranch, setCommittedBranch] = useState<StoryPath | null>(
-    () => (currentStage === 1 ? 'chinh' : story.path_history?.[currentStage] || null)
+    () => (currentCoord.isChapterStart ? 'chinh' : story.path_history?.[currentStage] || null)
   );
   const [committingAnim, setCommittingAnim] = useState<StoryPath | null>(null);
   const [justForkedStage, setJustForkedStage] = useState<number | null>(null);
@@ -200,15 +211,17 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
 
   // Chọn xem trước 1 nhánh (chưa xóa 2 nhánh kia — chỉ xóa khi nhấn Khiêu Chiến!)
   const handlePreviewBranch = (path: StoryPath) => {
-    if (committingAnim || currentStage < 2) return;
+    if (committingAnim || currentCoord.isChapterStart) return;
     if (committedBranch) {
       setSelectedStageNum(currentStage);
+      setViewChapter(currentCoord.chapterNum);
       setSelectedBranchPath(committedBranch);
       setChapter(generateNextChapter(profile, currentStage, committedBranch));
       setDuelState('map');
       return;
     }
     setSelectedStageNum(currentStage);
+    setViewChapter(currentCoord.chapterNum);
     setSelectedBranchPath(path);
     setPreviewPath(path);
     setChapter(generateNextChapter(profile, currentStage, path));
@@ -217,6 +230,8 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
 
   const handleSelectStageNode = (stageNum: number, pathOverride?: StoryPath) => {
     if (!isCampaignCompleted && stageNum > currentStage) return;
+    const targetCoord = getStageChapterCoord(stageNum);
+    setViewChapter(targetCoord.chapterNum);
     const isClearedStage = stageNum <= chaptersCleared;
     if (isClearedStage) {
       const chosen = story.path_history?.[stageNum] || pathOverride || 'chinh';
@@ -226,9 +241,22 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
       setDuelState('map');
       return;
     }
-    if (stageNum >= 2 && pathOverride) {
+    if (!targetCoord.isChapterStart && pathOverride) {
       handlePreviewBranch(pathOverride);
+    } else {
+      setSelectedStageNum(stageNum);
+      setChapter(generateNextChapter(profile, stageNum, 'chinh'));
+      setDuelState('map');
     }
+  };
+
+  const handleSelectArcTab = (chapterNum: number) => {
+    if (chapterNum > unlockedMaxChapter) return;
+    setViewChapter(chapterNum);
+    const arc = STORY_CHAPTER_ARCS[chapterNum - 1];
+    const targetStage =
+      !isCampaignCompleted && currentCoord.chapterNum === chapterNum ? currentStage : arc.startStage;
+    handleSelectStageNode(targetStage);
   };
 
   const staminaInfo = computeCurrentStamina(profile);
@@ -239,13 +267,13 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
     const fresh = computeCurrentStamina(profile);
     if (fresh.current < stageStaminaCost) {
       addToast(
-        `⚠️ Không đủ Thể Lực! Ải ${selectedStageNum} cần ${stageStaminaCost} ⚡ (hiện có ${fresh.current}/${fresh.max}). Hãy vào Bế Quan Pomodoro (+5 ⚡ mỗi 5p) để hồi siêu tốc!`
+        `⚠️ Không đủ Thể Lực! Chương ${selectedCoord.chapterNum} • Ải ${selectedCoord.stageInChapter} cần ${stageStaminaCost} ⚡ (hiện có ${fresh.current}/${fresh.max}). Hãy vào Bế Quan Pomodoro (+5 ⚡ mỗi 5p) để hồi siêu tốc!`
       );
       return;
     }
 
     // Khi nhấn Khiêu Chiến tại ải phân nhánh chưa chốt: chạy hiệu ứng rẽ sang nhánh đang chọn & xóa 2 nhánh kia rồi mới vào trận!
-    if (selectedStageNum >= 2 && !isReplayingCleared && !isCampaignCompleted && !committedBranch) {
+    if (!selectedCoord.isChapterStart && !isReplayingCleared && !isCampaignCompleted && !committedBranch) {
       if (!previewPath) {
         addToast('⚠️ Hãy chọn 1 trong 3 đạo (Chính / Kỳ / Ma) trước khi khiêu chiến!');
         return;
@@ -371,10 +399,11 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
   const currentStageSituation = getStageSituation(selectedStageNum, profile);
   const currentStageBranches = getStageTreeBranches(selectedStageNum, profile);
 
-  const bossArt =
-    chapter.boss.faction === 'NguThu'
-      ? getPetArt(chapter.boss.unitName)
-      : getGuArt(chapter.boss.unitName);
+  const bossArt = chapter.boss.bossPortrait
+    ? { src: chapter.boss.bossPortrait, filter: undefined }
+    : chapter.boss.faction === 'NguThu'
+    ? getPetArt(chapter.boss.unitName)
+    : getGuArt(chapter.boss.unitName);
   const bossElement = getUnitFiveElement(chapter.boss.unitName, chapter.boss.faction);
   const bossElMeta = FIVE_ELEMENT_META[bossElement];
   const counterBossElement = (
@@ -382,13 +411,14 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
   ).find((e) => FIVE_ELEMENT_META[e].counters === bossElement)!;
   const counterBossMeta = FIVE_ELEMENT_META[counterBossElement];
 
+  const { maxSlots: storyMaxSlots, assistUnlocked: storyAssistUnlocked } = getRealmInfo(profile);
   const activeStoryPreset: 1 | 2 | 3 = profile.active_squad_preset || 1;
 
   const handleSwitchStoryPreset = (targetSlot: 1 | 2 | 3) => {
     if (targetSlot === activeStoryPreset) return;
     const curIds = isNguThu
-      ? profile.active_pets.slice(0, 4).map((p) => p.id)
-      : profile.active_gus.slice(0, 4).map((g) => g.id);
+      ? profile.active_pets.slice(0, storyMaxSlots).map((p) => p.id)
+      : profile.active_gus.slice(0, storyMaxSlots).map((g) => g.id);
 
     setProfile((prev) => {
       const nextPresets: Record<number, string[]> = {
@@ -400,36 +430,39 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
         nextPresets[targetSlot] = curIds;
         return { ...prev, active_squad_preset: targetSlot, squad_presets: nextPresets };
       }
-      const idSet = new Set(targetIds);
       if (prev.faction === 'NguThu') {
         const all = [...prev.active_pets, ...(prev.pet_storage || [])];
         const loaded = targetIds
           .map((id) => all.find((u) => u.id === id))
-          .filter((u): u is NonNullable<typeof u> => Boolean(u));
+          .filter((u): u is NonNullable<typeof u> => Boolean(u))
+          .slice(0, storyMaxSlots);
         if (loaded.length === 0) {
           return { ...prev, active_squad_preset: targetSlot, squad_presets: nextPresets };
         }
+        const loadedIds = new Set(loaded.map((u) => u.id));
         return {
           ...prev,
           active_squad_preset: targetSlot,
           squad_presets: nextPresets,
           active_pets: loaded,
-          pet_storage: all.filter((u) => !idSet.has(u.id)),
+          pet_storage: all.filter((u) => !loadedIds.has(u.id)),
         };
       } else {
         const all = [...prev.active_gus, ...(prev.gu_storage || [])];
         const loaded = targetIds
           .map((id) => all.find((u) => u.id === id))
-          .filter((u): u is NonNullable<typeof u> => Boolean(u));
+          .filter((u): u is NonNullable<typeof u> => Boolean(u))
+          .slice(0, storyMaxSlots);
         if (loaded.length === 0) {
           return { ...prev, active_squad_preset: targetSlot, squad_presets: nextPresets };
         }
+        const loadedIds = new Set(loaded.map((u) => u.id));
         return {
           ...prev,
           active_squad_preset: targetSlot,
           squad_presets: nextPresets,
           active_gus: loaded,
-          gu_storage: all.filter((u) => !idSet.has(u.id)),
+          gu_storage: all.filter((u) => !loadedIds.has(u.id)),
         };
       }
     });
@@ -465,9 +498,11 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
           hp: g.hp_bonus,
           cp: Math.floor(g.hp_bonus / 2 + g.atk_bonus * 3 + g.def_bonus * 2 + g.chuyen * 50),
         }));
-    const best = suggestBestComboSquads(allUnits, profile.faction, 4)[0];
+    const best = suggestBestComboSquads(allUnits, profile.faction, storyMaxSlots)[0];
     if (!best) return;
-    const takenIds = new Set([...best.unitIds, ...(best.assistId ? [best.assistId] : [])]);
+    const cappedUnitIds = best.unitIds.slice(0, storyMaxSlots);
+    const effectiveAssistId = storyAssistUnlocked ? best.assistId : null;
+    const takenIds = new Set([...cappedUnitIds, ...(effectiveAssistId ? [effectiveAssistId] : [])]);
     setProfile((prev) => {
       if (prev.faction === 'NguThu') {
         const all = [
@@ -477,10 +512,10 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
         ];
         return {
           ...prev,
-          active_pets: best.unitIds
+          active_pets: cappedUnitIds
             .map((id) => all.find((u) => u.id === id))
             .filter((u): u is NonNullable<typeof u> => Boolean(u)),
-          assist_pet: best.assistId ? all.find((u) => u.id === best.assistId) || null : null,
+          assist_pet: effectiveAssistId ? all.find((u) => u.id === effectiveAssistId) || null : null,
           pet_storage: all.filter((u) => !takenIds.has(u.id)),
         };
       } else {
@@ -491,16 +526,16 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
         ];
         return {
           ...prev,
-          active_gus: best.unitIds
+          active_gus: cappedUnitIds
             .map((id) => all.find((u) => u.id === id))
             .filter((u): u is NonNullable<typeof u> => Boolean(u)),
-          assist_gu: best.assistId ? all.find((u) => u.id === best.assistId) || null : null,
+          assist_gu: effectiveAssistId ? all.find((u) => u.id === effectiveAssistId) || null : null,
           gu_storage: all.filter((u) => !takenIds.has(u.id)),
         };
       }
     });
     setSwapStorySlot(null);
-    const assistMsg = best.assistName ? ` • Phụ Trợ: ${best.assistName}` : '';
+    const assistMsg = storyAssistUnlocked && best.assistName ? ` • Phụ Trợ: ${best.assistName}` : '';
     addToast(
       `✨ Đã tự động xếp đội hình tối ưu (${
         best.comboLabels.length > 0 ? best.comboLabels.join(' • ') : `⚔️ ${best.totalCp} CP`
@@ -509,6 +544,10 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
   };
 
   const handleSwapStorySquad = (slotIdx: number, storageIdx: number) => {
+    if (slotIdx >= storyMaxSlots) {
+      addToast(`🔒 Vị Trận ${slotIdx + 1} mở khóa ở ${getSlotUnlockRequirement(slotIdx, profile.faction).label}!`);
+      return;
+    }
     if (isNguThu) {
       setProfile((prev) => {
         const active = [...prev.active_pets];
@@ -519,7 +558,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
           const displaced = active[slotIdx];
           active[slotIdx] = chosen;
           storage[storageIdx] = displaced;
-        } else if (active.length < 4) {
+        } else if (active.length < storyMaxSlots) {
           active.push(chosen);
           storage.splice(storageIdx, 1);
         }
@@ -535,7 +574,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
           const displaced = active[slotIdx];
           active[slotIdx] = chosen;
           storage[storageIdx] = displaced;
-        } else if (active.length < 4) {
+        } else if (active.length < storyMaxSlots) {
           active.push(chosen);
           storage.splice(storageIdx, 1);
         }
@@ -547,6 +586,10 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
   };
 
   const handleSwapStoryAssist = (storageIdx: number) => {
+    if (!storyAssistUnlocked) {
+      addToast(`🔒 Vị Trận Phụ Trợ mở khóa ở ${getSlotUnlockRequirement('assist', profile.faction).label}!`);
+      return;
+    }
     if (isNguThu) {
       setProfile((prev) => {
         const storage = [...(prev.pet_storage || [])];
@@ -691,8 +734,11 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
             </span>
           )}
 
-          {/* Tiến độ 10 Chương cốt truyện */}
-          <div className="flex items-center gap-2">
+          {/* Tiến độ Chương & Ải (10 Ải / Chương • 3 Chương) */}
+          <div
+            className="flex items-center gap-2"
+            title={`Tổng tiến độ: ${chaptersCleared}/${TOTAL_STORY_STAGES} Ải (10 Ải = 1 Chương)`}
+          >
             <Compass className="w-3.5 h-3.5 text-amber-400" />
             <div className="w-24 h-2 rounded-full bg-black/80 border border-amber-500/30 overflow-hidden">
               <div
@@ -701,7 +747,12 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
               />
             </div>
             <span className="font-mono text-[11px] text-amber-300 font-bold">
-              Chương {chaptersCleared}/{TOTAL_STORY_CHAPTERS}
+              {isCampaignCompleted
+                ? `Chương 3/3 • 10/10 Ải`
+                : `Chương ${currentCoord.chapterNum}/${TOTAL_STORY_ARCS} • Ải ${Math.max(
+                    0,
+                    chaptersCleared - (currentCoord.chapterNum - 1) * STAGES_PER_CHAPTER
+                  )}/${STAGES_PER_CHAPTER}`}
             </span>
           </div>
 
@@ -761,17 +812,21 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
           {story.chronicle.length === 0 ? (
             <p className="text-xs text-slate-500">Chưa có ghi chép nào. Hãy vượt Ải 1 ngay!</p>
           ) : (
-            story.chronicle.map((entry) => (
-              <div key={entry.id} className="p-2.5 rounded-xl bg-black/45 border border-slate-800 text-xs">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-bold text-amber-200">
-                    Ải {entry.chapter}: {entry.title}
-                  </span>
-                  <span className="text-slate-400">{entry.choiceText}</span>
+            story.chronicle.map((entry) => {
+              const eCoord = getStageChapterCoord(entry.chapter);
+              const cleanTitle = entry.title.replace(/^Chương\s+\d+\s*[:•]\s*/i, '');
+              return (
+                <div key={entry.id} className="p-2.5 rounded-xl bg-black/45 border border-slate-800 text-xs">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold text-amber-200">
+                      Ch.{eCoord.chapterNum} • Ải {eCoord.stageInChapter}: {cleanTitle}
+                    </span>
+                    <span className="text-slate-400">{entry.choiceText}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 mt-1">{entry.outcome}</p>
                 </div>
-                <p className="text-[11px] text-slate-300 mt-1">{entry.outcome}</p>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}
@@ -815,7 +870,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
               onClick={() => setViewEndingScreen(false)}
               className="px-5 py-2.5 rounded-xl border border-slate-600 bg-slate-900/80 hover:bg-slate-800 text-slate-100 font-bold text-xs transition"
             >
-              🗺️ Quay Lại Bản Đồ (Tái Chiến Ải 1–10)
+              🗺️ Quay Lại Bản Đồ (Tái Chiến 3 Chương)
             </button>
             <button
               type="button"
@@ -1064,19 +1119,22 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
 
             // Phá ải mới -> Tự động hoàn thành ải, cấp thưởng nhánh đã chọn & bung 1 -> 3 nhánh cho ải kế tiếp!
             const clearedNum = selectedStageNum;
+            const clearedCoord = getStageChapterCoord(clearedNum);
             const branchUsed: StoryPath | null =
-              clearedNum >= 2 ? committedBranch || selectedBranchPath : null;
+              !clearedCoord.isChapterStart ? committedBranch || selectedBranchPath : null;
             const chosenNode = branchUsed
               ? getStageTreeBranches(clearedNum, profile).find((b) => b.path === branchUsed)
               : null;
             const nodeBonus = chosenNode?.bonusRewards;
-            const nextChaptersCount = Math.min(TOTAL_STORY_CHAPTERS, chaptersCleared + 1);
-            const willReachEnding = nextChaptersCount >= TOTAL_STORY_CHAPTERS;
+            const nextChaptersCount = Math.min(TOTAL_STORY_STAGES, chaptersCleared + 1);
+            const willReachEnding = nextChaptersCount >= TOTAL_STORY_STAGES;
+            const completedChapterArc =
+              clearedCoord.isChapterBoss && nextChaptersCount < TOTAL_STORY_STAGES;
 
             setProfile((prev) => {
               const curStory = prev.story || createInitialStoryState();
-              const prevCleared = Math.min(TOTAL_STORY_CHAPTERS, curStory.chapters_completed || 0);
-              const nextChapters = Math.min(TOTAL_STORY_CHAPTERS, prevCleared + 1);
+              const prevCleared = Math.min(TOTAL_STORY_STAGES, curStory.chapters_completed || 0);
+              const nextChapters = Math.min(TOTAL_STORY_STAGES, prevCleared + 1);
               const nextHistory: Record<number, StoryPath> = {
                 ...(curStory.path_history || {}),
                 ...(branchUsed ? { [clearedNum]: branchUsed } : {}),
@@ -1087,7 +1145,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                 'chinh';
               const prevCompleted = curStory.completed_paths || [];
               const nextCompleted =
-                nextChapters >= TOTAL_STORY_CHAPTERS && !prevCompleted.includes(resolvedDom)
+                nextChapters >= TOTAL_STORY_STAGES && !prevCompleted.includes(resolvedDom)
                   ? [...prevCompleted, resolvedDom]
                   : prevCompleted;
 
@@ -1107,18 +1165,22 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                 }
               }
 
+              const arcClearTicketBonus = completedChapterArc ? 3 : 0;
+              const arcClearTayTuyBonus = completedChapterArc ? 2 : 0;
+
               let nextProf: PlayerProfile = {
                 ...prev,
                 tu_vi_exp: prev.tu_vi_exp + (nodeBonus?.exp || 0),
-                free_gacha_tickets: (prev.free_gacha_tickets || 0) + (nodeBonus?.tickets || 0),
+                free_gacha_tickets:
+                  (prev.free_gacha_tickets || 0) + (nodeBonus?.tickets || 0) + arcClearTicketBonus,
                 inventory: inv,
                 pet_food_bag: nextBag,
                 story: {
                   ...curStory,
-                  dao_tam: curStory.dao_tam + (nodeBonus?.dao_tam || (clearedNum === 1 ? 8 : 0)),
+                  dao_tam: curStory.dao_tam + (nodeBonus?.dao_tam || (clearedCoord.isChapterStart ? 8 : 0)),
                   ma_tinh: curStory.ma_tinh + (nodeBonus?.ma_tinh || 0),
-                  co_duyen: curStory.co_duyen + (nodeBonus?.co_duyen || (clearedNum === 1 ? 6 : 0)),
-                  destiny_points: Math.round((nextChapters / TOTAL_STORY_CHAPTERS) * 100),
+                  co_duyen: curStory.co_duyen + (nodeBonus?.co_duyen || (clearedCoord.isChapterStart ? 6 : 0)),
+                  destiny_points: Math.round((nextChapters / TOTAL_STORY_STAGES) * 100),
                   chapters_completed: nextChapters,
                   locked_path: branchUsed ? resolvedDom : curStory.locked_path,
                   path_history: nextHistory,
@@ -1130,10 +1192,10 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                       title: chapter.title,
                       choiceText: chosenNode
                         ? `${STORY_PATH_META[chosenNode.path].icon} ${chosenNode.approachTitle}`
-                        : '⚔️ Khởi Nguyên Ngoại Môn',
+                        : `⚔️ Khai Mở Chương ${clearedCoord.chapterNum}`,
                       outcome: chosenNode
                         ? `${chosenNode.outcomeText} (${chosenNode.rewardTag})`
-                        : 'Đánh bại Vương Hổ tại Thanh Vân Ngoại Môn, khai mở 3 ngã rẽ Tam Đạo!',
+                        : `Vượt Ải 1 Chương ${clearedCoord.chapterNum}, khai mở 3 ngã rẽ Tam Đạo!`,
                       alignment: branchUsed || 'chinh',
                     },
                     ...curStory.chronicle,
@@ -1141,8 +1203,9 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                 },
               };
 
-              if (nodeBonus?.tay_tuy) {
-                nextProf = modifyBreakthroughItem(nextProf, 'tay_tuy_linh_dich', nodeBonus.tay_tuy);
+              const totalTayTuyGain = (nodeBonus?.tay_tuy || 0) + arcClearTayTuyBonus;
+              if (totalTayTuyGain > 0) {
+                nextProf = modifyBreakthroughItem(nextProf, 'tay_tuy_linh_dich', totalTayTuyGain);
               }
               if (nodeBonus?.huyet_chau) {
                 nextProf = modifyBreakthroughItem(nextProf, 'huyet_tinh_ma_chau', nodeBonus.huyet_chau);
@@ -1153,7 +1216,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                   nextProf = modifyBreakthroughItem(nextProf, upArt.id, nodeBonus.breakthroughArtifactQty);
                 }
               }
-              if (nextChapters >= TOTAL_STORY_CHAPTERS && prevCleared < TOTAL_STORY_CHAPTERS) {
+              if (nextChapters >= TOTAL_STORY_STAGES && prevCleared < TOTAL_STORY_STAGES) {
                 nextProf = modifyBreakthroughItem(nextProf, TIME_REVERSAL_ITEM_ID, 1);
                 nextProf = {
                   ...nextProf,
@@ -1164,33 +1227,46 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                 };
               }
 
-              const nextStage = Math.min(TOTAL_STORY_CHAPTERS, nextChapters + 1);
+              const nextStage = Math.min(TOTAL_STORY_STAGES, nextChapters + 1);
+              const nextCoord = getStageChapterCoord(nextStage);
+              setViewChapter(nextCoord.chapterNum);
               setSelectedStageNum(nextStage);
-              setCommittedBranch(null);
-              setPreviewPath(null);
+              setCommittedBranch(nextCoord.isChapterStart ? 'chinh' : null);
+              setPreviewPath(nextCoord.isChapterStart ? 'chinh' : null);
               setSelectedBranchPath('chinh');
-              setJustForkedStage(nextChapters < TOTAL_STORY_CHAPTERS ? nextStage : null);
+              setJustForkedStage(
+                nextChapters < TOTAL_STORY_STAGES && !nextCoord.isChapterStart ? nextStage : null
+              );
               setChapter(generateNextChapter(nextProf, nextStage, 'chinh'));
               return nextProf;
             });
 
             const summaryText = chosenNode
               ? `${chosenNode.outcomeText} (${chosenNode.rewardTag})`
-              : `Hạ gục ${chapter.boss.bossName} tại Ải 1 — Cây 3 nhánh (Chính Đạo / Kỳ Đạo / Ma Đạo) đã khai mở cho Ải 2!`;
+              : `Hạ gục ${chapter.boss.bossName} tại Chương ${clearedCoord.chapterNum} • Ải 1 — Cây 3 nhánh Tam Đạo đã khai mở cho Ải 2!`;
             setLastOutcome(summaryText);
             setDuelState('map');
 
             if (willReachEnding) {
               setViewEndingScreen(true);
               confetti({ particleCount: 240, spread: 120, origin: { y: 0.45 } });
-              addToast('👑 CHINH PHỤC CHƯƠNG 10 BOSS CUỐI! Nhận +1 ⏳ Quang Âm Nghịch Chuyển Lệnh (mở khóa trong Hồ Sơ Đạo Giả)!');
+              addToast(
+                '👑 CHINH PHỤC CHƯƠNG 3 — ẢI 10 BOSS CUỐI! Nhận +1 ⏳ Quang Âm Nghịch Chuyển Lệnh (mở khóa trong Hồ Sơ Đạo Giả)!'
+              );
+            } else if (completedChapterArc) {
+              confetti({ particleCount: 170, spread: 95, origin: { y: 0.5 } });
+              addToast(
+                `🎉 HOÀN THÀNH CHƯƠNG ${clearedCoord.chapterNum} (10/10 Ải)! Mở khóa Chương ${
+                  clearedCoord.chapterNum + 1
+                } • Thưởng thêm +3 🎟️ Vé Quay & +2 🌿 Tẩy Tủy!`
+              );
             } else if (chosenNode) {
               addToast(
-                `🏆 Phá Ải ${clearedNum} (${STORY_PATH_META[chosenNode.path].shortName}) • Nhận ${chosenNode.rewardTag}! Nhánh Ải ${clearedNum + 1} đang phân ra!`
+                `🏆 Phá Chương ${clearedCoord.chapterNum} • Ải ${clearedCoord.stageInChapter} (${STORY_PATH_META[chosenNode.path].shortName}) • Nhận ${chosenNode.rewardTag}!`
               );
             } else {
               addToast(
-                `🏆 Phá Ải 1 (${earnedStars}/3⭐) • Nhận ${drops.tuViItemName} & ${foodDropText}! Ải 2 đã phân 3 nhánh Tam Đạo!`
+                `🏆 Phá Chương ${clearedCoord.chapterNum} • Ải 1 (${earnedStars}/3⭐) • Nhận ${drops.tuViItemName} & ${foodDropText}! Ải 2 đã phân 3 nhánh Tam Đạo!`
               );
             }
           }}
@@ -1239,11 +1315,11 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
                   <span className="text-[10px] uppercase tracking-widest text-amber-300 font-bold flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5" /> Hành Trình Tu Đạo • Chỉ Hiện Nhánh Đã Qua &amp; 3 Ngã Rẽ Kế Tiếp
+                    <MapPin className="w-3.5 h-3.5" /> Hành Trình Tu Đạo • 10 Ải / Chương • Chỉ Hiện Nhánh Đã Qua &amp; 3 Ngã Rẽ Kế Tiếp
                   </span>
                   <h2 className="text-base font-black text-white mt-0.5">
-                    {selectedStageNum === 1
-                      ? 'Ải 1 • Thanh Vân Khởi Nguyên (Chưa Phân Đạo)'
+                    {selectedCoord.isChapterStart
+                      ? `Chương ${selectedCoord.chapterNum} • Ải 1 • ${selectedCoord.arc.title} (Chưa Phân Đạo)`
                       : `${chapter.stageName}${
                           committedBranch || previewPath || isReplayingCleared
                             ? ` • ${STORY_PATH_META[committedBranch || previewPath || selectedBranchPath].icon} ${
@@ -1254,7 +1330,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                   </h2>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  {committedBranch && currentStage >= 2 && !isReplayingCleared && !isCampaignCompleted && (
+                  {committedBranch && !currentCoord.isChapterStart && !isReplayingCleared && !isCampaignCompleted && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1272,33 +1348,87 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                 </div>
               </div>
 
-              {/* Bản Đồ Cây Lũy Tiến 1:1 pixel: nối khít mép phải/trái từng ô, chọn để xem trước, Khiêu Chiến mới chốt nhánh & bỏ 2 nhánh kia */}
+              {/* Thanh chọn 3 Chương (Mỗi Chương gồm 10 Ải) */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                {STORY_CHAPTER_ARCS.map((arc) => {
+                  const lockedArc = arc.chapterNum > unlockedMaxChapter;
+                  const clearedInArc = Math.min(
+                    STAGES_PER_CHAPTER,
+                    Math.max(0, chaptersCleared - (arc.chapterNum - 1) * STAGES_PER_CHAPTER)
+                  );
+                  const isViewingArc = viewChapter === arc.chapterNum;
+                  return (
+                    <button
+                      key={arc.chapterNum}
+                      type="button"
+                      disabled={lockedArc}
+                      onClick={() => handleSelectArcTab(arc.chapterNum)}
+                      className={`text-left rounded-xl border px-3 py-2 transition flex items-center justify-between gap-2 ${
+                        lockedArc
+                          ? 'border-slate-800 bg-black/35 opacity-55 cursor-not-allowed'
+                          : isViewingArc
+                          ? 'border-amber-400 bg-amber-950/45 shadow-lg shadow-amber-500/15'
+                          : 'border-slate-700/80 bg-black/50 hover:border-amber-400/55'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-amber-200 truncate">
+                          Chương {arc.chapterNum}: {arc.title}
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate">{arc.realmHint}</div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black shrink-0 ${
+                          lockedArc
+                            ? 'bg-slate-900 text-slate-500 border border-slate-700'
+                            : clearedInArc >= STAGES_PER_CHAPTER
+                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/50'
+                            : 'bg-amber-500/20 text-amber-200 border border-amber-400/50'
+                        }`}
+                      >
+                        {lockedArc ? '🔒 Khóa' : `${clearedInArc}/${STAGES_PER_CHAPTER} Ải`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Bản Đồ Cây Lũy Tiến 10 Ải / Chương */}
               {(() => {
                 const rowOrder: StoryPath[] = ['chinh', 'ky', 'ma'];
-                const treeHeight = 265;
-                const rowY: Record<StoryPath, number> = { chinh: 48, ky: 132.5, ma: 217 };
-                const maxStageOnTree = isCampaignCompleted
-                  ? TOTAL_STORY_CHAPTERS
-                  : Math.max(2, currentStage);
-                const treeStages = Array.from({ length: maxStageOnTree }, (_, i) => i + 1);
+                const treeHeight = 306;
+                const rowY: Record<StoryPath, number> = { chinh: 54, ky: 153, ma: 252 };
+                const chapterStart = (viewChapter - 1) * STAGES_PER_CHAPTER + 1;
+                const chapterEnd = viewChapter * STAGES_PER_CHAPTER;
+                const maxStageInChapter =
+                  chaptersCleared >= chapterEnd
+                    ? chapterEnd
+                    : Math.min(chapterEnd, Math.max(chapterStart + 1, currentStage));
+                const treeStages = Array.from(
+                  { length: maxStageInChapter - chapterStart + 1 },
+                  (_, i) => chapterStart + i
+                );
 
+                const stepX = 225;
                 const treeWidth =
                   treeStages.length <= 2
-                    ? 560
-                    : Math.max(560, 110 + (treeStages.length - 1) * 185 + 120);
+                    ? 640
+                    : Math.max(640, 105 + (treeStages.length - 1) * stepX + 135);
 
-                const colX = (sNum: number) =>
-                  treeStages.length <= 2
-                    ? sNum === 1
-                      ? 130
-                      : 420
-                    : 110 + (sNum - 1) * 185;
+                const colX = (sNum: number) => {
+                  const localIdx = sNum - chapterStart;
+                  return treeStages.length <= 2
+                    ? localIdx === 0
+                      ? 105
+                      : 455
+                    : 105 + localIdx * stepX;
+                };
 
                 const getNodeY = (sNum: number, path: StoryPath) =>
-                  sNum === 1 ? treeHeight / 2 : rowY[path];
+                  sNum === chapterStart ? treeHeight / 2 : rowY[path];
 
                 const getHalfWidth = (sNum: number) =>
-                  sNum === 1 || sNum <= chaptersCleared ? 56 : 66;
+                  sNum === chapterStart || sNum <= chaptersCleared ? 58 : 110;
 
                 const pathHex: Record<StoryPath, string> = {
                   chinh: '#10b981',
@@ -1307,12 +1437,11 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                 };
 
                 return (
-                  <div className="w-full overflow-x-auto pb-1">
-                    <div className="relative rounded-xl border border-amber-500/20 bg-black/45 p-1">
-                      <div
-                        className="relative mx-auto"
-                        style={{ width: `${treeWidth}px`, height: `${treeHeight}px` }}
-                      >
+                  <div className="w-full overflow-x-auto py-1">
+                    <div
+                      className="relative mx-auto"
+                      style={{ width: `${treeWidth}px`, height: `${treeHeight}px` }}
+                    >
                         <svg
                           width={treeWidth}
                           height={treeHeight}
@@ -1323,7 +1452,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                             const prevStage = sNum - 1;
                             const prevCleared = prevStage <= chaptersCleared;
                             const prevPath: StoryPath =
-                              prevStage === 1 ? 'ky' : story.path_history?.[prevStage] || 'chinh';
+                              prevStage === chapterStart ? 'ky' : story.path_history?.[prevStage] || 'chinh';
                             const prevHalfW = getHalfWidth(prevStage);
                             const curHalfW = getHalfWidth(sNum);
                             const sx = colX(prevStage) + prevHalfW;
@@ -1447,16 +1576,17 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
 
                         {treeStages.map((sNum) => {
                           const xPx = colX(sNum);
-                          const isFinalCol = sNum === TOTAL_STORY_CHAPTERS;
+                          const localStageNum = sNum - chapterStart + 1;
+                          const isFinalCol = sNum === chapterEnd;
 
-                          // Ải 1: 1 node duy nhất ở chính giữa (KHÔNG phân đạo!)
-                          if (sNum === 1) {
-                            const isCleared1 = chaptersCleared >= 1;
-                            const isSel1 = selectedStageNum === 1;
-                            const stars1 = stageStarsMap[1] || 0;
+                          // Ải 1 của Chương: 1 node duy nhất ở chính giữa (KHÔNG phân đạo!)
+                          if (sNum === chapterStart) {
+                            const isCleared1 = chaptersCleared >= sNum;
+                            const isSel1 = selectedStageNum === sNum;
+                            const stars1 = stageStarsMap[sNum] || 0;
                             return (
                               <div
-                                key="tree-stage-1"
+                                key={`tree-stage-start-${sNum}`}
                                 style={{
                                   left: `${xPx}px`,
                                   top: `${treeHeight / 2}px`,
@@ -1466,7 +1596,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                               >
                                 <button
                                   type="button"
-                                  onClick={() => handleSelectStageNode(1)}
+                                  onClick={() => handleSelectStageNode(sNum)}
                                   className={`w-[112px] px-2.5 py-2 rounded-2xl border-2 text-xs font-black transition-all flex flex-col items-center gap-0.5 ${
                                     isCleared1
                                       ? 'bg-[#072219] border-emerald-400 text-emerald-200 shadow-lg hover:scale-105'
@@ -1474,7 +1604,9 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                                   } ${isSel1 ? 'ring-2 ring-amber-300' : ''}`}
                                 >
                                   <span>{isCleared1 ? '✅ Ải 1' : '⚔️ Ải 1'}</span>
-                                  <span className="text-[9px] font-bold text-amber-200/90">Khởi Nguyên</span>
+                                  <span className="text-[9px] font-bold text-amber-200/90">
+                                    Ch.{viewChapter} Khởi Đầu
+                                  </span>
                                 </button>
                                 {isCleared1 && stars1 > 0 && (
                                   <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 flex items-center gap-0.5 bg-black/90 px-1.5 py-0.5 rounded-full border border-amber-500/30 whitespace-nowrap">
@@ -1490,7 +1622,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                             );
                           }
 
-                          // Các ải đã qua (2..chaptersCleared): chỉ giữ lại ĐÚNG 1 nhánh đã chọn!
+                          // Các ải đã qua trong Chương: chỉ giữ lại ĐÚNG 1 nhánh đã chọn!
                           if (sNum <= chaptersCleared) {
                             const chosenP: StoryPath = story.path_history?.[sNum] || 'chinh';
                             const bNode =
@@ -1519,7 +1651,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                                 >
                                   <div className="flex items-center justify-between w-full font-black">
                                     <span>
-                                      {meta.icon} Ải {sNum}
+                                      {meta.icon} Ải {localStageNum}
                                     </span>
                                     <span>{isFinalCol ? '👑' : '✅'}</span>
                                   </div>
@@ -1541,9 +1673,10 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                             );
                           }
 
-                          // Ải tiếp theo (currentStage >= 2) hoặc preview Ải 2 khi đang ở Ải 1:
+                          // Ải tiếp theo (đã qua Ải 1 của Chương) hoặc preview Ải 2 khi đang ở Ải 1:
                           const stageNodes = getStageTreeBranches(sNum, profile);
-                          const isStageUnlocked = sNum === currentStage && chaptersCleared >= 1 && !isCampaignCompleted;
+                          const isStageUnlocked =
+                            sNum === currentStage && !currentCoord.isChapterStart && !isCampaignCompleted;
 
                           // Chỉ lọc còn 1 nhánh SAU KHI đã nhấn Khiêu Chiến (committedBranch)!
                           const visibleNodes =
@@ -1590,7 +1723,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                                   disabled={!isStageUnlocked || Boolean(committingAnim)}
                                   onClick={() => handlePreviewBranch(bNode.path)}
                                   title={`Ải ${sNum} (${meta.shortName}): ${bNode.approachTitle} • ${bNode.rewardTag}`}
-                                  className={`w-[132px] px-2.5 py-1.5 rounded-xl border-2 text-[9px] transition-all flex flex-col items-center gap-0.5 bg-[#081214] ${
+                                  className={`w-[220px] px-2.5 py-2 rounded-xl border-2 text-left text-[9px] transition-all flex flex-col gap-1 bg-[#081214] ${
                                     !isStageUnlocked
                                       ? 'border-slate-800 text-slate-500 opacity-60 cursor-not-allowed'
                                       : isCommittingThis || isChosenNow
@@ -1600,7 +1733,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                                       : `${meta.borderClass} ${isOtherDimmed ? 'opacity-70' : ''} hover:scale-105 hover:opacity-100 text-slate-100 cursor-pointer`
                                   }`}
                                 >
-                                  <div className="flex items-center justify-between w-full font-black leading-none">
+                                  <div className="flex items-center justify-between w-full font-black text-[10px] leading-none">
                                     <span>
                                       {meta.icon} {meta.shortName}
                                     </span>
@@ -1615,7 +1748,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                                     </span>
                                   </div>
                                   <span
-                                    className={`w-full truncate text-[8px] font-bold ${
+                                    className={`w-full whitespace-normal break-words leading-snug text-[9px] font-semibold ${
                                       !isStageUnlocked ? 'text-slate-500' : 'text-slate-200'
                                     }`}
                                   >
@@ -1628,8 +1761,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                         })}
                       </div>
                     </div>
-                  </div>
-                );
+                  );
               })()}
 
               {/* CỐT TRUYỆN TÌNH HUỐNG TẠI ẢI HIỆN TẠI */}
@@ -1642,11 +1774,11 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
               </div>
 
               {/* 3 ĐẠO: CỐT TRUYỆN BẢN THÂN & PHẦN THƯỞNG (RÊ CHUỘT VÀO VẬT PHẨM ĐỂ XEM CHI TIẾT) */}
-              {!isReplayingCleared && !isCampaignCompleted && currentStage >= 2 && !committedBranch && (
+              {!isReplayingCleared && !isCampaignCompleted && !selectedCoord.isChapterStart && !committedBranch && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <span className="text-[11px] font-black text-amber-300 uppercase tracking-wider">
-                      ⚖️ Tam Đạo — Ải {currentStage} (Bấm chọn 1 thẻ bên dưới rồi nhấn &quot;Khiêu Chiến&quot; để chốt nhánh):
+                      ⚖️ Tam Đạo — Chương {selectedCoord.chapterNum} • Ải {selectedCoord.stageInChapter} (Bấm chọn 1 thẻ bên dưới rồi nhấn &quot;Khiêu Chiến&quot; để chốt nhánh):
                     </span>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -2087,7 +2219,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <h4 className="text-[11px] font-black uppercase tracking-wider text-amber-200">
-                    ⚔️ Đội Hình Ra Trận (4 + 1 Phụ Trợ)
+                    ⚔️ Đội Hình Ra Trận ({storyMaxSlots} Ra Sân{storyAssistUnlocked ? ' + 1 Phụ Trợ' : ''})
                   </h4>
                   {([1, 2, 3] as const).map((slotNum) => (
                     <button
@@ -2115,6 +2247,8 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2">
                 {[0, 1, 2, 3].map((slotIdx) => {
+                  const isLocked = slotIdx >= storyMaxSlots;
+                  const reqInfo = getSlotUnlockRequirement(slotIdx, profile.faction);
                   const slotLabel =
                     slotIdx === 0
                       ? 'Tiền 1'
@@ -2123,7 +2257,11 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                       : slotIdx === 2
                       ? 'Hậu 1'
                       : 'Hậu 2';
-                  const unit = isNguThu ? profile.active_pets[slotIdx] : profile.active_gus[slotIdx];
+                  const unit = !isLocked
+                    ? isNguThu
+                      ? profile.active_pets[slotIdx]
+                      : profile.active_gus[slotIdx]
+                    : undefined;
                   const unitName = unit ? unit.name : null;
                   const unitArt = unit
                     ? isNguThu
@@ -2143,22 +2281,28 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                     <div
                       key={slotIdx}
                       className={`rounded-xl border p-2 flex flex-col justify-between gap-1.5 ${
-                        swapStorySlot === slotIdx
+                        isLocked
+                          ? 'border-slate-800 bg-slate-950/75 opacity-70'
+                          : swapStorySlot === slotIdx
                           ? 'border-amber-400 bg-amber-950/35'
                           : 'border-slate-800 bg-black/50'
                       }`}
                     >
                       <div className="flex items-center justify-between text-[9px]">
                         <span className="font-bold text-slate-400">Trận {slotIdx + 1} • {slotLabel}</span>
-                        {adv && adv.mult > 1 && (
+                        {!isLocked && adv && adv.mult > 1 && (
                           <span className="text-emerald-300 font-black">⚡ +30%</span>
                         )}
-                        {adv && adv.mult < 1 && (
+                        {!isLocked && adv && adv.mult < 1 && (
                           <span className="text-rose-400 font-black">⚠️ -15%</span>
                         )}
                       </div>
 
-                      {unit && unitArt && unitElMeta && unitClsMeta ? (
+                      {isLocked ? (
+                        <div className="text-[10px] text-amber-300/90 font-bold py-2 text-center leading-tight">
+                          🔒 Mở ở {reqInfo.label}
+                        </div>
+                      ) : unit && unitArt && unitElMeta && unitClsMeta ? (
                         <div className="flex items-center gap-2">
                           <img
                             src={unitArt.src}
@@ -2180,10 +2324,11 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
 
                       <button
                         type="button"
+                        disabled={isLocked}
                         onClick={() => setSwapStorySlot(swapStorySlot === slotIdx ? null : slotIdx)}
-                        className="w-full py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-200 text-[10px] font-bold transition"
+                        className="w-full py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-200 text-[10px] font-bold disabled:opacity-40 disabled:cursor-not-allowed transition"
                       >
-                        {swapStorySlot === slotIdx ? 'Đóng Chọn ▲' : '🔄 Đổi Từ Kho'}
+                        {isLocked ? '🔒 Đang Khóa' : swapStorySlot === slotIdx ? 'Đóng Chọn ▲' : '🔄 Đổi Từ Kho'}
                       </button>
                     </div>
                   );
@@ -2191,8 +2336,9 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
 
                 {/* Ô Thứ 4: Trận Vị Phụ Trợ (Không Ra Sân) */}
                 {(() => {
-                  const assistPet = profile.assist_pet || null;
-                  const assistGu = profile.assist_gu || null;
+                  const reqAssist = getSlotUnlockRequirement('assist', profile.faction);
+                  const assistPet = storyAssistUnlocked ? profile.assist_pet || null : null;
+                  const assistGu = storyAssistUnlocked ? profile.assist_gu || null : null;
                   const assistUnit = isNguThu ? assistPet : assistGu;
                   const assistArt = assistUnit
                     ? isNguThu
@@ -2208,19 +2354,25 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                   return (
                     <div
                       className={`rounded-xl border p-2 flex flex-col justify-between gap-1.5 ${
-                        swapStorySlot === 'assist'
+                        !storyAssistUnlocked
+                          ? 'border-slate-800 bg-slate-950/75 opacity-70'
+                          : swapStorySlot === 'assist'
                           ? 'border-rose-400 bg-rose-950/35'
                           : 'border-rose-500/45 bg-rose-950/15'
                       }`}
                     >
                       <div className="flex items-center justify-between text-[9px] gap-1">
-                        <span className="font-black text-rose-200">✨ Phụ Trợ</span>
+                        <span className={`font-black ${storyAssistUnlocked ? 'text-rose-200' : 'text-slate-400'}`}>✨ Phụ Trợ</span>
                         <span className="text-[8px] px-1 py-0.5 rounded bg-black/60 text-amber-200 font-bold">
                           Không Ra Sân
                         </span>
                       </div>
 
-                      {assistUnit && assistArt && assistElMeta ? (
+                      {!storyAssistUnlocked ? (
+                        <div className="text-[10px] text-amber-300/90 font-bold py-1.5 text-center leading-tight">
+                          🔒 Mở ở {reqAssist.label}
+                        </div>
+                      ) : assistUnit && assistArt && assistElMeta ? (
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
                             <img
@@ -2248,7 +2400,7 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                       )}
 
                       <div className="flex items-center gap-1">
-                        {assistUnit && (
+                        {storyAssistUnlocked && assistUnit && (
                           <button
                             type="button"
                             onClick={handleRemoveStoryAssist}
@@ -2260,10 +2412,17 @@ export const StoryView: React.FC<StoryViewProps> = ({ profile, setProfile, addTo
                         )}
                         <button
                           type="button"
+                          disabled={!storyAssistUnlocked}
                           onClick={() => setSwapStorySlot(swapStorySlot === 'assist' ? null : 'assist')}
-                          className="flex-1 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/40 text-amber-200 text-[10px] font-bold transition"
+                          className="flex-1 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/40 text-amber-200 text-[10px] font-bold disabled:opacity-40 disabled:cursor-not-allowed transition"
                         >
-                          {swapStorySlot === 'assist' ? 'Đóng ▲' : assistUnit ? '🔄 Đổi' : '+ Gắn Kho'}
+                          {!storyAssistUnlocked
+                            ? '🔒 Đang Khóa'
+                            : swapStorySlot === 'assist'
+                            ? 'Đóng ▲'
+                            : assistUnit
+                            ? '🔄 Đổi'
+                            : '+ Gắn Kho'}
                         </button>
                       </div>
                     </div>

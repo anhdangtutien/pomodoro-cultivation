@@ -11,7 +11,7 @@ export function createEmptyProfile(username: string, faction: Faction): PlayerPr
     id: crypto.randomUUID(),
     username,
     faction,
-    avatar_id: faction === 'NguThu' ? 'thanh-y-tien-tu' : 'hac-y-co-su',
+    avatar_id: 'pham-nhan-nam',
     aptitude_tier: aptitudeTier,
     linh_can: getAptitudeDisplayName(faction, aptitudeTier),
     story: createInitialStoryState(),
@@ -1341,9 +1341,136 @@ function pickRandom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function buildCompanionReward(faction: Faction, rarity: Rarity): GachaReward {
+export interface RotatingBannerDef {
+  id: string;
+  title: string;
+  subtitle: string;
+  urName: string;
+  ssrNames: [string, string];
+  srNames: [string, string];
+  accentClass: string;
+}
+
+export interface BannerRateEntry {
+  name: string;
+  rarity: Rarity;
+  ratePercent: number;
+  rateUp: boolean;
+  subtitle: string;
+}
+
+const COSU_BANNERS: RotatingBannerDef[] = [
+  {
+    id: 'cosu-tuc-menh',
+    title: 'Thiên Mệnh Tỏa Án',
+    subtitle: 'UR Túc Mệnh Tiên Cổ + 2 SSR Xuân Thu & Mộng Điệp + 2 SR Rate-Up',
+    urName: 'Túc Mệnh Tiên Cổ',
+    ssrNames: ['Xuân Thu Thiền (Tàn Ảnh)', 'Hư Không Mộng Điệp Cổ'],
+    srNames: ['Nguyệt Mang Cổ', 'Ám Ảnh Độn Cổ'],
+    accentClass: 'from-rose-950/80 via-[#1b0c18] to-amber-950/60 border-rose-400/50',
+  },
+  {
+    id: 'cosu-hon-don',
+    title: 'Hỗn Độn Đế Uy',
+    subtitle: 'UR Hỗn Độn Đế Hoàng Cổ + 2 SSR Toàn Lực & Lôi Đình + 2 SR Rate-Up',
+    urName: 'Hỗn Độn Đế Hoàng Cổ',
+    ssrNames: ['Toàn Lực Dĩ Phó Cổ', 'Lôi Đình Diệt Hồn Cổ'],
+    srNames: ['Bích Độc Xà Cổ', 'Kim Cang Bất Hoại Cổ'],
+    accentClass: 'from-amber-950/80 via-[#1d110a] to-rose-950/60 border-amber-400/50',
+  },
+  {
+    id: 'cosu-luan-hoi',
+    title: 'Vĩnh Hằng Luân Hồi',
+    subtitle: 'UR Vĩnh Hằng Luân Hồi Cổ + 2 SSR Băng Phách & Hồng Liên + 2 SR Rate-Up',
+    urName: 'Vĩnh Hằng Luân Hồi Cổ',
+    ssrNames: ['Băng Phách Tiên Cốt Cổ', 'Hồng Liên Huyết Lệ Cổ'],
+    srNames: ['Thanh Liên Hồi Xuân Cổ', 'Hàn Sương Mị Điệp Cổ'],
+    accentClass: 'from-purple-950/80 via-[#140c24] to-cyan-950/60 border-purple-400/50',
+  },
+];
+
+const NGUTHU_BANNERS: RotatingBannerDef[] = [
+  {
+    id: 'nguthu-to-long',
+    title: 'Thái Cổ Long Đình',
+    subtitle: 'UR Thái Cổ Tổ Long + 2 SSR Thanh Long & Ứng Long + 2 SR Rate-Up',
+    urName: 'Thái Cổ Tổ Long',
+    ssrNames: ['Thái Cổ Thanh Long', 'Thái Huyền Ứng Long'],
+    srNames: ['Bạch Hổ U Minh', 'Lôi Điện Linh Miêu'],
+    accentClass: 'from-amber-950/80 via-[#131d19] to-cyan-950/60 border-amber-400/50',
+  },
+  {
+    id: 'nguthu-phuong-hoang',
+    title: 'Niết Bàn Phần Thiên',
+    subtitle: 'UR Bất Tử Phượng Hoàng + 2 SSR Chu Tước & Kỳ Lân + 2 SR Rate-Up',
+    urName: 'Bất Tử Phượng Hoàng',
+    ssrNames: ['Chu Tước Thánh Điểu', 'Hỏa Kỳ Lân Thánh Thú'],
+    srNames: ['Xích Giao Huyết Long', 'Tử Điện Thanh Loan'],
+    accentClass: 'from-rose-950/80 via-[#1c0f0b] to-amber-950/60 border-rose-400/50',
+  },
+  {
+    id: 'nguthu-bach-trach',
+    title: 'Bát Quái Thụy Thú',
+    subtitle: 'UR Hỗn Độn Bạch Trạch + 2 SSR Thiên Hồ & Đại Bằng + 2 SR Rate-Up',
+    urName: 'Hỗn Độn Bạch Trạch',
+    ssrNames: ['Cửu Vĩ Thiên Hồ', 'Kim Sí Đại Bằng Vương'],
+    srNames: ['Băng Tinh Huyền Quy', 'Băng Loan Tiên Điểu'],
+    accentClass: 'from-cyan-950/80 via-[#0d1920] to-emerald-950/60 border-cyan-400/50',
+  },
+];
+
+export function getRotatingBanners(faction: Faction): RotatingBannerDef[] {
+  return faction === 'NguThu' ? NGUTHU_BANNERS : COSU_BANNERS;
+}
+
+export function getActiveBannerSchedule(
+  faction: Faction,
+  nowMs: number = Date.now()
+): {
+  banners: RotatingBannerDef[];
+  activeIndex: number;
+  activeBanner: RotatingBannerDef;
+  msUntilNextRotation: number;
+} {
+  const banners = getRotatingBanners(faction);
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const bucket = Math.floor(nowMs / DAY_MS);
+  const activeIndex = bucket % banners.length;
+  const msUntilNextRotation = (bucket + 1) * DAY_MS - nowMs;
+  return {
+    banners,
+    activeIndex,
+    activeBanner: banners[activeIndex],
+    msUntilNextRotation,
+  };
+}
+
+function buildCompanionReward(
+  faction: Faction,
+  rarity: Rarity,
+  featuredBanner?: RotatingBannerDef
+): GachaReward {
   if (faction === 'NguThu') {
-    const candidates = PET_POOL.filter((p) => p.rarity === rarity);
+    let candidates = PET_POOL.filter((p) => p.rarity === rarity);
+    if (featuredBanner && rarity === 'UR') {
+      const exactUr = candidates.filter((p) => p.name === featuredBanner.urName);
+      const offUrs = candidates.filter((p) => p.name !== featuredBanner.urName);
+      if (Math.random() < 5 / 7 && exactUr.length > 0) {
+        candidates = exactUr;
+      } else if (offUrs.length > 0) {
+        candidates = offUrs;
+      }
+    } else if (featuredBanner && rarity === 'SSR' && Math.random() < 0.75) {
+      const featuredSsrs = candidates.filter((p) =>
+        featuredBanner.ssrNames.includes(p.name)
+      );
+      if (featuredSsrs.length > 0) candidates = featuredSsrs;
+    } else if (featuredBanner && rarity === 'SR' && Math.random() < 0.6) {
+      const featuredSrs = candidates.filter((p) =>
+        featuredBanner.srNames.includes(p.name)
+      );
+      if (featuredSrs.length > 0) candidates = featuredSrs;
+    }
     const tpl = pickRandom(candidates.length > 0 ? candidates : PET_POOL);
     const pet = instantiatePet(tpl);
     return {
@@ -1356,7 +1483,26 @@ function buildCompanionReward(faction: Faction, rarity: Rarity): GachaReward {
       pet,
     };
   } else {
-    const candidates = GU_POOL.filter((g) => g.rarity === rarity);
+    let candidates = GU_POOL.filter((g) => g.rarity === rarity);
+    if (featuredBanner && rarity === 'UR') {
+      const exactUr = candidates.filter((g) => g.name === featuredBanner.urName);
+      const offUrs = candidates.filter((g) => g.name !== featuredBanner.urName);
+      if (Math.random() < 5 / 7 && exactUr.length > 0) {
+        candidates = exactUr;
+      } else if (offUrs.length > 0) {
+        candidates = offUrs;
+      }
+    } else if (featuredBanner && rarity === 'SSR' && Math.random() < 0.75) {
+      const featuredSsrs = candidates.filter((g) =>
+        featuredBanner.ssrNames.includes(g.name)
+      );
+      if (featuredSsrs.length > 0) candidates = featuredSsrs;
+    } else if (featuredBanner && rarity === 'SR' && Math.random() < 0.6) {
+      const featuredSrs = candidates.filter((g) =>
+        featuredBanner.srNames.includes(g.name)
+      );
+      if (featuredSrs.length > 0) candidates = featuredSrs;
+    }
     const tpl = pickRandom(candidates.length > 0 ? candidates : GU_POOL);
     const gu = instantiateGu(tpl);
     return {
@@ -1371,6 +1517,87 @@ function buildCompanionReward(faction: Faction, rarity: Rarity): GachaReward {
   }
 }
 
+export function getBannerDropRates(
+  faction: Faction,
+  banner: RotatingBannerDef
+): { entries: BannerRateEntry[]; resourcePackRate: number } {
+  const pool =
+    faction === 'NguThu'
+      ? PET_POOL.map((p) => ({ name: p.name, rarity: p.rarity, subtitle: `${p.species} • ${p.skill_name}` }))
+      : GU_POOL.map((g) => ({ name: g.name, rarity: g.rarity, subtitle: `Chuyển ${g.chuyen} • ${g.skill_name}` }));
+
+  const urUnits = pool.filter((u) => u.rarity === 'UR');
+  const ssrUnits = pool.filter((u) => u.rarity === 'SSR');
+  const srUnits = pool.filter((u) => u.rarity === 'SR');
+  const rUnits = pool.filter((u) => u.rarity === 'R');
+
+  const featuredSsrCount = Math.max(1, ssrUnits.filter((u) => banner.ssrNames.includes(u.name)).length);
+  const offSsrCount = Math.max(1, ssrUnits.length - featuredSsrCount);
+  const featuredSrCount = Math.max(1, srUnits.filter((u) => banner.srNames.includes(u.name)).length);
+  const offSrCount = Math.max(1, srUnits.length - featuredSrCount);
+
+  const entries: BannerRateEntry[] = [];
+
+  const offUrCount = Math.max(1, urUnits.length - 1);
+  for (const u of urUnits) {
+    const isUp = u.name === banner.urName;
+    entries.push({
+      name: u.name,
+      rarity: 'UR',
+      ratePercent: isUp ? 0.25 : 0.1 / offUrCount,
+      rateUp: isUp,
+      subtitle: u.subtitle,
+    });
+  }
+
+  for (const u of ssrUnits) {
+    const isUp = banner.ssrNames.includes(u.name);
+    entries.push({
+      name: u.name,
+      rarity: 'SSR',
+      ratePercent: isUp ? (4.0 * 0.75) / featuredSsrCount : (4.0 * 0.25) / offSsrCount,
+      rateUp: isUp,
+      subtitle: u.subtitle,
+    });
+  }
+
+  for (const u of srUnits) {
+    const isUp = banner.srNames.includes(u.name);
+    entries.push({
+      name: u.name,
+      rarity: 'SR',
+      ratePercent: isUp ? (20.0 * 0.6) / featuredSrCount : (20.0 * 0.4) / offSrCount,
+      rateUp: isUp,
+      subtitle: u.subtitle,
+    });
+  }
+
+  const rUnitTotal = 75.65 * 0.55;
+  const perRRate = rUnitTotal / Math.max(1, rUnits.length);
+  for (const u of rUnits) {
+    entries.push({
+      name: u.name,
+      rarity: 'R',
+      ratePercent: perRRate,
+      rateUp: false,
+      subtitle: u.subtitle,
+    });
+  }
+
+  const rarityRank: Record<Rarity, number> = { LR: 5, UR: 4, SSR: 3, SR: 2, R: 1 };
+  entries.sort((a, b) => {
+    const diffR = rarityRank[b.rarity] - rarityRank[a.rarity];
+    if (diffR !== 0) return diffR;
+    if (a.rateUp !== b.rateUp) return a.rateUp ? -1 : 1;
+    return b.ratePercent - a.ratePercent;
+  });
+
+  return {
+    entries,
+    resourcePackRate: 75.65 * 0.45,
+  };
+}
+
 export function rollStarterCompanion(faction: Faction): GachaReward {
   const r = Math.random();
   const rarity: Rarity = r < 0.3 ? 'SSR' : r < 0.8 ? 'SR' : 'R';
@@ -1380,26 +1607,34 @@ export function rollStarterCompanion(faction: Faction): GachaReward {
 export function rollBanner(
   faction: Faction,
   count: number,
-  currentPity: number
-): { rewards: GachaReward[]; newPity: number } {
+  currentPity: number,
+  currentUrPity: number = 0,
+  featuredBanner?: RotatingBannerDef
+): { rewards: GachaReward[]; newPity: number; newUrPity: number } {
   const rewards: GachaReward[] = [];
   let pity = currentPity;
+  let urPity = currentUrPity;
   let hasSrOrHigher = false;
+  let gotUrInBatch = false;
 
   for (let i = 0; i < count; i++) {
     pity += 1;
+    urPity += 1;
     let rarity: Rarity;
 
-    if (pity >= 30) {
-      // Bảo hiểm 30 lượt chắc chắn SSR, có 10% cực hiếm đột phá thành UR cho cả 2 phái!
-      rarity = Math.random() < 0.1 ? 'UR' : 'SSR';
+    if (urPity >= 120 && !gotUrInBatch) {
+      // Bảo hiểm UR riêng ở mốc 120 lượt (chắc chắn ra UR của Banner hiện tại)
+      rarity = 'UR';
+      urPity = 0;
+      pity = 0;
+      gotUrInBatch = true;
+    } else if (pity >= 30) {
+      // Bảo hiểm 30 lượt chỉ chắc chắn ra SSR (tuyệt đối không nhảy thành UR)
+      rarity = 'SSR';
       pity = 0;
     } else if (count === 10 && i === 9 && !hasSrOrHigher) {
       const r10 = Math.random();
-      if (r10 < 0.01) {
-        rarity = 'UR';
-        pity = 0;
-      } else if (r10 < 0.12) {
+      if (r10 < 0.1) {
         rarity = 'SSR';
         pity = 0;
       } else {
@@ -1407,19 +1642,21 @@ export function rollBanner(
       }
     } else {
       const roll = Math.random();
-      if (roll < 0.005) {
-        // Tỉ lệ hiếm nhất toàn game: 0.5% ra Linh Thú / Cổ Trùng UR Chí Tôn!
+      if (!gotUrInBatch && roll < 0.0035) {
+        // Tỉ lệ UR cực hiếm 0.35% & giới hạn tối đa 1 UR trong cùng 1 lần quay 10!
         rarity = 'UR';
+        urPity = 0;
         pity = 0;
-      } else if (roll < 0.045) {
-        // 4% ra SSR
+        gotUrInBatch = true;
+      } else if (roll < 0.0435) {
+        // 4% ra SSR (75% ra SSR UP của banner)
         rarity = 'SSR';
         pity = 0;
-      } else if (roll < 0.245) {
+      } else if (roll < 0.2435) {
         // 20% ra SR
         rarity = 'SR';
       } else {
-        // 75.5% ra R
+        // 75.65% ra R
         rarity = 'R';
       }
     }
@@ -1466,11 +1703,11 @@ export function rollBanner(
       const res = pickRandom(resourceOptions);
       rewards.push({ id: crypto.randomUUID(), ...res });
     } else {
-      rewards.push(buildCompanionReward(faction, rarity));
+      rewards.push(buildCompanionReward(faction, rarity, featuredBanner));
     }
   }
 
-  return { rewards, newPity: pity };
+  return { rewards, newPity: pity, newUrPity: urPity };
 }
 
 export function rollGuaranteedSSR(faction: Faction): GachaReward {

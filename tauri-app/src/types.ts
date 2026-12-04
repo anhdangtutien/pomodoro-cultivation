@@ -178,6 +178,10 @@ export interface PlayerProfile {
   chess_puzzles_solved?: number;       // Số Trân Lung Tàn Cục đã phá giải
   chess_date?: string;                 // YYYY-MM-DD ngày tính Kỳ Duyên Lệnh
   chess_charges?: number;              // Số Kỳ Duyên Lệnh còn lại trong ngày (mặc định 3/ngày, +2 mỗi phiên 25p)
+  ur_pity?: number;                    // Bảo hiểm UR riêng (0..120)
+  arena_rival_wins?: Record<string, number>;      // Số lần thắng từng đối thủ Lôi Đài (chỉ tăng ELO của đối thủ vừa thắng)
+  arena_rival_cooldowns?: Record<string, number>; // Timestamp (ms) hết thời gian chờ 5p theo từng đối thủ Lôi Đài
+  chess_opponent_cooldowns?: Record<string, number>; // Timestamp (ms) hết thời gian chờ 5p theo từng kỳ thủ AI
 }
 
 export interface GachaReward {

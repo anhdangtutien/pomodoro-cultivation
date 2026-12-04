@@ -11,12 +11,13 @@ import {
 import { getUnitFiveElement } from '../data/combatSkills';
 import { formatPetRealm } from '../data/realmSystem';
 import { AnimatedUnitSprite } from './AnimatedUnitSprite';
-import { Sparkles, Clock, Utensils, AlertTriangle, UserX, Image as ImageIcon } from 'lucide-react';
+import { Sparkles, Clock, AlertTriangle, UserX, Image as ImageIcon } from 'lucide-react';
 
 interface SanctuaryHomeProps {
   profile: PlayerProfile;
   aiStatus: AiFocusStatus;
   onOpenModal: (modal: 'TuLuyen' | 'DongHanh' | 'Gacha') => void;
+  onInspectCompanion?: (id: string) => void;
   addToast: (msg: string) => void;
 }
 
@@ -24,6 +25,7 @@ export const SanctuaryHome: React.FC<SanctuaryHomeProps> = ({
   profile,
   aiStatus,
   onOpenModal,
+  onInspectCompanion,
   addToast,
 }) => {
   const [activeBubble, setActiveBubble] = useState<{ id: string; text: string } | null>(null);
@@ -139,7 +141,9 @@ export const SanctuaryHome: React.FC<SanctuaryHomeProps> = ({
                   const showBubble = activeBubble?.id === pet.id;
                   const ringClass = isAssist
                     ? 'ring-rose-400 shadow-[0_0_32px_rgba(244,63,94,0.55)]'
-                    : pet.rarity === 'SSR' || pet.rarity === 'UR'
+                    : pet.rarity === 'UR' || pet.rarity === 'LR'
+                    ? 'ring-rose-500 shadow-[0_0_38px_rgba(244,63,94,0.65)]'
+                    : pet.rarity === 'SSR'
                     ? 'ring-amber-400 shadow-[0_0_38px_rgba(251,191,36,0.6)]'
                     : pet.rarity === 'SR'
                     ? 'ring-purple-400 shadow-[0_0_30px_rgba(192,132,252,0.5)]'
@@ -163,11 +167,14 @@ export const SanctuaryHome: React.FC<SanctuaryHomeProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => handleInteract(pet.id, pet.name)}
+                        onClick={() => {
+                          handleInteract(pet.id, pet.name);
+                          onInspectCompanion?.(pet.id);
+                        }}
                         className={`relative cursor-pointer focus:outline-none transition-transform duration-300 group-hover:scale-105 ${
                           isHopping ? 'animate-pet-hop' : ''
                         }`}
-                        title="Bấm để vuốt ve linh thú!"
+                        title="Nhấn để xem chi tiết, cho ăn & tiến hóa!"
                       >
                         <div className={`p-1 rounded-3xl ring-2 ${ringClass}`}>
                           <AnimatedUnitSprite
@@ -260,9 +267,13 @@ export const SanctuaryHome: React.FC<SanctuaryHomeProps> = ({
                 const showBubble = activeBubble?.id === gu.id;
                 const ringClass = isAssist
                   ? 'ring-rose-400 shadow-[0_0_32px_rgba(244,63,94,0.55)]'
-                  : gu.rarity === 'SSR' || gu.rarity === 'UR'
+                  : gu.rarity === 'UR' || gu.rarity === 'LR'
+                  ? 'ring-rose-500 shadow-[0_0_38px_rgba(244,63,94,0.65)]'
+                  : gu.rarity === 'SSR'
                   ? 'ring-amber-400 shadow-[0_0_38px_rgba(251,191,36,0.6)]'
-                  : 'ring-purple-400 shadow-[0_0_30px_rgba(192,132,252,0.55)]';
+                  : gu.rarity === 'SR'
+                  ? 'ring-purple-400 shadow-[0_0_30px_rgba(192,132,252,0.55)]'
+                  : 'ring-cyan-400 shadow-[0_0_26px_rgba(34,211,238,0.45)]';
 
                 return (
                   <div
@@ -282,10 +293,14 @@ export const SanctuaryHome: React.FC<SanctuaryHomeProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => handleInteract(gu.id, gu.name)}
+                      onClick={() => {
+                        handleInteract(gu.id, gu.name);
+                        onInspectCompanion?.(gu.id);
+                      }}
                       className={`relative cursor-pointer focus:outline-none transition-transform duration-300 group-hover:scale-105 ${
                         isHopping ? 'animate-pet-hop' : ''
                       }`}
+                      title="Nhấn để xem chi tiết, cho ăn & tiến hóa!"
                     >
                       <div className={`p-1 rounded-3xl ring-2 ${ringClass}`}>
                         <AnimatedUnitSprite
@@ -370,14 +385,6 @@ export const SanctuaryHome: React.FC<SanctuaryHomeProps> = ({
           >
             <Clock className="w-4 h-4" />
             🧘 Bắt Đầu Bế Quan (Pomodoro)
-          </button>
-
-          <button
-            onClick={() => onOpenModal('DongHanh')}
-            className="px-5 py-2.5 rounded-full bg-black/75 hover:bg-black/90 border border-amber-500/45 text-amber-200 font-bold text-xs flex items-center gap-2 backdrop-blur-md transition transform hover:scale-105"
-          >
-            <Utensils className="w-3.5 h-3.5 text-emerald-400" />
-            {isNguThu ? 'Chăm Sóc & Nâng Cấp Pet' : 'Cho Cổ Ăn & Tiến Hóa'}
           </button>
 
           <button

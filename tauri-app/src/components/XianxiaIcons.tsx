@@ -390,6 +390,71 @@ export const KyDaoIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   </svg>
 );
 
+/** Luyện Vật Phẩm — Đan Lô Đạo Hỏa Luyện Bảo */
+export const LuyenDoIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 36 36" fill="none" className={className}>
+    <defs>
+      <radialGradient id="forgeFlame" cx="50%" cy="55%" r="55%">
+        <stop offset="0%" stopColor="#fef08a" />
+        <stop offset="45%" stopColor="#f97316" />
+        <stop offset="100%" stopColor="#991b1b" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="cauldronBody" x1="8" y1="12" x2="28" y2="30" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#fbbf24" />
+        <stop offset="50%" stopColor="#b45309" />
+        <stop offset="100%" stopColor="#451a03" />
+      </linearGradient>
+    </defs>
+    <circle cx="18" cy="14" r="12" fill="url(#forgeFlame)" />
+    {/* Chân lò */}
+    <path d="M12 27L10.5 32.5M24 27L25.5 32.5M18 28V32.5" stroke="#fbbf24" strokeWidth="2.1" strokeLinecap="round" />
+    {/* Thân đỉnh luyện đan */}
+    <ellipse cx="18" cy="21.5" rx="9.5" ry="7" fill="url(#cauldronBody)" stroke="#fde68a" strokeWidth="1.4" />
+    <ellipse cx="18" cy="15.5" rx="7.2" ry="2.2" fill="#78350f" stroke="#fcd34d" strokeWidth="1.2" />
+    {/* Tai lò */}
+    <path d="M8.5 18C6.5 17.5 6 20.5 8.5 21.5M27.5 18C29.5 17.5 30 20.5 27.5 21.5" stroke="#fbbf24" strokeWidth="1.5" strokeLinecap="round" />
+    {/* Ngọn Đạo Hỏa bay lên */}
+    <path
+      d="M18 5C20 8 22 10 20.5 13C19.8 14.3 18.8 15 18 15C16.7 15 15.6 13.8 15.8 11.8C16 9.5 17 8 18 5Z"
+      fill="#fef08a"
+      stroke="#f97316"
+      strokeWidth="0.9"
+    />
+  </svg>
+);
+
+/** Cửa Hàng — Tiên Bảo Các Đèn Lồng & Ngọc Bích */
+export const CuaHangIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 36 36" fill="none" className={className}>
+    <defs>
+      <linearGradient id="pavilionRoof" x1="4" y1="8" x2="32" y2="16" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#fbbf24" />
+        <stop offset="50%" stopColor="#f59e0b" />
+        <stop offset="100%" stopColor="#b45309" />
+      </linearGradient>
+      <radialGradient id="shopOrb" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#fef9c3" />
+        <stop offset="65%" stopColor="#f59e0b" />
+        <stop offset="100%" stopColor="#78350f" />
+      </radialGradient>
+    </defs>
+    {/* Mái Tiên Bảo Các */}
+    <path
+      d="M4 14.5C9 12.5 13.5 9.5 18 6C22.5 9.5 27 12.5 32 14.5L29 17.5H7L4 14.5Z"
+      fill="url(#pavilionRoof)"
+      stroke="#fef3c7"
+      strokeWidth="1.2"
+      strokeLinejoin="round"
+    />
+    {/* Trụ các & bệ */}
+    <path d="M9.5 17.5V28M26.5 17.5V28" stroke="#fcd34d" strokeWidth="2" strokeLinecap="round" />
+    <rect x="6.5" y="28" width="23" height="3.2" rx="1.2" fill="#92400e" stroke="#fde68a" strokeWidth="1" />
+    {/* Đồng tiền / bảo châu ở giữa */}
+    <circle cx="18" cy="22.8" r="5" fill="url(#shopOrb)" stroke="#fef08a" strokeWidth="1.3" />
+    <rect x="16.3" y="21.1" width="3.4" height="3.4" rx="0.5" fill="#78350f" stroke="#fde68a" strokeWidth="0.7" />
+  </svg>
+);
+
 export const CurrencyIcon: React.FC<{ faction: 'NguThu' | 'CoSu'; className?: string }> = ({
   faction,
   className = 'w-4 h-4',

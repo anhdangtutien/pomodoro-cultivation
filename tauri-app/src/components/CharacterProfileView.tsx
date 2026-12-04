@@ -3,10 +3,11 @@ import { CoTrung, Faction, LinhThu, PlayerProfile } from '../types';
 import {
   CHARACTER_AVATARS,
   getCharacterAvatar,
+  isCharacterAvatarUnlocked,
   getPetArt,
   getGuArt,
 } from '../utils/petAssets';
-import { Heart, Sword, Shield, Sparkles, Trophy, Flame, Clock, Award, Check, RotateCcw } from 'lucide-react';
+import { Heart, Sword, Shield, Sparkles, Trophy, Flame, Clock, Award, Check, RotateCcw, Lock, LogOut, Server } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import {
   TIEN_REALMS,
@@ -25,6 +26,7 @@ import {
   getNextAptitudeTier,
   getAptitudeUpgradeRequirement,
   createInitialStoryState,
+  computeAverageStoryAlignment,
 } from '../data/storyEngine';
 
 interface CharacterProfileViewProps {
@@ -33,6 +35,9 @@ interface CharacterProfileViewProps {
   realmDisplay: string;
   combatPower: number;
   addToast: (msg: string) => void;
+  currentServer?: string;
+  onSwitchServer?: () => void;
+  onLogout?: () => void;
 }
 
 export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
@@ -41,6 +46,9 @@ export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
   realmDisplay,
   combatPower,
   addToast,
+  currentServer,
+  onSwitchServer,
+  onLogout,
 }) => {
   const avatar = getCharacterAvatar(profile.faction, profile.avatar_id);
   const isNguThu = profile.faction === 'NguThu';
@@ -349,25 +357,43 @@ export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
             </div>
           </div>
 
-          {/* Avatar Switcher */}
+          {/* Avatar Switcher (8 Pháp Tướng — Mở dần theo Cốt Truyện) */}
           <div className="mt-4">
-            <p className="text-[11px] uppercase tracking-wider text-amber-300/80 font-semibold mb-2">
-              Đổi Pháp Tướng Chân Dung
-            </p>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-[11px] uppercase tracking-wider text-amber-300/80 font-semibold">
+                Đổi Pháp Tướng Chân Dung
+              </p>
+              <span className="text-[10px] text-slate-400">
+                Đã vượt: {profile.story?.chapters_completed || 0}/30 Ải
+              </span>
+            </div>
             <div className="grid grid-cols-4 gap-2">
               {CHARACTER_AVATARS.map((opt) => {
                 const selected = avatar.id === opt.id;
+                const unlocked = isCharacterAvatarUnlocked(
+                  opt,
+                  profile.story?.chapters_completed || 0,
+                  profile.avatar_id
+                );
                 return (
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => handleChangeAvatar(opt.id, opt.name)}
+                    onClick={() => {
+                      if (!unlocked) {
+                        addToast(`🔒 Pháp tướng [${opt.name}] mở khóa sau khi ${opt.unlockLabel}!`);
+                        return;
+                      }
+                      handleChangeAvatar(opt.id, opt.name);
+                    }}
                     className={`relative rounded-lg overflow-hidden aspect-square border-2 transition ${
                       selected
                         ? 'border-amber-400 shadow-lg shadow-amber-500/30 scale-105'
-                        : 'border-slate-800 hover:border-slate-600 opacity-75 hover:opacity-100'
+                        : unlocked
+                        ? 'border-slate-800 hover:border-slate-600 opacity-85 hover:opacity-100'
+                        : 'border-slate-900 opacity-45 cursor-not-allowed'
                     }`}
-                    title={opt.name}
+                    title={unlocked ? `${opt.name} — ${opt.title}` : `🔒 ${opt.name} (${opt.unlockLabel})`}
                   >
                     <img
                       src={opt.src}
@@ -380,11 +406,51 @@ export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
                         <Check className="w-3 h-3" />
                       </span>
                     )}
+                    {!unlocked && (
+                      <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center text-[9px] font-black text-amber-200 gap-0.5">
+                        <Lock className="w-3.5 h-3.5 text-amber-300" />
+                        <span>Ải {opt.unlockChapter}</span>
+                      </div>
+                    )}
                   </button>
                 );
               })}
             </div>
           </div>
+
+          {/* Cài Đặt Tài Khoản (Đổi Server & Đăng Xuất) */}
+          {(onSwitchServer || onLogout) && (
+            <div className="mt-4 pt-3.5 border-t border-amber-500/20 space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="uppercase tracking-wider text-slate-400 font-semibold">
+                  ⚙️ Cài Đặt Tài Khoản
+                </span>
+                {currentServer && (
+                  <span className="text-cyan-300 font-bold font-mono">{currentServer}</span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {onSwitchServer && (
+                  <button
+                    type="button"
+                    onClick={onSwitchServer}
+                    className="py-2 px-3 rounded-xl border border-cyan-500/40 bg-cyan-950/35 hover:bg-cyan-900/50 text-cyan-200 text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                  >
+                    <Server className="w-3.5 h-3.5" /> Đổi Server
+                  </button>
+                )}
+                {onLogout && (
+                  <button
+                    type="button"
+                    onClick={onLogout}
+                    className="py-2 px-3 rounded-xl border border-rose-500/40 bg-rose-950/35 hover:bg-rose-900/50 text-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                  >
+                    <LogOut className="w-3.5 h-3.5" /> Đăng Xuất
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -403,12 +469,26 @@ export const CharacterProfileView: React.FC<CharacterProfileViewProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="p-3 rounded-xl bg-black/40 border border-slate-800/90">
-              <span className="text-[10px] text-slate-400 uppercase block">Đạo Lộ Tu Hành</span>
-              <span className="text-sm font-bold text-white mt-0.5 block">
-                {isNguThu ? '✨ Chính Đạo • Tu Sĩ' : '🦗 Kỳ Đạo • Cổ Sư'}
-              </span>
-            </div>
+            {(() => {
+              const align = computeAverageStoryAlignment(profile.story);
+              return (
+                <div
+                  className="p-3 rounded-xl bg-black/40 border border-slate-800/90"
+                  title={`Trung bình cộng lựa chọn Cốt Truyện: Chính(+1)×${align.counts.chinh}, Kỳ(0)×${align.counts.ky}, Ma(-1)×${align.counts.ma} (TB: ${align.averageScore})`}
+                >
+                  <span className="text-[10px] text-slate-400 uppercase block">Đạo Lộ Tu Hành (TB Cốt Truyện)</span>
+                  <span className="text-sm font-bold text-white mt-0.5 block">
+                    {align.label}
+                  </span>
+                  <span className="text-[10px] text-slate-400 mt-0.5 block">
+                    {isNguThu ? 'Tu Sĩ' : 'Cổ Sư'}
+                    {align.totalChoices > 0
+                      ? ` • TB ${align.averageScore >= 0 ? '+' : ''}${align.averageScore} (${align.counts.chinh}☀️ / ${align.counts.ky}☯️ / ${align.counts.ma}🩸)`
+                      : ' • Hãy vượt ải để định hình Đạo Lộ'}
+                  </span>
+                </div>
+              );
+            })()}
             <div className="p-3 rounded-xl bg-black/40 border border-slate-800/90">
               <span className="text-[10px] text-slate-400 uppercase block">Tư Chất / Linh Căn</span>
               <span className={`text-xs font-bold mt-1 block ${curAptitude.colorClass}`}>

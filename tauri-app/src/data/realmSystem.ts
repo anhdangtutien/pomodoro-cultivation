@@ -7,6 +7,7 @@ export interface RealmInfo {
   essenceLabel: string;   // Chân Nguyên / Linh Lực flavor
   cpBonus: number;        // Identical CP bonus for both factions at same tier!
   maxSlots: number;       // Max active combat/sanctuary slots
+  assistUnlocked: boolean; // Whether Assist slot (Trận Vị Phụ Trợ) is unlocked
   isLegendary: boolean;
   isMaxRealm: boolean;
 }
@@ -91,8 +92,13 @@ export function getRealmInfo(profile: PlayerProfile): RealmInfo {
     ? tier.name
     : `${tier.name} ${subLabels[subStage]}`;
 
-  // Số slot xuất chiến cân bằng cho cả 2 phái: tối đa 4 slot ra sân (+ 1 Phụ Trận)
-  const maxSlots = majorIdx === 0 ? 2 : majorIdx === 1 ? 3 : 4;
+  // Giới hạn vị trận theo cảnh giới (cân bằng tuyệt đối giữa 2 phái):
+  // - Luyện Khí / Nhất Chuyển: 2 vị trận chính
+  // - Trúc Cơ / Nhị Chuyển (majorIdx >= 1): mở vị trận 3
+  // - Nguyên Anh / Tứ Chuyển (majorIdx >= 3): mở vị trận 4
+  // - Hóa Thần / Ngũ Chuyển (majorIdx >= 4): mở vị trận Phụ Trợ
+  const maxSlots = majorIdx >= 3 ? 4 : majorIdx >= 1 ? 3 : 2;
+  const assistUnlocked = majorIdx >= 4;
 
   return {
     majorTier: majorIdx + 1,
@@ -101,9 +107,26 @@ export function getRealmInfo(profile: PlayerProfile): RealmInfo {
     essenceLabel: tier.essence,
     cpBonus,
     maxSlots,
+    assistUnlocked,
     isLegendary,
     isMaxRealm,
   };
+}
+
+export function getSlotUnlockRequirement(
+  slot: number | 'assist',
+  faction: Faction
+): { requiredTier: number; label: string } {
+  if (slot === 'assist') {
+    return { requiredTier: 5, label: faction === 'NguThu' ? 'Hóa Thần Kỳ' : 'Ngũ Chuyển' };
+  }
+  if (slot === 3) {
+    return { requiredTier: 4, label: faction === 'NguThu' ? 'Nguyên Anh Kỳ' : 'Tứ Chuyển' };
+  }
+  if (slot === 2) {
+    return { requiredTier: 2, label: faction === 'NguThu' ? 'Trúc Cơ Kỳ' : 'Nhị Chuyển' };
+  }
+  return { requiredTier: 1, label: 'Mở sẵn' };
 }
 
 export function computeNextRealm(
@@ -212,6 +235,32 @@ export function getFactionBreakthroughArtifacts(faction: Faction): BreakthroughA
   return faction === 'NguThu' ? TIEN_BREAKTHROUGH_ARTIFACTS : CO_BREAKTHROUGH_ARTIFACTS;
 }
 
+export interface BreakthroughUpgradeRecipe {
+  from: BreakthroughArtifact;
+  to: BreakthroughArtifact;
+  sourceQty: number;
+  stoneCost: number;
+  catalystQty: number;
+}
+
+/** Công thức hợp luyện vật phẩm đột phá bậc thấp dư + Linh/Nguyên Thạch + vật phẩm tăng tư chất lên bậc kế tiếp */
+export function getBreakthroughUpgradeRecipes(faction: Faction): BreakthroughUpgradeRecipe[] {
+  const artifacts = getFactionBreakthroughArtifacts(faction);
+  const recipes: BreakthroughUpgradeRecipe[] = [];
+  for (let i = 0; i < artifacts.length - 1; i++) {
+    const from = artifacts[i];
+    const to = artifacts[i + 1];
+    recipes.push({
+      from,
+      to,
+      sourceQty: 2,
+      stoneCost: Math.max(80, Math.round((to.craftCost - from.craftCost) * 0.45)),
+      catalystQty: from.fromMajorTier <= 4 ? 1 : from.fromMajorTier <= 7 ? 2 : 3,
+    });
+  }
+  return recipes;
+}
+
 export function getOwnedBreakthroughItemCount(profile: PlayerProfile, itemId: string): number {
   if (itemId === 'truc_co_dan') return profile.inventory.truc_co_dan || 0;
   if (itemId === 'kim_dan_dan') return profile.inventory.kim_dan_dan || 0;
@@ -259,15 +308,15 @@ export interface BreakthroughOddsInfo {
 }
 
 const MAJOR_ODDS_TABLE: Record<number, BreakthroughOddsInfo> = {
-  1: { minRequired: 1, baseChancePct: 80, bonusPerExtraPct: 20, maxChancePct: 100 }, // Luyện Khí -> Trúc Cơ / Nhị Chuyển
-  2: { minRequired: 2, baseChancePct: 60, bonusPerExtraPct: 15, maxChancePct: 100 }, // Trúc Cơ -> Kim Đan / Tam Chuyển
-  3: { minRequired: 5, baseChancePct: 20, bonusPerExtraPct: 4, maxChancePct: 100 },  // Kim Đan -> Nguyên Anh / Tứ Chuyển
-  4: { minRequired: 5, baseChancePct: 20, bonusPerExtraPct: 4, maxChancePct: 100 },  // Nguyên Anh -> Hóa Thần / Ngũ Chuyển
-  5: { minRequired: 6, baseChancePct: 18, bonusPerExtraPct: 3.5, maxChancePct: 100 },// Hóa Thần -> Luyện Hư / Lục Chuyển
-  6: { minRequired: 7, baseChancePct: 15, bonusPerExtraPct: 3, maxChancePct: 100 },  // Luyện Hư -> Hợp Thể / Thất Chuyển
-  7: { minRequired: 8, baseChancePct: 12, bonusPerExtraPct: 2.5, maxChancePct: 100 },// Hợp Thể -> Đại Thừa / Bát Chuyển
-  8: { minRequired: 10, baseChancePct: 10, bonusPerExtraPct: 2, maxChancePct: 100 }, // Đại Thừa -> Độ Kiếp / Cửu Chuyển
-  9: { minRequired: 12, baseChancePct: 8, bonusPerExtraPct: 1.8, maxChancePct: 100 },// Độ Kiếp -> Tiên Đế / Thập Chuyển
+  1: { minRequired: 1, baseChancePct: 85, bonusPerExtraPct: 15, maxChancePct: 100 }, // Luyện Khí -> Trúc Cơ / Nhị Chuyển
+  2: { minRequired: 2, baseChancePct: 68, bonusPerExtraPct: 16, maxChancePct: 100 }, // Trúc Cơ -> Kim Đan / Tam Chuyển
+  3: { minRequired: 4, baseChancePct: 32, bonusPerExtraPct: 6, maxChancePct: 100 },  // Kim Đan -> Nguyên Anh / Tứ Chuyển
+  4: { minRequired: 4, baseChancePct: 30, bonusPerExtraPct: 6, maxChancePct: 100 },  // Nguyên Anh -> Hóa Thần / Ngũ Chuyển
+  5: { minRequired: 5, baseChancePct: 28, bonusPerExtraPct: 5, maxChancePct: 100 },  // Hóa Thần -> Luyện Hư / Lục Chuyển
+  6: { minRequired: 6, baseChancePct: 25, bonusPerExtraPct: 4.5, maxChancePct: 100 },// Luyện Hư -> Hợp Thể / Thất Chuyển
+  7: { minRequired: 7, baseChancePct: 22, bonusPerExtraPct: 4, maxChancePct: 100 },  // Hợp Thể -> Đại Thừa / Bát Chuyển
+  8: { minRequired: 8, baseChancePct: 18, bonusPerExtraPct: 3.5, maxChancePct: 100 },// Đại Thừa -> Độ Kiếp / Cửu Chuyển
+  9: { minRequired: 10, baseChancePct: 15, bonusPerExtraPct: 3, maxChancePct: 100 }, // Độ Kiếp -> Tiên Đế / Thập Chuyển
 };
 
 export function getMajorBreakthroughOdds(fromMajorTier: number): BreakthroughOddsInfo {
@@ -458,6 +507,10 @@ export function addChessCharges(
     chess_charges: cur + Math.max(0, amount),
   };
 }
+
+// Vật phẩm đặc biệt bỏ qua thời gian chờ 5 phút Lôi Đài
+export const ARENA_SKIP_ITEM_ID = 'khieu_chien_lenh';
+export const ARENA_SKIP_ITEM_COST = 80;
 
 // =========================================================================
 // NGHỊCH CHUYỂN THỜI KHÔNG (QUAY LẠI TỪ ĐẦU • MANG THEO 1 CỔ/LINH THÚ ĐẶC BIỆT)

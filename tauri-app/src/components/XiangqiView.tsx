@@ -30,7 +30,13 @@ import {
   XIANXIA_SKILLS,
   XianxiaSkillId,
 } from '../data/xiangqiEngine';
-import { consumeChessCharge, getTodayChessCharges } from '../data/realmSystem';
+import {
+  ARENA_SKIP_ITEM_ID,
+  consumeChessCharge,
+  getOwnedBreakthroughItemCount,
+  getTodayChessCharges,
+  modifyBreakthroughItem,
+} from '../data/realmSystem';
 import { createInitialStoryState } from '../data/storyEngine';
 import { PlayerProfile } from '../types';
 import { KyDaoIcon } from './XianxiaIcons';
@@ -162,8 +168,22 @@ export const XiangqiView: React.FC<XiangqiViewProps> = ({ profile, setProfile, a
   });
   const [captureFx, setCaptureFx] = useState<CaptureEffectState | null>(null);
   const [boardShake, setBoardShake] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const captureTimerRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
+
+  const CHESS_COOLDOWN_MS = 5 * 60 * 1000;
+  const formatCooldownMs = (ms: number) => {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -290,8 +310,9 @@ export const XiangqiView: React.FC<XiangqiViewProps> = ({ profile, setProfile, a
     if (finished.kind === 'ai') {
       const opp = AI_OPPONENTS.find((o) => o.id === finished.difficulty) || AI_OPPONENTS[0];
       if (finished.status === 'won') {
-        const modeBonus = finished.mode === 'xianxia' ? 4 : 0;
+        const modeBonus = finished.mode === 'xianxia' ? 8 : 0;
         const gainDaoY = opp.winRewardDaoY + modeBonus;
+        const nextCdUntil = Date.now() + CHESS_COOLDOWN_MS;
         confetti({ particleCount: 95, spread: 75, origin: { y: 0.55 } });
         setProfile((prev) => {
           const curStory = prev.story || createInitialStoryState();
@@ -300,6 +321,10 @@ export const XiangqiView: React.FC<XiangqiViewProps> = ({ profile, setProfile, a
             dao_y_points: (prev.dao_y_points || 0) + gainDaoY,
             total_dao_y_earned: (prev.total_dao_y_earned || 0) + gainDaoY,
             chess_wins: (prev.chess_wins || 0) + 1,
+            chess_opponent_cooldowns: {
+              ...(prev.chess_opponent_cooldowns || {}),
+              [finished.difficulty]: nextCdUntil,
+            },
             story: {
               ...curStory,
               dao_tam: curStory.dao_tam + 3,
@@ -311,7 +336,7 @@ export const XiangqiView: React.FC<XiangqiViewProps> = ({ profile, setProfile, a
         addToast(
           `🏆 Thắng ${opp.name} (${finished.mode === 'xianxia' ? 'Cờ Tu Tiên' : 'Cờ Thường'})! +${gainDaoY} Đạo Ý, -${opp.winMaTinhPurify} Ma Tính & +3 Đạo Tâm!`
         );
-      } else if (finished.status === 'lost' && finished.redMoveCount >= 6) {
+      } else if (finished.status === 'lost' && finished.redMoveCount >= 4) {
         const consolation = opp.loseConsolationDaoY;
         setProfile((prev) => ({
           ...prev,
@@ -528,7 +553,33 @@ export const XiangqiView: React.FC<XiangqiViewProps> = ({ profile, setProfile, a
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match?.turn, match?.status, match?.redMoveCount]);
 
+  const handleSkipChessCooldown = (diffId: AiDifficulty) => {
+    const ownedSkip = getOwnedBreakthroughItemCount(profile, ARENA_SKIP_ITEM_ID);
+    if (ownedSkip < 1) {
+      addToast('⚠️ Cần 1 Khiêu Chiến Lệnh (mua ở Cửa Hàng hoặc nhận khi xong Pomodoro 25p)!');
+      return;
+    }
+    setProfile((prev) => {
+      const consumed = modifyBreakthroughItem(prev, ARENA_SKIP_ITEM_ID, -1);
+      return {
+        ...consumed,
+        chess_opponent_cooldowns: {
+          ...(consumed.chess_opponent_cooldowns || {}),
+          [diffId]: 0,
+        },
+      };
+    });
+    addToast('⚡ Đã dùng 1 Khiêu Chiến Lệnh — có thể tái đấu ngay!');
+  };
+
   const handleStartAiMatch = () => {
+    const cdUntil = profile.chess_opponent_cooldowns?.[selectedDifficulty] || 0;
+    if (cdUntil > Date.now()) {
+      addToast(
+        `⏳ Đang hồi chiêu đối thủ này (${formatCooldownMs(cdUntil - Date.now())})! Dùng 1 Khiêu Chiến Lệnh để bỏ qua thời gian chờ.`
+      );
+      return;
+    }
     const consumed = consumeChessCharge(profile);
     if (!consumed) {
       addToast(
@@ -848,7 +899,7 @@ export const XiangqiView: React.FC<XiangqiViewProps> = ({ profile, setProfile, a
       ...match,
       status: 'lost',
       statusText:
-        match.redMoveCount >= 6
+        match.redMoveCount >= 4
           ? '🏳️ Đạo Hữu đã nhận thua — giữ tâm bình thản cho ván sau.'
           : '🏳️ Đã thoát ván đấu.',
       logs: ['🏳️ Đạo Hữu chủ động thu binh nhận thua.', ...match.logs].slice(0, 12),
@@ -1669,7 +1720,7 @@ export const XiangqiView: React.FC<XiangqiViewProps> = ({ profile, setProfile, a
                   )}
                 </div>
                 <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
-                  Cả <strong>bạn và AI đều tích Linh Khí (0–100)</strong> và dùng chung 3 Thần Thông (Khiên / Băng / Đổi Chỗ, tối đa 2 lần/ván). Tuyệt đối công bằng! (+4 Đạo Ý thưởng thêm khi thắng).
+                  Cả <strong>bạn và AI đều tích Linh Khí (0–100)</strong> và dùng chung 3 Thần Thông (Khiên / Băng / Đổi Chỗ, tối đa 2 lần/ván). Tuyệt đối công bằng! (+8 Đạo Ý thưởng thêm khi thắng).
                 </p>
               </button>
             </div>
@@ -1681,7 +1732,10 @@ export const XiangqiView: React.FC<XiangqiViewProps> = ({ profile, setProfile, a
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {AI_OPPONENTS.map((opp) => {
                 const active = selectedDifficulty === opp.id;
-                const bonus = selectedMode === 'xianxia' ? 4 : 0;
+                const bonus = selectedMode === 'xianxia' ? 8 : 0;
+                const cdUntil = profile.chess_opponent_cooldowns?.[opp.id] || 0;
+                const cdLeft = Math.max(0, cdUntil - nowMs);
+                const onCooldown = cdLeft > 0;
                 return (
                   <button
                     key={opp.id}
@@ -1694,23 +1748,55 @@ export const XiangqiView: React.FC<XiangqiViewProps> = ({ profile, setProfile, a
                     }`}
                   >
                     <div>
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-3xl">{opp.avatar}</span>
-                        <div>
-                          <div className="text-sm font-black text-amber-100">{opp.name}</div>
-                          <div className="text-[10px] text-cyan-300">{opp.realmLabel}</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-3xl">{opp.avatar}</span>
+                          <div>
+                            <div className="text-sm font-black text-amber-100">{opp.name}</div>
+                            <div className="text-[10px] text-cyan-300">{opp.realmLabel}</div>
+                          </div>
                         </div>
+                        {onCooldown && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-950/85 border border-amber-400/50 text-[10px] font-mono font-black text-amber-300 shrink-0">
+                            ⏳ {formatCooldownMs(cdLeft)}
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] text-slate-300 mt-2.5 leading-relaxed">
                         {opp.description}
                       </p>
                     </div>
 
-                    <div className="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between text-[11px]">
-                      <span className="text-amber-300 font-bold">
-                        Thắng: +{opp.winRewardDaoY + bonus} Đạo Ý
-                      </span>
-                      <span className="text-emerald-300">-{opp.winMaTinhPurify} Ma Tính</span>
+                    <div className="mt-3 pt-2.5 border-t border-slate-800 space-y-1.5 text-[11px]">
+                      <div className="flex items-center justify-between">
+                        <span className="text-amber-300 font-bold">
+                          Thắng: +{opp.winRewardDaoY + bonus} Đạo Ý
+                        </span>
+                        <span className="text-emerald-300">-{opp.winMaTinhPurify} Ma Tính</span>
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-slate-400">
+                        <span>Thua (≥4 nước): <strong className="text-cyan-300">+{opp.loseConsolationDaoY} Đạo Ý</strong></span>
+                        {onCooldown && (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSkipChessCooldown(opp.id);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleSkipChessCooldown(opp.id);
+                              }
+                            }}
+                            className="px-2 py-0.5 rounded-lg bg-rose-500/25 hover:bg-rose-500/45 border border-rose-400/55 text-rose-100 font-bold cursor-pointer transition"
+                          >
+                            ⚡ Bỏ Chờ (1 Lệnh)
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </button>
                 );
@@ -1719,25 +1805,45 @@ export const XiangqiView: React.FC<XiangqiViewProps> = ({ profile, setProfile, a
           </div>
 
           {/* Nút Khai Cuộc */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-black/50 p-4">
-            <div className="text-xs text-slate-300">
-              <div>
-                🎫 Cần <strong>1 Kỳ Duyên Lệnh</strong> để khai cuộc (Hiện có:{' '}
-                <strong className="text-cyan-300">{chessCharges}</strong>).
+          {(() => {
+            const selCdUntil = profile.chess_opponent_cooldowns?.[selectedDifficulty] || 0;
+            const selCdLeft = Math.max(0, selCdUntil - nowMs);
+            const selOnCd = selCdLeft > 0;
+            const skipTokens = getOwnedBreakthroughItemCount(profile, ARENA_SKIP_ITEM_ID);
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-black/50 p-4">
+                <div className="text-xs text-slate-300">
+                  <div>
+                    🎫 Cần <strong>1 Kỳ Duyên Lệnh</strong> để khai cuộc (Hiện có:{' '}
+                    <strong className="text-cyan-300">{chessCharges}</strong> • Khiêu Chiến Lệnh:{' '}
+                    <strong className="text-rose-300">{skipTokens}</strong>).
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">
+                    Mỗi ngày hồi 3 Lệnh miễn phí • Hoàn thành Pomodoro 25p nhận +2 Kỳ Duyên Lệnh &amp; Khiêu Chiến Lệnh!
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {selOnCd && (
+                    <button
+                      type="button"
+                      onClick={() => handleSkipChessCooldown(selectedDifficulty)}
+                      className="px-4 py-2.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/60 text-rose-100 font-black text-xs transition"
+                    >
+                      ⚡ Bỏ Chờ (1 Khiêu Chiến Lệnh)
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={chessCharges <= 0 || selOnCd}
+                    onClick={handleStartAiMatch}
+                    className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 disabled:opacity-40 text-slate-950 font-black text-sm shadow-lg hover:brightness-110 transition"
+                  >
+                    {selOnCd ? `⏳ Đợi ${formatCooldownMs(selCdLeft)}` : '♟️ Khai Cuộc Ngay (1 Lệnh)'}
+                  </button>
+                </div>
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                Mỗi ngày hồi 3 Lệnh miễn phí • Hoàn thành mỗi phiên Pomodoro 25 phút nhận thêm +2 Lệnh!
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={chessCharges <= 0}
-              onClick={handleStartAiMatch}
-              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 disabled:opacity-40 text-slate-950 font-black text-sm shadow-lg hover:brightness-110 transition"
-            >
-              ♟️ Khai Cuộc Ngay (1 Lệnh)
-            </button>
-          </div>
+            );
+          })()}
         </div>
       )}
 

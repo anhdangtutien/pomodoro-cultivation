@@ -1,13 +1,21 @@
-import React, { useState } from 'react';
-import { GachaReward, PlayerProfile } from '../types';
-import { rollBanner, PET_POOL, GU_POOL } from '../data/gachaPool';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { GachaReward, PlayerProfile, Rarity } from '../types';
+import {
+  rollBanner,
+  PET_POOL,
+  GU_POOL,
+  getActiveBannerSchedule,
+  getBannerDropRates,
+} from '../data/gachaPool';
 import { getPetArt, getGuArt } from '../utils/petAssets';
 import { getUnitSkillKit, getUnitVfxTheme, getUnitFiveElement } from '../data/combatSkills';
 import { AnimatedUnitSprite } from './AnimatedUnitSprite';
 import { BattleVfxCanvas, VfxBurstEvent, resolveUnitVfxStyle } from './BattleVfxCanvas';
 import { sfx } from '../utils/soundEngine';
 import { CurrencyIcon } from './XianxiaIcons';
-import { Sparkles, Star, Eye, Zap, Swords } from 'lucide-react';
+import { getRealmInfo } from '../data/realmSystem';
+import { Sparkles, Star, Eye, Zap, Swords, Clock, List, X } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 interface GachaViewProps {
@@ -27,8 +35,25 @@ export const GachaView: React.FC<GachaViewProps> = ({
 }) => {
   const [isRolling, setIsRolling] = useState(false);
   const [lastResults, setLastResults] = useState<GachaReward[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [showRateModal, setShowRateModal] = useState(false);
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
 
   const isNguThu = profile.faction === 'NguThu';
+  const schedule = getActiveBannerSchedule(profile.faction, nowMs);
+  const activeBanner = schedule.activeBanner;
+  const urPity = profile.ur_pity || 0;
+  const formatHms = (ms: number) => {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  };
   const ssrShowcase = isNguThu
     ? PET_POOL.filter((p) => p.rarity === 'UR' || p.rarity === 'SSR').map((p) => ({
         name: p.name,
@@ -126,18 +151,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
     addToast(`🎟️ Đã mua thành công +${qty} Vé Triệu Hồi (-${cost} ${currencyLabel})!`);
   };
 
-  const getMaxSlots = (): number => {
-    if (isNguThu) {
-      const r = JSON.stringify(profile.nguthu_realm);
-      if (r.includes('LuyenKhi')) return 1;
-      if (r.includes('TrucCo')) return 2;
-      return 3;
-    } else {
-      const r = JSON.stringify(profile.cosu_realm);
-      if (r.includes('NhatChuyen')) return 2;
-      return 3;
-    }
-  };
+  const getMaxSlots = (): number => getRealmInfo(profile).maxSlots;
 
   const handleRoll = (count: 1 | 10) => {
     const useTickets = freeTickets >= count;
@@ -152,7 +166,13 @@ export const GachaView: React.FC<GachaViewProps> = ({
     setLastResults([]);
 
     setTimeout(() => {
-      const { rewards, newPity } = rollBanner(profile.faction, count, pity);
+      const { rewards, newPity, newUrPity } = rollBanner(
+        profile.faction,
+        count,
+        pity,
+        urPity,
+        activeBanner
+      );
       setPity(newPity);
       setLastResults(rewards);
       setIsRolling(false);
@@ -167,20 +187,20 @@ export const GachaView: React.FC<GachaViewProps> = ({
           origin: { y: 0.4 },
           colors: ['#ef4444', '#dc2626', '#fbbf24', '#ffffff', '#f472b6'],
         });
-        addToast('🔥🔴 THIÊN ĐỊA BIẾN SẮC! Chúc mừng đạo hữu triệu hồi được CỔ TRÙNG CHÍ TÔN UR (Tỉ lệ siêu hiếm 0.8%)!');
+        addToast(`🔥🔴 THIÊN ĐỊA BIẾN SẮC! Triệu hồi thành công ${activeBanner.urName} (UR 0.35%)!`);
       } else if (hasSSR) {
         confetti({ particleCount: 200, spread: 100, origin: { y: 0.45 } });
-        addToast('🌟 KINH THIÊN ĐỘNG ĐỊA! Chúc mừng đạo hữu triệu hồi được phẩm chất SSR!');
+        addToast('🌟 KINH THIÊN ĐỘNG ĐỊA! Triệu hồi thành công phẩm chất SSR!');
       } else {
         confetti({ particleCount: 50, spread: 60, origin: { y: 0.55 } });
         addToast(
           useTickets
-            ? `🎟️ Đã dùng ${count} Vé Quay Miễn Phí triệu hồi x${count}! Vật phẩm đã vào kho.`
-            : `🎲 Hoàn tất triệu hồi x${count}! Vật phẩm đã được chuyển vào kho.`
+            ? `🎟️ Đã dùng ${count} Vé Quay x${count}!`
+            : `🎲 Hoàn tất triệu hồi x${count}!`
         );
       }
 
-      // Cập nhật profile: trừ vé miễn phí hoặc tiền & thêm phần thưởng
+      // Cập nhật profile: trừ vé miễn phí hoặc tiền & thêm phần thưởng + lưu UR pity
       setProfile((prev) => {
         const inv = { ...prev.inventory };
         let nextTickets = prev.free_gacha_tickets || 0;
@@ -222,6 +242,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
         return {
           ...prev,
+          ur_pity: newUrPity,
           free_gacha_tickets: nextTickets,
           inventory: inv,
           active_pets: activePets,
@@ -234,130 +255,313 @@ export const GachaView: React.FC<GachaViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Main Gacha Banner */}
-      <div
-        className={`rounded-2xl border p-6 relative overflow-hidden ${
-          isNguThu
-            ? 'border-amber-500/30 bg-gradient-to-br from-[#131d19] via-[#0c1614] to-[#1a1509]'
-            : 'border-purple-500/30 bg-gradient-to-br from-[#190e24] via-[#0e0916] to-[#1f120b]'
-        }`}
-      >
-        <div className="absolute -right-16 -top-16 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
-          <div className="space-y-1.5">
-            <span className="text-[10px] uppercase tracking-widest font-bold text-amber-400 bg-amber-950/70 border border-amber-800/70 px-2.5 py-0.5 rounded-full">
-              Tụ Bảo Bồn • Triệu Hồi Tiên Duyên
-            </span>
-            <h2 className="text-xl font-extrabold text-white flex items-center gap-2">
-              {isNguThu ? '🐉 Vạn Thú Cổ Trận (Banner Linh Thú)' : '🦗 Vạn Cổ Bí Quật (Banner Cổ Trùng)'}
-            </h2>
-            <p className="text-xs text-slate-300 max-w-xl">
-              {isNguThu
-                ? `Bể Triệu Hồi gồm ${PET_POOL.length} Linh Thú (3 UR Chí Tôn • 6 SSR • 8 SR • 12 R): Thái Cổ Tổ Long, Bất Tử Phượng Hoàng, Hỗn Độn Bạch Trạch, Chu Tước, Thanh Long...`
-                : `Bể Triệu Hồi gồm ${GU_POOL.length} Cổ Trùng (3 UR Chí Tôn • 6 SSR • 8 SR • 12 R): Túc Mệnh Tiên Cổ, Hỗn Độn Đế Hoàng Cổ, Vĩnh Hằng Luân Hồi Cổ, Xuân Thu Thiền...`}
-            </p>
-          </div>
-
-          {/* Currency & Pity */}
-          <div className="flex flex-col items-end gap-2">
-            <div className="flex items-center gap-2">
-              <div className="px-3 py-1.5 rounded-xl bg-amber-950/60 border border-amber-400/45 flex items-center gap-1.5 text-xs">
-                <span>🎟️</span>
-                <span className="text-amber-200">Vé Quay:</span>
-                <span className="font-mono font-black text-amber-300 text-sm">{freeTickets}</span>
+    <div className="space-y-5">
+      {/* 3 BANNER UR XOAY VÒNG MỖI 24 TIẾNG */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+        {schedule.banners.map((bn, idx) => {
+          const isActive = idx === schedule.activeIndex;
+          const urArt = isNguThu ? getPetArt(bn.urName) : getGuArt(bn.urName);
+          return (
+            <div
+              key={bn.id}
+              className={`rounded-2xl border p-3 flex items-center gap-3 transition ${
+                isActive
+                  ? `bg-gradient-to-br ${bn.accentClass} shadow-[0_0_22px_rgba(244,63,94,0.25)]`
+                  : 'border-slate-800 bg-black/45 opacity-60'
+              }`}
+            >
+              <div
+                className={`w-12 h-12 rounded-xl overflow-hidden border-2 shrink-0 ${
+                  isActive ? 'border-rose-400' : 'border-slate-700'
+                }`}
+              >
+                <img
+                  src={urArt.src}
+                  alt={bn.urName}
+                  className="w-full h-full object-cover"
+                  style={{ filter: urArt.filter }}
+                />
               </div>
-              <div className="px-3.5 py-1.5 rounded-xl bg-black/50 border border-slate-800 flex items-center gap-2 text-xs">
-                <CurrencyIcon faction={profile.faction} className="w-4 h-4 shrink-0" />
-                <span className="text-slate-400">{currencyLabel}:</span>
-                <span className="font-mono font-bold text-white text-sm">{currency}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-black text-white truncate">{bn.title}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${
+                      isActive ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {isActive ? '🔥 ĐANG MỞ' : '⏳ Chờ xoay'}
+                  </span>
+                </div>
+                <div className="text-[11px] font-bold text-rose-300 truncate mt-0.5">UR: {bn.urName}</div>
+                <div className="text-[10px] text-amber-200/85 truncate">
+                  SSR: {bn.ssrNames.join(' • ')}
+                </div>
+                <div className="text-[9px] text-purple-300/85 truncate">
+                  SR UP: {bn.srNames.join(' • ')}
+                </div>
               </div>
             </div>
-            <div className="text-[11px] text-amber-300 font-medium">
-              Bảo hiểm SSR (Pity): <span className="font-mono font-bold">{pity} / 30</span> lượt
-            </div>
-          </div>
-        </div>
-
-        {/* Pity Bar */}
-        <div className="mt-4 w-full h-1.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
-          <div
-            className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-300"
-            style={{ width: `${Math.min(100, (pity / 30) * 100)}%` }}
-          />
-        </div>
-
-        {/* Roll Buttons */}
-        <div className="mt-6 flex flex-wrap items-center gap-3 relative z-10">
-          <button
-            onClick={() => handleRoll(1)}
-            disabled={isRolling}
-            className="px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs flex items-center gap-2 transition disabled:opacity-50"
-          >
-            <Sparkles className="w-4 h-4 text-cyan-400" />
-            <span>
-              {isRolling
-                ? 'Đang Triệu Hồi...'
-                : freeTickets >= 1
-                ? '🎟️ Quay 1 Lần (Dùng 1 Vé Miễn Phí)'
-                : `Quay 1 Lần (100 ${currencyLabel})`}
-            </span>
-          </button>
-
-          <button
-            onClick={() => handleRoll(10)}
-            disabled={isRolling}
-            className="px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-slate-950 font-extrabold text-xs flex items-center gap-2 shadow-lg shadow-amber-500/20 transition disabled:opacity-50"
-          >
-            <Star className="w-4 h-4 fill-slate-950" />
-            <span>
-              {isRolling
-                ? 'Đang Triệu Hồi...'
-                : freeTickets >= 10
-                ? '🎟️ Quay 10 Lần (Dùng 10 Vé Miễn Phí • Bảo Đảm SR+)'
-                : `Quay 10 Lần (900 ${currencyLabel} • Bảo Đảm SR+)`}
-            </span>
-          </button>
-
-          <span className="text-[11px] text-slate-400 ml-auto">
-            Tỉ lệ: UR 0.5% (Siêu Hiếm) • SSR 4% • SR 20% • R 75.5%
-          </span>
-        </div>
-
-        {/* Đổi Linh Thạch / Nguyên Thạch lấy Vé Triệu Hồi */}
-        <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 relative z-10">
-          <span className="text-[11px] font-bold text-amber-200 flex items-center gap-1.5">
-            🎟️ Đổi {currencyLabel} lấy Vé Triệu Hồi:
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleBuyTickets(1, 100)}
-              disabled={isRolling || currency < 100}
-              className="px-3 py-1.5 rounded-lg bg-black/55 hover:bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-bold disabled:opacity-40 transition"
-            >
-              Mua 1 Vé (100 {currencyLabel})
-            </button>
-            <button
-              type="button"
-              onClick={() => handleBuyTickets(5, 475)}
-              disabled={isRolling || currency < 475}
-              className="px-3 py-1.5 rounded-lg bg-black/55 hover:bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-bold disabled:opacity-40 transition"
-            >
-              Mua 5 Vé (475 {currencyLabel})
-            </button>
-            <button
-              type="button"
-              onClick={() => handleBuyTickets(10, 900)}
-              disabled={isRolling || currency < 900}
-              className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/60 text-amber-100 text-[11px] font-extrabold disabled:opacity-40 transition"
-            >
-              Mua 10 Vé (900 {currencyLabel} • -10%)
-            </button>
-          </div>
-        </div>
+          );
+        })}
       </div>
+
+      {/* Main Gacha Banner (Hero UR Artwork + SSR/SR Rate-Up Showcase) */}
+      {(() => {
+        const heroUrArt = isNguThu ? getPetArt(activeBanner.urName) : getGuArt(activeBanner.urName);
+        const heroUrPoolEntry = isNguThu
+          ? PET_POOL.find((p) => p.name === activeBanner.urName)
+          : GU_POOL.find((g) => g.name === activeBanner.urName);
+        return (
+          <div
+            className={`rounded-2xl border p-4 sm:p-5 relative overflow-hidden bg-gradient-to-br ${activeBanner.accentClass}`}
+          >
+            <div className="absolute -right-16 -top-16 w-72 h-72 bg-rose-500/15 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -left-12 -bottom-16 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+
+            <div className="flex flex-col md:flex-row gap-5 items-stretch relative z-10">
+              {/* CỘT TRÁI: ẢNH LỚN UR CHÍ TÔN */}
+              <button
+                type="button"
+                onClick={() => {
+                  const foundIdx = ssrShowcase.findIndex((u) => u.name === activeBanner.urName);
+                  if (foundIdx >= 0) {
+                    setPreviewIdx(foundIdx);
+                    setShowPreviewStage(true);
+                  }
+                }}
+                title="Nhấn để xem thử hiệu ứng chiêu thức UR này bên dưới"
+                className="group relative w-full md:w-64 aspect-square md:aspect-auto md:min-h-[260px] rounded-2xl overflow-hidden border-2 border-rose-400/75 bg-black shadow-[0_0_32px_rgba(244,63,94,0.35)] shrink-0 text-left transition hover:scale-[1.01]"
+              >
+                <img
+                  src={heroUrArt.src}
+                  alt={activeBanner.urName}
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  style={heroUrArt.filter ? { filter: heroUrArt.filter } : undefined}
+                />
+                <div className="absolute inset-x-0 top-0 p-2.5 flex items-center justify-between gap-1 bg-gradient-to-b from-black/85 to-transparent">
+                  <span className="px-2 py-0.5 rounded-full badge-ur-crimson text-[10px] font-black shadow">
+                    UR CHÍ TÔN • RATE UP
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-black/75 border border-rose-400/50 text-[9px] font-bold text-rose-200">
+                    0.25%
+                  </span>
+                </div>
+                <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/95 via-black/75 to-transparent space-y-0.5">
+                  <div className="text-base font-black text-amber-100 leading-tight drop-shadow">
+                    {activeBanner.urName}
+                  </div>
+                  {heroUrPoolEntry && (
+                    <div className="text-[10px] text-rose-200/95 line-clamp-2">
+                      ⚡ {heroUrPoolEntry.skill_name} — {heroUrPoolEntry.skill_description}
+                    </div>
+                  )}
+                </div>
+              </button>
+
+              {/* CỘT PHẢI: THÔNG TIN BANNER + SSR/SR RATE UP + NÚT QUAY */}
+              <div className="flex-1 flex flex-col justify-between gap-3.5 min-w-0">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[10px] uppercase tracking-widest font-bold text-amber-300 bg-black/60 border border-amber-500/45 px-2.5 py-0.5 rounded-full">
+                        Banner Xoay Vòng 24h
+                      </span>
+                      <span className="text-[11px] font-mono text-cyan-200 bg-black/60 border border-cyan-500/35 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                        <Clock className="w-3 h-3" /> Đổi Banner sau: {formatHms(schedule.msUntilNextRotation)}
+                      </span>
+                    </div>
+                    <h2 className="text-xl font-extrabold text-white leading-tight">
+                      {activeBanner.title} — <span className="text-rose-300">{activeBanner.urName}</span>
+                    </h2>
+                  </div>
+
+                  {/* Currency & Pity */}
+                  <div className="flex flex-col items-end gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className="px-2.5 py-1 rounded-xl bg-amber-950/65 border border-amber-400/45 flex items-center gap-1.5 text-xs">
+                        <span>🎟️</span>
+                        <span className="text-amber-200">Vé:</span>
+                        <span className="font-mono font-black text-amber-300 text-sm">{freeTickets}</span>
+                      </div>
+                      <div className="px-3 py-1 rounded-xl bg-black/55 border border-slate-700 flex items-center gap-1.5 text-xs">
+                        <CurrencyIcon faction={profile.faction} className="w-4 h-4 shrink-0" />
+                        <span className="font-mono font-bold text-white text-sm">{currency}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] font-medium">
+                      <span className="text-amber-300">
+                        Pity SSR: <strong className="font-mono">{pity}/30</strong>
+                      </span>
+                      <span className="text-rose-300">
+                        Pity UR: <strong className="font-mono">{urPity}/120</strong>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Pity Bars */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="h-1.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800" title="Bảo hiểm SSR 30 lượt">
+                    <div
+                      className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-300"
+                      style={{ width: `${Math.min(100, (pity / 30) * 100)}%` }}
+                    />
+                  </div>
+                  <div className="h-1.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800" title="Bảo hiểm UR 120 lượt">
+                    <div
+                      className="h-full bg-gradient-to-r from-rose-600 to-amber-300 transition-all duration-300"
+                      style={{ width: `${Math.min(100, (urPity / 120) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* RATE UP SSR (75%) & SR (60%) TRÊN BANNER */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {/* SSR UP */}
+                  <div className="rounded-xl border border-amber-400/40 bg-black/45 p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-black text-amber-300">
+                      <span>⭐ SSR RATE UP (75% khi ra SSR)</span>
+                      <span className="font-mono text-amber-200">1.50% / tướng</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {activeBanner.ssrNames.map((name) => {
+                        const uArt = isNguThu ? getPetArt(name) : getGuArt(name);
+                        return (
+                          <div
+                            key={name}
+                            className="flex items-center gap-2 rounded-lg bg-amber-950/35 border border-amber-500/35 p-1.5"
+                          >
+                            <img
+                              src={uArt.src}
+                              alt={name}
+                              className="w-9 h-9 rounded-lg object-cover border border-amber-300/60 shrink-0"
+                              style={uArt.filter ? { filter: uArt.filter } : undefined}
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[10px] font-extrabold text-amber-100 truncate">{name}</div>
+                              <span className="inline-block text-[8px] font-black px-1 py-0.2 rounded bg-amber-400 text-slate-950">
+                                RATE UP
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* SR UP */}
+                  <div className="rounded-xl border border-purple-400/40 bg-black/45 p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-black text-purple-300">
+                      <span>✦ SR RATE UP (60% khi ra SR)</span>
+                      <span className="font-mono text-purple-200">6.00% / tướng</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {activeBanner.srNames.map((name) => {
+                        const uArt = isNguThu ? getPetArt(name) : getGuArt(name);
+                        return (
+                          <div
+                            key={name}
+                            className="flex items-center gap-2 rounded-lg bg-purple-950/35 border border-purple-500/35 p-1.5"
+                          >
+                            <img
+                              src={uArt.src}
+                              alt={name}
+                              className="w-9 h-9 rounded-lg object-cover border border-purple-300/60 shrink-0"
+                              style={uArt.filter ? { filter: uArt.filter } : undefined}
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[10px] font-extrabold text-purple-100 truncate">{name}</div>
+                              <span className="inline-block text-[8px] font-black px-1 py-0.2 rounded bg-purple-500 text-white">
+                                UP 60%
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Roll Buttons + Chi Tiết Tỉ Lệ */}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    onClick={() => handleRoll(1)}
+                    disabled={isRolling}
+                    className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-xs flex items-center gap-2 transition disabled:opacity-50"
+                  >
+                    <Sparkles className="w-4 h-4 text-cyan-400" />
+                    <span>
+                      {isRolling
+                        ? 'Đang Triệu Hồi...'
+                        : freeTickets >= 1
+                        ? '🎟️ Quay 1 (1 Vé)'
+                        : `Quay 1 (100 ${currencyLabel})`}
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => handleRoll(10)}
+                    disabled={isRolling}
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-slate-950 font-extrabold text-xs flex items-center gap-2 shadow-lg shadow-amber-500/20 transition disabled:opacity-50"
+                  >
+                    <Star className="w-4 h-4 fill-slate-950" />
+                    <span>
+                      {isRolling
+                        ? 'Đang Triệu Hồi...'
+                        : freeTickets >= 10
+                        ? '🎟️ Quay 10 (10 Vé • SR+)'
+                        : `Quay 10 (900 ${currencyLabel} • SR+)`}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowRateModal(true)}
+                    className="ml-auto px-3.5 py-2.5 rounded-xl bg-black/60 hover:bg-cyan-950/60 border border-cyan-400/50 text-cyan-200 text-xs font-bold flex items-center gap-1.5 transition"
+                  >
+                    <List className="w-3.5 h-3.5" />
+                    <span>Xem Tỉ Lệ Toàn Bộ Banner</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Đổi Linh Thạch / Nguyên Thạch lấy Vé Triệu Hồi */}
+            <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 relative z-10">
+              <span className="text-[11px] font-bold text-amber-200 flex items-center gap-1.5">
+                🎟️ Đổi {currencyLabel} lấy Vé Triệu Hồi:
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleBuyTickets(1, 100)}
+                  disabled={isRolling || currency < 100}
+                  className="px-3 py-1.5 rounded-lg bg-black/55 hover:bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-bold disabled:opacity-40 transition"
+                >
+                  Mua 1 Vé (100 {currencyLabel})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBuyTickets(5, 475)}
+                  disabled={isRolling || currency < 475}
+                  className="px-3 py-1.5 rounded-lg bg-black/55 hover:bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-bold disabled:opacity-40 transition"
+                >
+                  Mua 5 Vé (475 {currencyLabel})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBuyTickets(10, 900)}
+                  disabled={isRolling || currency < 900}
+                  className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/60 text-amber-100 text-[11px] font-extrabold disabled:opacity-40 transition"
+                >
+                  Mua 10 Vé (900 {currencyLabel} • -10%)
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ================================================================= */}
       {/* SÂN KHẤU XEM THỬ CHIÊU THỨC & ULTI 60FPS CỦA CÁC UR / SSR         */}
@@ -649,6 +853,125 @@ export const GachaView: React.FC<GachaViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* MODAL CHI TIẾT TỈ LỆ TOÀN BỘ BANNER */}
+      {showRateModal && (() => {
+        const { entries, resourcePackRate } = getBannerDropRates(profile.faction, activeBanner);
+        const groups: Array<{ rarity: Rarity; title: string; summary: string; borderCls: string }> = [
+          {
+            rarity: 'UR',
+            title: '🔴 UR Chí Tôn (0.35% — Tối đa 1 UR / 10 lần • Pity 120)',
+            summary: 'UR Banner 0.25% (Rate-Up x5) • 2 UR còn lại 0.05%/tướng',
+            borderCls: 'border-rose-500/45 bg-rose-950/20',
+          },
+          {
+            rarity: 'SSR',
+            title: '🟡 SSR Thượng Cổ (4.00% — Pity 30)',
+            summary: '75% rơi vào 2 SSR Rate-Up • 25% chia đều SSR thường',
+            borderCls: 'border-amber-500/40 bg-amber-950/15',
+          },
+          {
+            rarity: 'SR',
+            title: '🟣 SR Tinh Anh (20.00% — Đảm bảo ≥1 SR+ khi Quay 10)',
+            summary: '60% rơi vào 2 SR Rate-Up • 40% chia đều SR thường',
+            borderCls: 'border-purple-500/40 bg-purple-950/15',
+          },
+          {
+            rarity: 'R',
+            title: '⚪ R Phàm Phẩm & Tài Nguyên (75.65%)',
+            summary: `55% Cổ/Thú R (41.61%) • 45% Túi Thức Ăn/Đá (${resourcePackRate.toFixed(2)}%)`,
+            borderCls: 'border-slate-700/70 bg-slate-950/40',
+          },
+        ];
+        return createPortal(
+          <div
+            className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+            onClick={() => setShowRateModal(false)}
+          >
+            <div
+              className="xianxia-panel rounded-2xl w-full max-w-3xl max-h-[86vh] flex flex-col overflow-hidden border border-amber-400/50 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-3.5 border-b border-amber-500/25 flex items-center justify-between bg-black/60 shrink-0">
+                <div>
+                  <h3 className="text-sm font-black text-amber-200">
+                    📊 Bảng Tỉ Lệ Chi Tiết — {activeBanner.title}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Toàn bộ {entries.length} {isNguThu ? 'Linh Thú' : 'Cổ Trùng'} &amp; vật phẩm trong vòng quay hiện tại (tổng 100.00%)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRateModal(false)}
+                  className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 overflow-y-auto space-y-4">
+                {groups.map((grp) => {
+                  const list = entries.filter((e) => e.rarity === grp.rarity);
+                  return (
+                    <div key={grp.rarity} className={`rounded-xl border p-3.5 space-y-2.5 ${grp.borderCls}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-black text-white">{grp.title}</span>
+                        <span className="text-[10px] text-slate-300">{grp.summary}</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {list.map((entry) => {
+                          const uArt = isNguThu ? getPetArt(entry.name) : getGuArt(entry.name);
+                          return (
+                            <div
+                              key={entry.name}
+                              className={`rounded-xl border px-2.5 py-2 flex items-center gap-2.5 bg-black/55 ${
+                                entry.rateUp ? 'border-amber-400/65' : 'border-slate-800/90'
+                              }`}
+                            >
+                              <img
+                                src={uArt.src}
+                                alt={entry.name}
+                                className="w-9 h-9 rounded-lg object-cover border border-white/15 shrink-0"
+                                style={uArt.filter ? { filter: uArt.filter } : undefined}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs font-bold text-white truncate">{entry.name}</span>
+                                  {entry.rateUp && (
+                                    <span className="px-1.5 py-0.2 rounded bg-rose-500 text-[9px] font-black text-white shrink-0">
+                                      RATE UP
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[10px] text-slate-400 truncate">{entry.subtitle}</div>
+                              </div>
+                              <span className="font-mono text-xs font-black text-amber-300 shrink-0">
+                                {entry.ratePercent.toFixed(2)}%
+                              </span>
+                            </div>
+                          );
+                        })}
+                        {grp.rarity === 'R' && (
+                          <div className="sm:col-span-2 rounded-xl border border-emerald-500/35 bg-emerald-950/20 px-3 py-2 flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-emerald-200">
+                              🎁 Túi Tài Nguyên / Thức Ăn R (x3 Thức Ăn hoặc +60 Đá)
+                            </span>
+                            <span className="font-mono text-xs font-black text-emerald-300">
+                              {resourcePackRate.toFixed(2)}%
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
     </div>
   );
 };

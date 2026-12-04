@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { PlayerProfile, Faction } from '../types';
 import { StoryBoss, getMaTinhPenalty } from '../data/storyEngine';
-import { getTodayAutoBattleCharges } from '../data/realmSystem';
+import { getTodayAutoBattleCharges, getRealmInfo } from '../data/realmSystem';
 import {
   getAssistPetAura,
   getUnitSkillKit,
@@ -18,6 +18,7 @@ import {
   UnitCombatClass,
   COMBAT_CLASS_META,
   getUnitCombatClass,
+  getUnitRageCosts,
 } from '../data/combatSkills';
 import { getPetArt, getGuArt } from '../utils/petAssets';
 import { AnimatedUnitSprite } from './AnimatedUnitSprite';
@@ -51,6 +52,14 @@ export interface CustomEnemySpec {
   isBoss?: boolean;
   skillName?: string;
   ultName?: string;
+  rarity?: string;
+}
+
+export interface CustomEnemyAssistSpec {
+  name: string;
+  species: string;
+  faction: Faction;
+  effectLabel: string;
 }
 
 export interface BattleVictoryStats {
@@ -63,6 +72,7 @@ interface TopDownBossArenaProps {
   profile: PlayerProfile;
   boss: StoryBoss;
   customEnemies?: CustomEnemySpec[];
+  customEnemyAssist?: CustomEnemyAssistSpec | null;
   arenaBadge?: string;
   victoryTitle?: string;
   victorySubtitle?: string;
@@ -85,6 +95,8 @@ interface BattleUnit {
   atk: number;
   def: number;
   rage: number;
+  skillRageCost: number;
+  maxRage: number;
   poisonTurns: number;
   frozenTurns: number;
   stunTurns: number;
@@ -154,6 +166,7 @@ const ENEMY_ISO_POS: Array<{ left: number; top: number }> = [
 
 function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
   const isNguThu = profile.faction === 'NguThu';
+  const { maxSlots, assistUnlocked } = getRealmInfo(profile);
   const streakBonus = profile.current_streak_days * 8;
   const tuViAtkBonus = Math.floor(profile.tu_vi_exp / 45);
 
@@ -164,11 +177,12 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
   });
 
   if (!isNguThu) {
-    const gus = profile.active_gus.slice(0, 4);
+    const gus = profile.active_gus.slice(0, maxSlots);
     if (gus.length === 0) {
       const art = getGuArt('Nguyệt Quang Cổ');
       const kit = getUnitSkillKit('Nguyệt Quang Cổ', 'CoSu');
       const combatClass = getUnitCombatClass('Nguyệt Quang Cổ', 'CoSu');
+      const rageCosts = getUnitRageCosts(kit, 'R');
       const maxHp = 190 + streakBonus;
       const shieldPct = (kit.passiveType === 'thorns' ? 0.2 : 0) + (combatClass === 'tank' ? 0.15 : 0);
       return [
@@ -185,6 +199,8 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
           atk: 34 + tuViAtkBonus,
           def: 14,
           rage: (kit.passiveType === 'rage_boost' ? 50 : 30) + (combatClass === 'support' ? 10 : 0),
+          skillRageCost: rageCosts.skill2Cost,
+          maxRage: rageCosts.ultiCost,
           ...DEFAULT_STATUS_FIELDS,
           kit,
           vfxTheme: getUnitVfxTheme('Nguyệt Quang Cổ', 'CoSu'),
@@ -197,6 +213,7 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
       const art = getGuArt(g.name);
       const kit = getUnitSkillKit(g.name, 'CoSu', g.skill_name);
       const combatClass = getUnitCombatClass(g.name, 'CoSu');
+      const rageCosts = getUnitRageCosts(kit, g.rarity || 'R');
       const maxHp = Math.max(150, 110 + g.hp_bonus * 2 + streakBonus);
       const boosted = applySlotBonus(
         idx,
@@ -205,7 +222,7 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
       );
       const shieldPct = (kit.passiveType === 'thorns' ? 0.2 : 0) + (combatClass === 'tank' ? 0.15 : 0);
       const startRage = Math.min(
-        100,
+        rageCosts.ultiCost,
         (kit.passiveType === 'rage_boost' ? 50 : 25) +
           (combatClass === 'support' ? 10 : 0) +
           (idx === 3 ? 15 : 0)
@@ -223,6 +240,8 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
         atk: boosted.atk,
         def: boosted.def,
         rage: startRage,
+        skillRageCost: rageCosts.skill2Cost,
+        maxRage: rageCosts.ultiCost,
         ...DEFAULT_STATUS_FIELDS,
         kit,
         vfxTheme: getUnitVfxTheme(g.name, 'CoSu'),
@@ -231,11 +250,12 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
       };
     });
   } else {
-    const pets = profile.active_pets.slice(0, 4);
+    const pets = profile.active_pets.slice(0, maxSlots);
     if (pets.length === 0) {
       const art = getPetArt('Hỏa Hồ');
       const kit = getUnitSkillKit('Hỏa Hồ', 'NguThu');
       const combatClass = getUnitCombatClass('Hỏa Hồ', 'NguThu');
+      const rageCosts = getUnitRageCosts(kit, 'R');
       const maxHp = 200 + streakBonus;
       const shieldPct = (kit.passiveType === 'thorns' ? 0.2 : 0) + (combatClass === 'tank' ? 0.15 : 0);
       return [
@@ -252,6 +272,8 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
           atk: 32 + tuViAtkBonus,
           def: 15,
           rage: (kit.passiveType === 'rage_boost' ? 50 : 30) + (combatClass === 'support' ? 10 : 0),
+          skillRageCost: rageCosts.skill2Cost,
+          maxRage: rageCosts.ultiCost,
           ...DEFAULT_STATUS_FIELDS,
           kit,
           vfxTheme: getUnitVfxTheme('Hỏa Hồ', 'NguThu'),
@@ -261,7 +283,7 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
       ];
     }
     const petNames = pets.map((p) => p.name || p.species);
-    const assistPet = profile.assist_pet || null;
+    const assistPet = assistUnlocked ? profile.assist_pet || null : null;
     const petNamesWithAssist = assistPet ? [...petNames, assistPet.name || assistPet.species] : petNames;
     const activeBonds = resolvePetGuardianBonds(petNamesWithAssist);
     const assistAura = getAssistPetAura(assistPet);
@@ -272,6 +294,7 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
       const art = getPetArt(p.name || p.species, p.evolution_stage);
       const baseKit = getUnitSkillKit(p.species || p.name, 'NguThu', p.skill_name);
       const combatClass = getUnitCombatClass(p.species || p.name, 'NguThu');
+      const rageCosts = getUnitRageCosts(baseKit, p.rarity || 'R');
 
       // Cộng dồn buff chỉ số cá nhân & cường hóa kỹ năng cá nhân từ Liên Kết Hộ Mệnh + Trận Vị Phụ Trợ!
       let hpMult = assistAura ? 1 + assistAura.pct : 1;
@@ -291,7 +314,7 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
           defMult += bond.defPct;
           skillMultBonus += bond.skillMultBonus;
           if (bond.startShieldPct) startShieldPct += bond.startShieldPct;
-          if (bond.startRageBonus) startRage = Math.min(100, startRage + bond.startRageBonus);
+          if (bond.startRageBonus) startRage = Math.min(rageCosts.ultiCost, startRage + bond.startRageBonus);
         }
       }
 
@@ -324,7 +347,9 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
         shield: Math.round(maxHp * startShieldPct),
         atk: boosted.atk,
         def: boosted.def,
-        rage: Math.min(100, startRage),
+        rage: Math.min(rageCosts.ultiCost, startRage),
+        skillRageCost: rageCosts.skill2Cost,
+        maxRage: rageCosts.ultiCost,
         ...DEFAULT_STATUS_FIELDS,
         kit,
         vfxTheme: getUnitVfxTheme(p.species || p.name, 'NguThu'),
@@ -335,12 +360,32 @@ function buildPlayerTeam(profile: PlayerProfile): BattleUnit[] {
   }
 }
 
+function resolveEnemyAssist(
+  boss: StoryBoss,
+  customEnemies?: CustomEnemySpec[],
+  customEnemyAssist?: CustomEnemyAssistSpec | null
+): CustomEnemyAssistSpec | null {
+  if (customEnemies && customEnemies.length > 0) {
+    return customEnemyAssist || null;
+  }
+  if (boss.stageNumber >= 4) {
+    const assistPresets: CustomEnemyAssistSpec[] = [
+      { name: 'Xuân Thu Thiền (Tàn Ảnh)', species: 'Xuân Thu Thiền (Tàn Ảnh)', faction: 'CoSu', effectLabel: 'Tăng +10% Công/Thủ & hồi 6% HP phe địch mỗi 2 lượt' },
+      { name: 'Hỗn Độn Bạch Trạch', species: 'Bạch Trạch', faction: 'NguThu', effectLabel: 'Tạo Khiên 12% HP cho toàn đội địch mỗi 2 lượt' },
+      { name: 'Vĩnh Hằng Luân Hồi Cổ', species: 'Vĩnh Hằng Luân Hồi Cổ', faction: 'CoSu', effectLabel: 'Hồi 8% HP + giải 1 debuff phe địch mỗi 2 lượt' },
+    ];
+    return assistPresets[(boss.stageNumber - 4) % assistPresets.length];
+  }
+  return null;
+}
+
 function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): BattleUnit[] {
   if (customEnemies && customEnemies.length > 0) {
     return customEnemies.map((ce) => {
       const art = ce.faction === 'NguThu' ? getPetArt(ce.unitSpecies) : getGuArt(ce.unitSpecies);
       const kit = getUnitSkillKit(ce.unitSpecies, ce.faction, ce.skillName);
       const combatClass = getUnitCombatClass(ce.unitSpecies, ce.faction);
+      const rageCosts = getUnitRageCosts(kit, ce.rarity || (ce.isBoss ? 'SSR' : 'SR'));
       const startShieldPct = (kit.passiveType === 'thorns' ? 0.15 : 0) + (combatClass === 'tank' ? 0.15 : 0);
       return {
         id: `e-${ce.slotIndex}`,
@@ -355,6 +400,8 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
         atk: ce.atk,
         def: ce.def,
         rage: ce.isBoss ? 25 : combatClass === 'support' ? 20 : 10,
+        skillRageCost: rageCosts.skill2Cost,
+        maxRage: rageCosts.ultiCost,
         ...DEFAULT_STATUS_FIELDS,
         isBoss: ce.isBoss,
         kit: {
@@ -369,28 +416,35 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
     });
   }
 
-  const bossArt = boss.faction === 'NguThu' ? getPetArt(boss.unitName) : getGuArt(boss.unitName);
+  const fallbackBossArt = boss.faction === 'NguThu' ? getPetArt(boss.unitName) : getGuArt(boss.unitName);
+  const bossArtSrc = boss.bossPortrait || fallbackBossArt.src;
+  const bossArtFilter = boss.bossPortrait ? undefined : fallbackBossArt.filter;
   const bossKit = getUnitSkillKit(boss.unitName, boss.faction, boss.skillName);
   const bossClass = getUnitCombatClass(boss.unitName, boss.faction);
+  const bossRarity = boss.stageNumber >= 8 ? 'UR' : boss.stageNumber >= 5 ? 'SSR' : 'SR';
+  const bossRageCosts = getUnitRageCosts(bossKit, bossRarity);
 
-  const stageScale = 1 + Math.min(1.2, (boss.stageNumber - 1) * 0.08);
-  const bossHp = Math.round(boss.maxHp * 1.32 * stageScale);
-  const bossAtk = Math.round(boss.atk * 1.24 * (1 + (boss.stageNumber - 1) * 0.05));
-  const bossDef = Math.round(boss.def * 1.18);
+  // Giảm nhẹ độ khó Cốt Truyện theo góp ý người chơi nhưng vẫn giữ thử thách đa đơn vị
+  const stageScale = 1 + Math.min(0.75, (boss.stageNumber - 1) * 0.055);
+  const bossHp = Math.round(boss.maxHp * 1.12 * stageScale);
+  const bossAtk = Math.round(boss.atk * 1.06 * (1 + (boss.stageNumber - 1) * 0.035));
+  const bossDef = Math.round(boss.def * 1.05);
 
   const mainBoss: BattleUnit = {
     id: 'e-1',
     slotIndex: 1,
     name: boss.bossName,
     subtitle: boss.bossRealm,
-    artSrc: bossArt.src,
-    artFilter: bossArt.filter,
+    artSrc: bossArtSrc,
+    artFilter: bossArtFilter,
     hp: bossHp,
     maxHp: bossHp,
-    shield: Math.round(bossHp * ((bossKit.passiveType === 'thorns' ? 0.18 : 0) + (bossClass === 'tank' ? 0.12 : 0))),
+    shield: Math.round(bossHp * ((bossKit.passiveType === 'thorns' ? 0.15 : 0) + (bossClass === 'tank' ? 0.1 : 0))),
     atk: bossAtk,
     def: bossDef,
-    rage: 35,
+    rage: 30,
+    skillRageCost: bossRageCosts.skill2Cost,
+    maxRage: bossRageCosts.ultiCost,
     ...DEFAULT_STATUS_FIELDS,
     isBoss: true,
     kit: { ...bossKit, skillName: boss.skillName, ultName: boss.ultimateName },
@@ -399,7 +453,7 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
     combatClass: bossClass,
   };
 
-  // Đội hình Cốt Truyện có COMBO thực thụ theo từng Ải (Tank Khiên + Chủ Lực + Hỗ Trợ/Sát Thủ)
+  // Đội hình Cốt Truyện 3–4 đơn vị (+ Cổ/Linh Thú Phụ Trận từ Chương 4) cho combo đa dạng
   const STORY_SQUAD_PARTNERS: Array<{
     tankName: string;
     tankSpecies: string;
@@ -407,6 +461,9 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
     backName: string;
     backSpecies: string;
     backFaction: 'NguThu' | 'CoSu';
+    fourthName: string;
+    fourthSpecies: string;
+    fourthFaction: 'NguThu' | 'CoSu';
   }> = [
     {
       tankName: 'Bạch Cốt Thuẫn Cổ',
@@ -415,6 +472,9 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
       backName: 'Bích Độc Xà Cổ',
       backSpecies: 'Bích Độc Xà Cổ',
       backFaction: 'CoSu',
+      fourthName: 'Thanh Liên Kiếm Cổ',
+      fourthSpecies: 'Thanh Liên Kiếm Cổ',
+      fourthFaction: 'CoSu',
     },
     {
       tankName: 'Băng Phách Tiên Cốt Cổ',
@@ -423,6 +483,9 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
       backName: 'Nguyệt Mang Cổ',
       backSpecies: 'Nguyệt Mang Cổ',
       backFaction: 'CoSu',
+      fourthName: 'Hư Không Mộng Điệp Cổ',
+      fourthSpecies: 'Hư Không Mộng Điệp Cổ',
+      fourthFaction: 'CoSu',
     },
     {
       tankName: 'Băng Tinh Huyền Quy',
@@ -431,6 +494,9 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
       backName: 'Cửu Vĩ Thiên Hồ',
       backSpecies: 'Thiên Hồ',
       backFaction: 'NguThu',
+      fourthName: 'Linh Lộc Tiên Thú',
+      fourthSpecies: 'Linh Lộc',
+      fourthFaction: 'NguThu',
     },
     {
       tankName: 'Hỏa Kỳ Lân Thánh Thú',
@@ -439,6 +505,9 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
       backName: 'Chu Tước Thánh Điểu',
       backSpecies: 'Chu Tước',
       backFaction: 'NguThu',
+      fourthName: 'Kim Sí Đại Bằng Vương',
+      fourthSpecies: 'Đại Bằng',
+      fourthFaction: 'NguThu',
     },
     {
       tankName: 'Vĩnh Hằng Luân Hồi Cổ',
@@ -447,16 +516,21 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
       backName: 'Túc Mệnh Tiên Cổ',
       backSpecies: 'Túc Mệnh Tiên Cổ',
       backFaction: 'CoSu',
+      fourthName: 'Lôi Đình Diệt Hồn Cổ',
+      fourthSpecies: 'Lôi Đình Diệt Hồn Cổ',
+      fourthFaction: 'CoSu',
     },
   ];
   const preset = STORY_SQUAD_PARTNERS[(boss.stageNumber - 1) % STORY_SQUAD_PARTNERS.length];
 
   const team: BattleUnit[] = [];
-  if (boss.stageNumber >= 2) {
+  // Từ Chương 1 đã có ít nhất 1 Tiền Tuyến hộ vệ đi kèm Boss (2 đơn vị); Chương 2+ có 3-4 đơn vị!
+  {
     const guardArt =
       preset.tankFaction === 'NguThu' ? getPetArt(preset.tankSpecies) : getGuArt(preset.tankSpecies);
     const guardKit = getUnitSkillKit(preset.tankSpecies, preset.tankFaction);
-    const guardHp = Math.round(bossHp * 0.56);
+    const guardCosts = getUnitRageCosts(guardKit, 'SR');
+    const guardHp = Math.round(bossHp * (boss.stageNumber === 1 ? 0.42 : 0.54));
     team.push({
       id: 'e-0',
       slotIndex: 0,
@@ -466,10 +540,12 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
       artFilter: guardArt.filter,
       hp: guardHp,
       maxHp: guardHp,
-      shield: Math.round(guardHp * 0.2),
-      atk: Math.round(bossAtk * 0.78),
-      def: Math.round(bossDef * 1.08),
+      shield: Math.round(guardHp * 0.16),
+      atk: Math.round(bossAtk * 0.72),
+      def: Math.round(bossDef * 1.02),
       rage: 25,
+      skillRageCost: guardCosts.skill2Cost,
+      maxRage: guardCosts.ultiCost,
       ...DEFAULT_STATUS_FIELDS,
       kit: guardKit,
       vfxTheme: getUnitVfxTheme(preset.tankSpecies, preset.tankFaction),
@@ -480,29 +556,61 @@ function buildEnemyTeam(boss: StoryBoss, customEnemies?: CustomEnemySpec[]): Bat
 
   team.push(mainBoss);
 
-  if (boss.stageNumber >= 3) {
+  if (boss.stageNumber >= 2) {
     const guardArt2 =
       preset.backFaction === 'NguThu' ? getPetArt(preset.backSpecies) : getGuArt(preset.backSpecies);
     const guardKit2 = getUnitSkillKit(preset.backSpecies, preset.backFaction);
-    const guardHp2 = Math.round(bossHp * 0.54);
+    const guardCosts2 = getUnitRageCosts(guardKit2, 'SSR');
+    const guardHp2 = Math.round(bossHp * 0.5);
     team.push({
       id: 'e-2',
       slotIndex: 2,
       name: preset.backName,
-      subtitle: `Ải ${boss.stageNumber} • Hậu Tuyến`,
+      subtitle: `Ải ${boss.stageNumber} • Hậu Tuyến I`,
       artSrc: guardArt2.src,
       artFilter: guardArt2.filter,
       hp: guardHp2,
       maxHp: guardHp2,
       shield: 0,
-      atk: Math.round(bossAtk * 0.92),
-      def: Math.round(bossDef * 0.88),
-      rage: 35,
+      atk: Math.round(bossAtk * 0.84),
+      def: Math.round(bossDef * 0.85),
+      rage: 30,
+      skillRageCost: guardCosts2.skill2Cost,
+      maxRage: guardCosts2.ultiCost,
       ...DEFAULT_STATUS_FIELDS,
       kit: guardKit2,
       vfxTheme: getUnitVfxTheme(preset.backSpecies, preset.backFaction),
       element: getUnitFiveElement(preset.backSpecies, preset.backFaction),
       combatClass: getUnitCombatClass(preset.backSpecies, preset.backFaction),
+    });
+  }
+
+  if (boss.stageNumber >= 7) {
+    const guardArt3 =
+      preset.fourthFaction === 'NguThu' ? getPetArt(preset.fourthSpecies) : getGuArt(preset.fourthSpecies);
+    const guardKit3 = getUnitSkillKit(preset.fourthSpecies, preset.fourthFaction);
+    const guardCosts3 = getUnitRageCosts(guardKit3, 'SSR');
+    const guardHp3 = Math.round(bossHp * 0.48);
+    team.push({
+      id: 'e-3',
+      slotIndex: 3,
+      name: preset.fourthName,
+      subtitle: `Ải ${boss.stageNumber} • Hậu Tuyến II`,
+      artSrc: guardArt3.src,
+      artFilter: guardArt3.filter,
+      hp: guardHp3,
+      maxHp: guardHp3,
+      shield: 0,
+      atk: Math.round(bossAtk * 0.8),
+      def: Math.round(bossDef * 0.84),
+      rage: 35,
+      skillRageCost: guardCosts3.skill2Cost,
+      maxRage: guardCosts3.ultiCost,
+      ...DEFAULT_STATUS_FIELDS,
+      kit: guardKit3,
+      vfxTheme: getUnitVfxTheme(preset.fourthSpecies, preset.fourthFaction),
+      element: getUnitFiveElement(preset.fourthSpecies, preset.fourthFaction),
+      combatClass: getUnitCombatClass(preset.fourthSpecies, preset.fourthFaction),
     });
   }
 
@@ -530,6 +638,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
   profile,
   boss,
   customEnemies,
+  customEnemyAssist,
   arenaBadge,
   victoryTitle,
   victorySubtitle,
@@ -541,6 +650,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
   const isNguThu = profile.faction === 'NguThu';
   const [playerTeam, setPlayerTeam] = useState<BattleUnit[]>(() => buildPlayerTeam(profile));
   const [enemyTeam, setEnemyTeam] = useState<BattleUnit[]>(() => buildEnemyTeam(boss, customEnemies));
+  const enemyAssist = resolveEnemyAssist(boss, customEnemies, customEnemyAssist);
 
   const [turnSide, setTurnSide] = useState<'player' | 'enemy'>('player');
   const [turnNumber, setTurnNumber] = useState(1);
@@ -592,11 +702,14 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
 
   const popupCounterRef = useRef(1);
 
+  const { assistUnlocked } = getRealmInfo(profile);
   const alivePlayerUnits = playerTeam.filter((u) => u.hp > 0);
+  const activeAssistPet = assistUnlocked ? profile.assist_pet : null;
+  const activeAssistGu = assistUnlocked ? profile.assist_gu : null;
   const assistUnitRawName =
     profile.faction === 'NguThu'
-      ? profile.assist_pet?.name || profile.assist_pet?.species || ''
-      : profile.assist_gu?.name || '';
+      ? activeAssistPet?.name || activeAssistPet?.species || ''
+      : activeAssistGu?.name || '';
   const comboUnitNames = assistUnitRawName
     ? [...alivePlayerUnits.map((u) => u.name), assistUnitRawName]
     : alivePlayerUnits.map((u) => u.name);
@@ -802,8 +915,8 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
     // Tạo đơn vị ảo đại diện cho Trận Vị Phụ Trợ (không ra sân, chỉ hiện hợp kích khi tung Sát Chiêu!)
     let assistActor: BattleUnit | null = null;
     let assistRawLower = '';
-    if (profile.faction === 'CoSu' && profile.assist_gu) {
-      const ag = profile.assist_gu;
+    if (profile.faction === 'CoSu' && activeAssistGu) {
+      const ag = activeAssistGu;
       const art = getGuArt(ag.name);
       const tuViAtkBonus = (profile.cosu_realm?.stage_index || 1) * 4;
       assistRawLower = ag.name.toLowerCase();
@@ -820,14 +933,16 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         atk: Math.max(24, 18 + ag.atk_bonus + tuViAtkBonus),
         def: Math.max(10, 6 + ag.def_bonus),
         rage: 0,
+        skillRageCost: 50,
+        maxRage: 100,
         ...DEFAULT_STATUS_FIELDS,
         kit: getUnitSkillKit(ag.name, 'CoSu', ag.skill_name),
         vfxTheme: getUnitVfxTheme(ag.name, 'CoSu'),
         element: getUnitFiveElement(ag.name, 'CoSu'),
         combatClass: getUnitCombatClass(ag.name, 'CoSu'),
       };
-    } else if (profile.faction === 'NguThu' && profile.assist_pet) {
-      const ap = profile.assist_pet;
+    } else if (profile.faction === 'NguThu' && activeAssistPet) {
+      const ap = activeAssistPet;
       const rawName = ap.name || ap.species;
       const art = getPetArt(rawName, ap.evolution_stage);
       const tuViAtkBonus = (profile.nguthu_realm?.stage_index || 1) * 4;
@@ -845,6 +960,8 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         atk: Math.max(24, ap.atk + tuViAtkBonus),
         def: Math.max(10, ap.def),
         rage: 0,
+        skillRageCost: 50,
+        maxRage: 100,
         ...DEFAULT_STATUS_FIELDS,
         kit: getUnitSkillKit(ap.species || rawName, 'NguThu', ap.skill_name),
         vfxTheme: getUnitVfxTheme(ap.species || rawName, 'NguThu'),
@@ -956,7 +1073,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         });
       } else if (teamCombo.bonusEffect === 'pierce_rage') {
         aliveAllies.forEach((a) => {
-          a.rage = Math.min(100, a.rage + 35);
+          a.rage = Math.min(a.maxRage, a.rage + 35);
           a.atkBuffTurns = Math.max(a.atkBuffTurns, 2);
           addPopup('player', a.slotIndex, `⚡ +35 Nộ • +Công`, '#fbbf24');
         });
@@ -1023,8 +1140,8 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
   // HÀNH ĐỘNG ĐƠN VỊ NGƯỜI CHƠI
   const executePlayerSkill = (skillType: 'basic' | 'skill' | 'guard' | 'ult') => {
     if (isAnimating || turnSide !== 'player' || phase !== 'fighting' || !currentActor) return;
-    if (skillType === 'skill' && currentActor.rage < 35) return;
-    if (skillType === 'ult' && currentActor.rage < 100) return;
+    if (skillType === 'skill' && currentActor.rage < currentActor.skillRageCost) return;
+    if (skillType === 'ult' && currentActor.rage < currentActor.maxRage) return;
 
     setIsAnimating(true);
     setAttackingIds([currentActor.id]);
@@ -1043,7 +1160,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
       actor.shield += shieldGain;
       actor.hp = Math.min(actor.maxHp, actor.hp + healGain);
       actor.fortifyTurns = Math.max(actor.fortifyTurns, actor.slotIndex === 0 ? 2 : 1);
-      actor.rage = Math.min(100, actor.rage + 30 + extraRage);
+      actor.rage = Math.min(actor.maxRage, actor.rage + 30 + extraRage);
 
       addPopup('player', actor.slotIndex, `🛡️ +${shieldGain} • 🏰 THẾ THỦ +${healGain} HP`, '#38bdf8');
       setBattleLog(`🏰 ${actor.name} bật Thế Thủ (+35% DEF, -35% ST nhận, +${shieldGain} khiên, +${healGain} HP)!`);
@@ -1125,8 +1242,9 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         rangedBacklineMult *
         atkBuffMult;
 
-      if (skillType === 'basic') actor.rage = Math.min(100, actor.rage + 35 + extraRage);
-      if (skillType === 'skill') actor.rage = Math.min(100, Math.max(0, actor.rage - 35) + extraRage);
+      if (skillType === 'basic') actor.rage = Math.min(actor.maxRage, actor.rage + 35 + extraRage);
+      if (skillType === 'skill')
+        actor.rage = Math.min(actor.maxRage, Math.max(0, actor.rage - actor.skillRageCost) + extraRage);
       if (skillType === 'ult') actor.rage = extraRage;
 
       const hitList: string[] = [];
@@ -1186,7 +1304,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         } else {
           t.hp = Math.max(0, t.hp - dmg);
         }
-        t.rage = Math.min(100, t.rage + 15);
+        t.rage = Math.min(t.maxRage, t.rage + 15);
         totalDealt += dmg;
         hitList.push(t.id);
 
@@ -1218,7 +1336,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         }
         if (activeEffect === 'rage_drain' && t.hp > 0) {
           t.rage = Math.max(0, t.rage - 35);
-          actor.rage = Math.min(100, actor.rage + 20);
+          actor.rage = Math.min(actor.maxRage, actor.rage + 20);
           addPopup('enemy', t.slotIndex, '⚡ -35 NỘ!', '#a855f7');
         }
         if ((activeEffect === 'pierce' || activeEffect === 'rage_drain') && skillType !== 'basic') {
@@ -1387,7 +1505,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           ally.silenceTurns = 0;
           const h = Math.round(ally.maxHp * 0.18);
           ally.hp = Math.min(ally.maxHp, ally.hp + h);
-          ally.rage = Math.min(100, ally.rage + 25);
+          ally.rage = Math.min(ally.maxRage, ally.rage + 25);
           addPopup('player', ally.slotIndex, `✨ THANH TẨY +${h}HP • +25 NỘ!`, '#4ade80');
         });
       }
@@ -1438,7 +1556,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
               } else {
                 followTarget.hp = Math.max(0, followTarget.hp - aDmg);
               }
-              ally.rage = Math.min(100, ally.rage + 10);
+              ally.rage = Math.min(ally.maxRage, ally.rage + 10);
               totalDealt += aDmg;
               triggerBeam('player', ally.slotIndex, 'enemy', followTarget.slotIndex, '#fde047');
               addPopup('enemy', followTarget.slotIndex, `🦅 HIỆP CHIẾN -${aDmg}!`, '#fde047');
@@ -1505,6 +1623,21 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
       const aliveEnemies = curEnemies.filter((e) => e.hp > 0);
       let nextEnemyCombo = enemyComboGauge;
 
+      // 0. PHỤ TRẬN PHE ĐỊCH (nếu có) hỗ trợ định kỳ vào các lượt chẵn
+      if (enemyAssist && turnNumber % 2 === 0 && aliveEnemies.length > 0) {
+        aliveEnemies.forEach((e) => {
+          const heal = Math.round(e.maxHp * 0.06);
+          const sh = Math.round(e.maxHp * 0.1);
+          e.hp = Math.min(e.maxHp, e.hp + heal);
+          e.shield += sh;
+          addPopup('enemy', e.slotIndex, `✨ ${enemyAssist.name} +${sh}🛡️`, '#fbbf24');
+        });
+        setEnemyTeam([...curEnemies]);
+        setBattleLog(`✨ Phụ Trận Địch [${enemyAssist.name}] kích hoạt trợ chiến (+Khiên & Hồi phục)!`);
+        await new Promise((r) => setTimeout(r, 380));
+        if (cancelled) return;
+      }
+
       // 1. KIỂM TRA SÁT CHIÊU HỢP KÍCH CỦA PHE ĐỊCH (khi đủ 260 nộ và còn >= 2 đơn vị sống!)
       const enemyComboMove = resolveAllTeamCombos(
         aliveEnemies.map((e) => e.name),
@@ -1560,7 +1693,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           } else {
             pt.hp = Math.max(0, pt.hp - dmg);
           }
-          pt.rage = Math.min(100, pt.rage + 22);
+          pt.rage = Math.min(pt.maxRage, pt.rage + 22);
           if (enemyComboMove.bonusEffect === 'poison_lifesteal') pt.poisonTurns = Math.max(pt.poisonTurns, 2);
           if (enemyComboMove.bonusEffect === 'silence_break') {
             pt.silenceTurns = Math.max(pt.silenceTurns, 1);
@@ -1667,13 +1800,15 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
         const smartTarget = pickSmartTarget(foe, alivePlayers);
         const canExecute = smartTarget.hp + smartTarget.shield <= foe.atk * 1.5;
 
-        // Quyết định chiêu thức thông minh: Dùng Ult khi đủ 100 Nộ; dùng Skill khi có thể kết liễu, hoặc cần hồi máu/khiên, hoặc Nộ >= 50
-        const useUlt = foe.rage >= 100;
+        // Quyết định chiêu thức thông minh: Dùng Ult khi đủ maxRage (100-125); dùng Skill khi đủ skillRageCost (50-70)
+        const useUlt = foe.rage >= foe.maxRage;
         const wantHealOrShield =
           (foe.kit.skillEffect === 'team_heal' || foe.kit.skillEffect === 'shield_strike') &&
           lowestAllyRatio < 0.72;
         const useSkill =
-          !useUlt && foe.rage >= 50 && (canExecute || wantHealOrShield || foe.rage < 80);
+          !useUlt &&
+          foe.rage >= foe.skillRageCost &&
+          (canExecute || wantHealOrShield || foe.rage < foe.maxRage - 20);
 
         if (useUlt) {
           sfx.playUltimate();
@@ -1727,8 +1862,8 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           foeLowHpBruiser *
           foeRangedBack;
         if (useUlt) foe.rage = 0;
-        else if (useSkill) foe.rage = Math.max(0, foe.rage - 50);
-        else foe.rage = Math.min(100, foe.rage + 35);
+        else if (useSkill) foe.rage = Math.max(0, foe.rage - foe.skillRageCost);
+        else foe.rage = Math.min(foe.maxRage, foe.rage + 35);
 
         nextEnemyCombo = Math.min(260, nextEnemyCombo + (useUlt ? 55 : useSkill ? 42 : 32));
         setEnemyComboGauge(nextEnemyCombo);
@@ -1761,7 +1896,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           } else {
             pt.hp = Math.max(0, pt.hp - dmg);
           }
-          pt.rage = Math.min(100, pt.rage + 18);
+          pt.rage = Math.min(pt.maxRage, pt.rage + 18);
           totalDealtByFoe += dmg;
           hitList.push(pt.id);
 
@@ -1785,7 +1920,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           }
           if (activeEffect === 'rage_drain' && pt.hp > 0) {
             pt.rage = Math.max(0, pt.rage - 30);
-            foe.rage = Math.min(100, foe.rage + 15);
+            foe.rage = Math.min(foe.maxRage, foe.rage + 15);
             addPopup('player', pt.slotIndex, '⚡ -30 NỘ!', '#a855f7');
           }
           if ((activeEffect === 'pierce' || activeEffect === 'rage_drain') && pt.hp > 0) {
@@ -1820,7 +1955,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
             } else {
               foe.hp = Math.max(0, foe.hp - cDmg);
             }
-            pt.rage = Math.min(100, pt.rage + 10);
+            pt.rage = Math.min(pt.maxRage, pt.rage + 10);
             addPopup('enemy', foe.slotIndex, `↩️ PHẢN KÍCH -${cDmg}!`, '#fde047');
           }
         });
@@ -1888,7 +2023,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
             ally.silenceTurns = 0;
             const heal = Math.round(ally.maxHp * 0.14);
             ally.hp = Math.min(ally.maxHp, ally.hp + heal);
-            ally.rage = Math.min(100, ally.rage + 20);
+            ally.rage = Math.min(ally.maxRage, ally.rage + 20);
             addPopup('enemy', ally.slotIndex, `✨ THANH TẨY`, '#4ade80');
           });
         } else if (activeEffect === 'team_heal' || activeEffect === 'revive_heal') {
@@ -1998,10 +2133,10 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
     }
     const timer = setTimeout(() => {
       if (teamCombo && comboGauge >= COMBO_MAX_GAUGE) executeTeamCombo();
-      else if (currentActor.rage >= 100) executePlayerSkill('ult');
+      else if (currentActor.rage >= currentActor.maxRage) executePlayerSkill('ult');
       else if (currentActor.hp < currentActor.maxHp * 0.35 && currentActor.shield === 0)
         executePlayerSkill('guard');
-      else if (currentActor.rage >= 35) executePlayerSkill('skill');
+      else if (currentActor.rage >= currentActor.skillRageCost) executePlayerSkill('skill');
       else executePlayerSkill('basic');
     }, 880);
     return () => clearTimeout(timer);
@@ -2146,7 +2281,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           <div className="w-full h-1 rounded-full bg-slate-900 overflow-hidden mt-0.5">
             <div
               className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-300"
-              style={{ width: `${Math.min(100, unit.rage)}%` }}
+              style={{ width: `${Math.min(100, (unit.rage / unit.maxRage) * 100)}%` }}
             />
           </div>
           <div className="flex items-center justify-between text-[9px] font-mono text-slate-300 mt-0.5">
@@ -2170,7 +2305,7 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
               {unit.silenceTurns > 0 && <span title="Bị Câm Lặng (Bỏ lượt)">🔇</span>}
               {unit.armorBreakTurns > 0 && <span title="Phá Giáp">💔</span>}
               {unit.poisonTurns > 0 && <span title="Độc/Thiêu đốt">☠️{unit.poisonTurns}</span>}
-              <span className="text-amber-300">⚡{unit.rage}%</span>
+              <span className="text-amber-300">⚡{unit.rage}/{unit.maxRage}</span>
             </span>
           </div>
         </div>
@@ -2274,8 +2409,8 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           </div>
           {isNguThu &&
             resolvePetGuardianBonds(
-              profile.assist_pet
-                ? [...playerTeam.map((u) => u.name), profile.assist_pet.name || profile.assist_pet.species]
+              activeAssistPet
+                ? [...playerTeam.map((u) => u.name), activeAssistPet.name || activeAssistPet.species]
                 : playerTeam.map((u) => u.name)
             ).map((b) => (
               <div
@@ -2285,17 +2420,23 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
                 {b.icon} {b.name} ({b.statSummary})
               </div>
             ))}
-          {((isNguThu && profile.assist_pet) || (!isNguThu && profile.assist_gu)) && (
+          {((isNguThu && activeAssistPet) || (!isNguThu && activeAssistGu)) && (
             <div className="px-2.5 py-1 rounded-full bg-rose-950/85 border border-rose-400/60 backdrop-blur-md text-[10px] font-extrabold text-rose-100 shadow-lg flex items-center gap-1.5">
               <span>
                 ✨ Phụ Trợ:{' '}
-                {isNguThu ? profile.assist_pet?.name || profile.assist_pet?.species : profile.assist_gu?.name}
+                {isNguThu ? activeAssistPet?.name || activeAssistPet?.species : activeAssistGu?.name}
               </span>
               <span className="text-amber-300">
                 {isNguThu
-                  ? getAssistPetAura(profile.assist_pet)?.summary || 'Aura Đội'
+                  ? getAssistPetAura(activeAssistPet)?.summary || 'Aura Đội'
                   : 'Cộng Hưởng Sát Chiêu'}
               </span>
+            </div>
+          )}
+          {enemyAssist && (
+            <div className="px-2.5 py-1 rounded-full bg-amber-950/85 border border-amber-400/55 backdrop-blur-md text-[10px] font-extrabold text-amber-100 shadow-lg flex items-center gap-1.5">
+              <span>🛡️ Phụ Trận Địch: {enemyAssist.name}</span>
+              <span className="text-cyan-300 hidden sm:inline">({enemyAssist.effectLabel})</span>
             </div>
           )}
           {(() => {
@@ -2487,7 +2628,11 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           <button
             type="button"
             disabled={
-              turnSide !== 'player' || isAnimating || phase !== 'fighting' || !currentActor || currentActor.rage < 35
+              turnSide !== 'player' ||
+              isAnimating ||
+              phase !== 'fighting' ||
+              !currentActor ||
+              currentActor.rage < currentActor.skillRageCost
             }
             onClick={() => executePlayerSkill('skill')}
             className="p-2.5 rounded-xl border border-purple-500/50 bg-purple-950/55 hover:bg-purple-900/70 disabled:opacity-40 text-left transition"
@@ -2497,7 +2642,9 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 {currentActor?.kit.skillName || 'Tuyệt Kỹ'}
               </span>
-              <span className="text-[9px] font-mono text-purple-300 shrink-0">35 Nộ</span>
+              <span className="text-[9px] font-mono text-purple-300 shrink-0">
+                {currentActor?.skillRageCost ?? 50} Nộ
+              </span>
             </div>
             <div className="text-[10px] text-purple-200/80 mt-1 leading-snug">
               {currentActor?.kit.skillDesc || '155% ATK'}
@@ -2524,11 +2671,15 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
           <button
             type="button"
             disabled={
-              turnSide !== 'player' || isAnimating || phase !== 'fighting' || !currentActor || currentActor.rage < 100
+              turnSide !== 'player' ||
+              isAnimating ||
+              phase !== 'fighting' ||
+              !currentActor ||
+              currentActor.rage < currentActor.maxRage
             }
             onClick={() => executePlayerSkill('ult')}
             className={`p-2.5 rounded-xl border text-left transition ${
-              currentActor && currentActor.rage >= 100
+              currentActor && currentActor.rage >= currentActor.maxRage
                 ? 'border-amber-300 bg-gradient-to-r from-amber-600/40 to-rose-600/40 shadow-lg shadow-amber-500/25 animate-pulse'
                 : 'border-amber-400/60 bg-gradient-to-r from-amber-950/80 to-rose-950/80'
             } hover:brightness-115 disabled:opacity-40`}
@@ -2538,7 +2689,9 @@ export const TopDownBossArena: React.FC<TopDownBossArenaProps> = ({
                 <Zap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 {currentActor?.kit.ultName || 'Đại Chiêu'}
               </span>
-              <span className="text-[9px] font-mono text-amber-300 shrink-0">100 Nộ</span>
+              <span className="text-[9px] font-mono text-amber-300 shrink-0">
+                {currentActor?.maxRage ?? 100} Nộ
+              </span>
             </div>
             <div className="text-[10px] text-amber-200/85 mt-1 leading-snug">
               {currentActor?.kit.ultDesc || '215% AoE Toàn Sân'}
