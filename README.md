@@ -1,5 +1,5 @@
-# ⚡ ĐẠO TÂM QUYẾT — Pomodoro Cultivation
-> **Game Pomodoro Tu Tiên & Luyện Cổ Chống Brainrot** — Reward players for locking in study time with Xianxia progression, AI webcam anti-distraction, pet/Gu raising, procedural storylines, Gacha, and turn-based PvP.
+# ⚡ POMODORO TIÊN LỘ — Pomodoro Cultivation
+> **Game Pomodoro Tiên Lộ — Tu Tiên & Luyện Cổ Chống Brainrot** — Reward players for locking in study time with Xianxia progression, AI webcam anti-distraction, pet/Gu raising, procedural storylines, Gacha, and turn-based PvP.
 
 Built with **Rust Core**, **Tauri v2**, **React 19 + Tailwind CSS v4**, **TensorFlow.js (COCO-SSD)**, **Supabase**, and **Authentik OAuth2 (PKCE)**.
 

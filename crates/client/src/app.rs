@@ -408,7 +408,7 @@ impl eframe::App for PomodoroApp {
         egui::TopBottomPanel::top("top_header").show(ctx, |ui| {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.heading("⚡ ĐẠO TÂM QUYẾT (IMMORTAL FOCUS)");
+                ui.heading("⚡ POMODORO TIÊN LỘ (POMODORO CULTIVATION)");
                 ui.separator();
 
                 // Faction Badge

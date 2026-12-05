@@ -42,7 +42,8 @@ function sendSystemNotification(title: string, body: string) {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission === 'granted') {
     try {
-      new Notification(title, { body });
+      const icon = `${import.meta.env.BASE_URL}assets/game-logo.png`;
+      new Notification(title, { body, icon });
     } catch {
       // ignore
     }
@@ -120,7 +121,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
             setIsBreakMode(false);
             sfx.playZenBell();
             sendSystemNotification(
-              '🔔 Hết 5 Phút Thư Giãn — Pomodoro Tu Tiên',
+              '🔔 Hết 5 Phút Thư Giãn — Pomodoro Tiên Lộ',
               'Chuông thiền đã điểm! Hãy quay lại Động Phủ tiếp tục hành trình Bế Quan.'
             );
             setCompletionAlert('🔔 Hết 5 phút thư giãn! Chuông thiền đã điểm — sẵn sàng tiếp tục Bế Quan!');
@@ -433,7 +434,7 @@ export const PomodoroTimer: React.FC<PomodoroTimerProps> = ({
         `🔔 Đã hoàn thành toàn bộ phiên Bế Quan ${Math.round(duration / 60)} phút! Chuông thiền đã điểm thông báo.`
       );
       sendSystemNotification(
-        '🔔 Hoàn Thành Phiên Pomodoro Tu Tiên!',
+        '🔔 Hoàn Thành Phiên Pomodoro Tiên Lộ!',
         `Bạn đã hoàn tất phiên Bế Quan ${Math.round(duration / 60)} phút. Hãy nghỉ ngơi thư giãn!`
       );
       addToast(`🔔 CHUÔNG THIỀN BÁO HẾT GIỜ! Hoàn thành phiên Bế Quan ${Math.round(duration / 60)} phút!`);

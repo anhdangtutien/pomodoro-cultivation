@@ -291,13 +291,13 @@ export const WebLandingPage: React.FC<WebLandingPageProps> = ({ onPlayWeb }) => 
           <div className="flex items-center gap-3 min-w-0">
             <img
               src={assetUrl('game-logo.png')}
-              alt="Pomodoro Tu Tiên"
+              alt="Pomodoro Tiên Lộ"
               className="w-10 h-10 rounded-xl border border-amber-400/50 shadow-lg object-cover shrink-0"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-xianxia font-black text-base sm:text-lg text-amber-200 truncate">
-                  Pomodoro Tu Tiên
+                  Pomodoro Tiên Lộ
                 </span>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 shrink-0">
                   {release.tag}
@@ -855,7 +855,7 @@ export const WebLandingPage: React.FC<WebLandingPageProps> = ({ onPlayWeb }) => 
       </section>
 
       <footer className="border-t border-slate-900 py-6 text-center text-[11px] text-slate-500">
-        ☯️ Pomodoro Tu Tiên — Pomodoro Cultivation ({release.tag}) • Kỷ Luật Tập Trung &amp; Tu Đạo Trường Sinh
+        ☯️ Pomodoro Tiên Lộ — Pomodoro Cultivation ({release.tag}) • Kỷ Luật Tập Trung &amp; Tu Đạo Trường Sinh
       </footer>
     </div>
   );

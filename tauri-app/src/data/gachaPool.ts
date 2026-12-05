@@ -104,8 +104,22 @@ export const PET_POOL: PetTemplate[] = [
     skill_description: 'Mở Thần Nhãn triển khai Bát Quái Tinh Trận đánh lan toàn sân, tạo đại hộ thuẫn & hồi sinh lực toàn đội',
     lore: 'Thụy Thú Chí Tôn thông hiểu vạn vật cổ kim trong Hồng Hoang. Con mắt thứ ba màu đỏ rực trên trán Hỗn Độn Bạch Trạch có thể nhìn thấu mọi sơ hở của địch nhân, xoay chuyển Bát Quái Thiên Cơ để che chở toàn bộ đội hình trước mọi lôi kiếp.',
   },
+  {
+    name: 'Thái Cổ Huyền Vũ',
+    species: 'Huyền Vũ',
+    element: 'Thuy',
+    rarity: 'UR',
+    avatar: '🛡️',
+    hp: 365,
+    atk: 78,
+    def: 82,
+    spd: 34,
+    skill_name: 'Bắc Minh Huyền Thuẫn • Vạn Kiếp Bất Phá',
+    skill_description: 'Triệu hồi Đại Trận Huyền Vũ khiêu khích toàn địch, dựng khiên bất hoại & phản chấn sát thương',
+    lore: 'Thủy Tổ Bắc Phương Thánh Thú mang mai rùa hắc kim và linh xà thái cổ quấn quanh. Chỉ cần Thái Cổ Huyền Vũ án ngữ tiền tuyến, mọi sát chiêu của Cổ Tôn cũng khó lòng xuyên thủng Bắc Minh Huyền Thuẫn.',
+  },
 
-  // ==================== 6 SSR — THẦN THÚ CỔ ĐẠI ====================
+  // ==================== 7 SSR — THẦN THÚ CỔ ĐẠI ====================
   {
     name: 'Chu Tước Thánh Điểu',
     species: 'Chu Tước',
@@ -189,6 +203,20 @@ export const PET_POOL: PetTemplate[] = [
     skill_name: 'Tử Tiêu Thần Lôi',
     skill_description: 'Giáng lôi ấn khiến địch câm lặng bỏ lượt & phá giáp',
     lore: 'Thần long có cánh từng hộ tống cổ hoàng bình định thiên hạ thời thượng cổ. Tử Tiêu Lôi Ấn từ sừng rồng giáng xuống có thể phong ấn linh hải khiến kẻ địch câm lặng không kịp thi triển sát chiêu.',
+  },
+  {
+    name: 'Trấn Nhạc Sơn Thần Thú',
+    species: 'Sơn Thần Thú',
+    element: 'Tho',
+    rarity: 'SSR',
+    avatar: '🪨',
+    hp: 268,
+    atk: 46,
+    def: 54,
+    spd: 22,
+    skill_name: 'Thái Sơn Áp Đỉnh • Hộ Thuẫn',
+    skill_description: 'Khiêu khích hút đòn toàn sân, dựng khiên nham thạch dày đặc & buff DEF toàn đội',
+    lore: 'Cự thú hộ sơn trấn giữ Côn Lôn Thần Sơn từ thuở Hồng Hoang. Thân phủ giáp đá bazan bất hoại, mỗi bước chân của Trấn Nhạc Sơn Thần Thú đều khiến thiên địa rung chuyển và che chở toàn đội khỏi bão đạn.',
   },
 
   // ==================== 6 SR — LINH THÚ THƯỢNG PHẨM ====================
@@ -474,11 +502,11 @@ interface GuTemplate {
 }
 
 export const GU_POOL: GuTemplate[] = [
-  // ==================== 3 UR — CỬU CHUYỂN TIÊN CỔ CHÍ TÔN (TƯ CHẤT XUẤT PHÁT CAO NHẤT, HIẾM NHẤT 0.8%) ====================
+  // ==================== 4 UR — CỬU CHUYỂN TIÊN CỔ CHÍ TÔN (TƯ CHẤT XUẤT PHÁT CAO NHẤT, HIẾM NHẤT 0.35%) ====================
   {
     name: 'Túc Mệnh Tiên Cổ',
     chuyen: 4,
-    role: 'HoTro',
+    role: 'TanCong',
     rarity: 'UR',
     avatar: '🕸️',
     hp_bonus: 195,
@@ -523,8 +551,24 @@ export const GU_POOL: GuTemplate[] = [
     favorite_food: 'BachHoaMat',
     food_needed: 5,
   },
+  {
+    name: 'Thái Cổ Huyền Giáp Cổ',
+    chuyen: 4,
+    role: 'PhongThu',
+    rarity: 'UR',
+    avatar: '🛡️',
+    hp_bonus: 260,
+    atk_bonus: 72,
+    def_bonus: 84,
+    spd_bonus: 34,
+    skill_name: 'Thái Cổ Huyền Giáp • Vạn Pháp Bất Xâm',
+    skill_description: 'Khiêu khích toàn sân, dựng đại hộ thuẫn Kim Thạch & phản chấn sát thương cực đại',
+    lore: 'Ngưng tụ từ vảy giáp của Thánh Thú Thái Cổ bị trấn áp dưới Cửu U Địa Mạch. Thái Cổ Huyền Giáp Cổ sở hữu mai lục giác hắc kim bất hoại, đứng ở tiền tuyến có thể một mình chống đỡ vạn đạo tiên pháp giáng xuống.',
+    favorite_food: 'HoangKimDiep',
+    food_needed: 5,
+  },
 
-  // ==================== 6 SSR — CỔ TRÙNG TRUYỀN KỲ / TIÊN CỔ PHÔI ====================
+  // ==================== 7 SSR — CỔ TRÙNG TRUYỀN KỲ / TIÊN CỔ PHÔI ====================
   {
     name: 'Xuân Thu Thiền (Tàn Ảnh)',
     chuyen: 3,
@@ -620,6 +664,22 @@ export const GU_POOL: GuTemplate[] = [
     favorite_food: 'HoangKimDiep',
     food_needed: 4,
     lore: 'Ngưng tụ từ tia Lôi Kiếp cuối cùng của Lục Chuyển Cổ Tiên độ kiếp thất bại. Tiếng sấm tím gầm vang từ Lôi Đình Diệt Hồn Cổ trực tiếp làm tê liệt thần thức khiến kẻ địch câm lặng không thể ra tay.',
+  },
+  {
+    name: 'Bất Hoại Huyền Quy Cổ',
+    chuyen: 3,
+    role: 'PhongThu',
+    rarity: 'SSR',
+    avatar: '🐢',
+    hp_bonus: 172,
+    atk_bonus: 38,
+    def_bonus: 66,
+    spd_bonus: 16,
+    skill_name: 'Huyền Quy Bất Hoại Trận',
+    skill_description: 'Khiêu khích hút đòn, tạo khiên băng giáp dày đặc & tăng phòng ngự toàn đội',
+    favorite_food: 'LacPhachThuy',
+    food_needed: 4,
+    lore: 'Sinh ra nơi đáy biển Bắc Minh sâu vạn trượng, Bất Hoại Huyền Quy Cổ mang lớp giáp huyền tinh cứng hơn thiên thạch. Khi kích hoạt, nó hóa thành bức tường thành kiên cố bảo vệ toàn bộ Cổ Trùng phía sau.',
   },
 
   // ==================== 8 SR — CỔ TRÙNG THƯỢNG PHẨM ====================
@@ -1387,6 +1447,15 @@ const COSU_BANNERS: RotatingBannerDef[] = [
     srNames: ['Thanh Liên Hồi Xuân Cổ', 'Hàn Sương Mị Điệp Cổ'],
     accentClass: 'from-purple-950/80 via-[#140c24] to-cyan-950/60 border-purple-400/50',
   },
+  {
+    id: 'cosu-huyen-giap',
+    title: 'Thái Cổ Huyền Giáp',
+    subtitle: 'UR Thái Cổ Huyền Giáp Cổ + 2 SSR Bất Hoại Huyền Quy & Toàn Lực + 2 SR Rate-Up',
+    urName: 'Thái Cổ Huyền Giáp Cổ',
+    ssrNames: ['Bất Hoại Huyền Quy Cổ', 'Toàn Lực Dĩ Phó Cổ'],
+    srNames: ['Bạch Cốt Thuẫn Cổ', 'Kim Cang Bất Hoại Cổ'],
+    accentClass: 'from-amber-950/80 via-[#121614] to-emerald-950/60 border-amber-400/50',
+  },
 ];
 
 const NGUTHU_BANNERS: RotatingBannerDef[] = [
@@ -1416,6 +1485,15 @@ const NGUTHU_BANNERS: RotatingBannerDef[] = [
     ssrNames: ['Cửu Vĩ Thiên Hồ', 'Kim Sí Đại Bằng Vương'],
     srNames: ['Băng Tinh Huyền Quy', 'Băng Loan Tiên Điểu'],
     accentClass: 'from-cyan-950/80 via-[#0d1920] to-emerald-950/60 border-cyan-400/50',
+  },
+  {
+    id: 'nguthu-huyen-vu',
+    title: 'Bắc Minh Huyền Vũ',
+    subtitle: 'UR Thái Cổ Huyền Vũ + 2 SSR Trấn Nhạc & Thanh Long + 2 SR Rate-Up',
+    urName: 'Thái Cổ Huyền Vũ',
+    ssrNames: ['Trấn Nhạc Sơn Thần Thú', 'Thái Cổ Thanh Long'],
+    srNames: ['Băng Tinh Huyền Quy', 'Kim Giáp Huyền Hùng'],
+    accentClass: 'from-sky-950/80 via-[#0c1522] to-amber-950/60 border-sky-400/50',
   },
 ];
 

@@ -13,12 +13,12 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1100.0, 750.0])
             .with_min_inner_size([850.0, 600.0])
-            .with_title("Đạo Tâm Quyết - Pomodoro Tu Tiên & Luyện Cổ Chống Brainrot"),
+            .with_title("Pomodoro Tiên Lộ — Pomodoro Cultivation"),
         ..Default::default()
     };
 
     eframe::run_native(
-        "Đạo Tâm Quyết - Immortal Focus",
+        "Pomodoro Tiên Lộ — Pomodoro Cultivation",
         native_options,
         Box::new(|cc| Ok(Box::new(PomodoroApp::new(cc)))),
     )

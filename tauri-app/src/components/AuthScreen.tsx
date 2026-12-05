@@ -361,7 +361,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       {/* Full-Screen Scenic Xianxia Title Backdrop */}
       <img
         src="/assets/dong-phu-bg.jpg"
-        alt="Đạo Tâm Quyết"
+        alt="Pomodoro Tiên Lộ"
         className="fixed inset-0 w-full h-full object-cover opacity-55 scale-105"
       />
       <div className="fixed inset-0 bg-gradient-to-b from-[#050a09]/70 via-[#050a09]/55 to-[#050a09]/95 pointer-events-none" />
@@ -393,12 +393,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <div className="w-24 h-24 mx-auto rounded-2xl overflow-hidden shadow-[0_0_40px_rgba(245,158,11,0.45)]">
                 <img
                   src="/assets/game-logo.png"
-                  alt="Pomodoro Tu Tiên"
+                  alt="Pomodoro Tiên Lộ"
                   className="w-full h-full object-cover"
                 />
               </div>
               <h1 className="text-3xl sm:text-4xl font-black tracking-widest gold-text font-xianxia drop-shadow-lg">
-                POMODORO TU TIÊN
+                POMODORO TIÊN LỘ
               </h1>
               <p className="text-xs tracking-[0.22em] uppercase text-amber-200/80 font-semibold">
                 Pomodoro Cultivation
@@ -484,12 +484,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <div className="w-20 h-20 rounded-2xl overflow-hidden mb-3 shadow-[0_0_30px_rgba(245,158,11,0.4)]">
               <img
                 src="/assets/game-logo.png"
-                alt="Pomodoro Tu Tiên"
+                alt="Pomodoro Tiên Lộ"
                 className="w-full h-full object-cover"
               />
             </div>
             <h1 className="text-2xl font-black tracking-widest gold-text font-xianxia">
-              POMODORO TU TIÊN
+              POMODORO TIÊN LỘ
             </h1>
             <p className="text-[11px] uppercase tracking-[0.2em] text-amber-200/75 font-semibold mt-0.5">
               Pomodoro Cultivation

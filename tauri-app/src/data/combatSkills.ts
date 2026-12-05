@@ -106,6 +106,44 @@ const GU_KITS: Array<{ match: string; kit: UnitSkillKit }> = [
     },
   },
   {
+    match: 'huyền giáp',
+    kit: {
+      basicName: 'Huyền Giáp Trọng Kích',
+      basicDesc: '115% ATK • Tích +40 Nộ',
+      skillName: 'Huyền Giáp Trấn Sơn',
+      skillDesc: '165% ATK • Khiêu Khích hút 3 đòn/2 lượt + Thế Thủ (+45% DEF, -40% ST) & Khiên 30% HP',
+      skillMult: 1.65,
+      skillEffect: 'taunt_fortify',
+      ultName: 'Thái Cổ Huyền Giáp • Vạn Pháp Bất Xâm',
+      ultDesc: '250% ATK toàn sân • Buff toàn đội +40% DEF, -30% ST nhận & Khiên 20% Max HP',
+      ultMult: 2.5,
+      ultIsAoe: true,
+      ultEffect: 'buff_team_def',
+      passiveName: 'Bất Diệt Huyền Giáp (UR)',
+      passiveDesc: 'Khởi đầu nhận khiên 25% Max HP & phản 30% sát thương khi chịu đòn.',
+      passiveType: 'thorns',
+    },
+  },
+  {
+    match: 'bất hoại huyền quy',
+    kit: {
+      basicName: 'Huyền Quy Chấn Thuẫn',
+      basicDesc: '100% ATK • Tích +35 Nộ',
+      skillName: 'Bất Hoại Khiêu Khích',
+      skillDesc: '140% ATK • Khiêu Khích hút 3 đòn/2 lượt + Thế Thủ (+35% DEF, -35% ST) & Khiên 24% HP',
+      skillMult: 1.4,
+      skillEffect: 'taunt_fortify',
+      ultName: 'Huyền Quy Bất Hoại Trận',
+      ultDesc: '205% ATK toàn sân • Buff toàn đội +35% DEF, -25% ST nhận & Khiên 16% HP',
+      ultMult: 2.05,
+      ultIsAoe: true,
+      ultEffect: 'buff_team_def',
+      passiveName: 'Huyền Quy Phản Chấn',
+      passiveDesc: 'Khởi đầu nhận khiên 20% HP & phản 25% sát thương khi bị đánh.',
+      passiveType: 'thorns',
+    },
+  },
+  {
     match: 'xuân thu thiền',
     kit: {
       basicName: 'Quang Âm Kích',
@@ -547,6 +585,44 @@ const PET_KITS: Array<{ match: string; kit: UnitSkillKit }> = [
     },
   },
   {
+    match: 'huyền vũ',
+    kit: {
+      basicName: 'Bắc Minh Thần Chấn',
+      basicDesc: '115% ATK • Tích +40 Nộ',
+      skillName: 'Huyền Vũ Khiêu Khích',
+      skillDesc: '165% ATK • Khiêu Khích hút 3 đòn/2 lượt + Thế Thủ (+45% DEF, -40% ST) & Khiên 30% HP',
+      skillMult: 1.65,
+      skillEffect: 'taunt_fortify',
+      ultName: 'Bắc Minh Huyền Thuẫn • Vạn Kiếp Bất Phá',
+      ultDesc: '250% ATK toàn sân • Buff toàn đội +40% DEF, -30% ST nhận & Khiên 20% Max HP',
+      ultMult: 2.5,
+      ultIsAoe: true,
+      ultEffect: 'buff_team_def',
+      passiveName: 'Thủy Tổ Huyền Vũ (UR)',
+      passiveDesc: 'Khởi đầu nhận khiên 25% Max HP & phản 30% sát thương khi bị đánh.',
+      passiveType: 'thorns',
+    },
+  },
+  {
+    match: 'trấn nhạc',
+    kit: {
+      basicName: 'Sơn Nhạc Trọng Chưởng',
+      basicDesc: '100% ATK • Tích +35 Nộ',
+      skillName: 'Sơn Thần Khiêu Khích',
+      skillDesc: '140% ATK • Khiêu Khích hút 3 đòn/2 lượt + Thế Thủ (+35% DEF, -35% ST) & Khiên 24% HP',
+      skillMult: 1.4,
+      skillEffect: 'taunt_fortify',
+      ultName: 'Thái Sơn Áp Đỉnh • Hộ Thuẫn',
+      ultDesc: '205% ATK toàn sân • Buff toàn đội +35% DEF, -25% ST nhận & Khiên 16% HP',
+      ultMult: 2.05,
+      ultIsAoe: true,
+      ultEffect: 'buff_team_def',
+      passiveName: 'Bàn Thạch Bất Phá',
+      passiveDesc: 'Khởi đầu nhận khiên 20% HP & phản 25% sát thương khi bị đánh.',
+      passiveType: 'thorns',
+    },
+  },
+  {
     match: 'hùng',
     kit: {
       basicName: 'Bạo Hùng Chưởng',
@@ -731,6 +807,9 @@ export function getUnitCombatClass(
   const matchNguThu = (): UnitCombatClass | null => {
     if (
       lower.includes('huyền quy') ||
+      lower.includes('huyền vũ') ||
+      lower.includes('trấn nhạc') ||
+      lower.includes('sơn thần') ||
       lower.includes('thạch quy') ||
       lower.includes('hùng') ||
       lower.includes('kỳ lân')
@@ -749,7 +828,6 @@ export function getUnitCombatClass(
       lower.includes('phượng hoàng') ||
       lower.includes('chu tước') ||
       lower.includes('đại bằng') ||
-      lower.includes('ứng long') ||
       lower.includes('tiểu ưng') ||
       lower.includes('loan') ||
       lower.includes('hỏa hồ') ||
@@ -761,6 +839,7 @@ export function getUnitCombatClass(
     if (
       lower.includes('tổ long') ||
       lower.includes('thanh long') ||
+      lower.includes('ứng long') ||
       lower.includes('bạch hổ') ||
       lower.includes('tiểu hổ') ||
       lower.includes('xích giao') ||
@@ -774,6 +853,8 @@ export function getUnitCombatClass(
   };
   const matchCoSu = (): UnitCombatClass | null => {
     if (
+      lower.includes('huyền giáp') ||
+      lower.includes('huyền quy') ||
       lower.includes('băng phách') ||
       lower.includes('bạch cốt') ||
       lower.includes('kim cang') ||
@@ -927,7 +1008,7 @@ export function getUnitVfxTheme(nameOrSpecies: string, faction: 'NguThu' | 'CoSu
   if (lower.includes('long') || lower.includes('lôi') || lower.includes('bằng')) {
     return 'lightning';
   }
-  if (lower.includes('băng') || lower.includes('huyền quy') || lower.includes('loan') || lower.includes('bạch cốt')) {
+  if (lower.includes('băng') || lower.includes('huyền quy') || lower.includes('huyền vũ') || lower.includes('loan') || lower.includes('bạch cốt')) {
     return 'ice';
   }
   if (lower.includes('huyết') || lower.includes('độc') || lower.includes('hồng liên')) {
@@ -1620,13 +1701,13 @@ export function getUnitFiveElement(nameOrSpecies: string, faction: 'NguThu' | 'C
   if (lower.includes('chu tước') || lower.includes('hỏa') || lower.includes('kỳ lân') || lower.includes('xích giao') || lower.includes('hồng liên') || lower.includes('huyết')) {
     return 'Hoa';
   }
-  if (lower.includes('băng') || lower.includes('huyền quy') || lower.includes('loan') || lower.includes('tửu') || lower.includes('thủy')) {
+  if (lower.includes('băng') || lower.includes('huyền quy') || lower.includes('huyền vũ') || lower.includes('loan') || lower.includes('tửu') || lower.includes('thủy')) {
     return 'Thuy';
   }
   if (lower.includes('độc') || lower.includes('mộc') || lower.includes('lộc') || lower.includes('xuân thu') || lower.includes('thanh liên')) {
     return 'Moc';
   }
-  if (lower.includes('hùng') || lower.includes('thổ') || lower.includes('bạch cốt') || lower.includes('thiết bì') || lower.includes('toàn lực')) {
+  if (lower.includes('hùng') || lower.includes('thổ') || lower.includes('trấn nhạc') || lower.includes('huyền giáp') || lower.includes('bạch cốt') || lower.includes('thiết bì') || lower.includes('toàn lực')) {
     return 'Tho';
   }
   if (lower.includes('kim') || lower.includes('bạch hổ') || lower.includes('đại bằng') || lower.includes('nguyệt') || lower.includes('long') || lower.includes('lôi')) {

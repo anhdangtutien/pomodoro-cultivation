@@ -83,9 +83,9 @@ jobs:
         with:
           projectPath: tauri-app
           tagName: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
-          releaseName: "Pomodoro Tu Tiên — Pomodoro Cultivation (${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }})"
+          releaseName: "Pomodoro Tiên Lộ — Pomodoro Cultivation (${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }})"
           releaseBody: |
-            ## ☯️ Pomodoro Tu Tiên (Pomodoro Cultivation)
+            ## ☯️ Pomodoro Tiên Lộ (Pomodoro Cultivation)
             - **Người dùng Windows từ v1.0.3+:** chỉ cần bấm **"⚡ Tự Động Cập Nhật Ngay"** ngay trong app để tự tải, cài đè âm thầm và khởi động lại — **không cần setup thủ công hay gỡ bản cũ**.
             - Hoặc chọn bộ cài đặt phù hợp với máy của bạn ở mục **Assets** bên dưới:
               - **Windows:** file `*_x64-setup.exe` hoặc `*.msi`
