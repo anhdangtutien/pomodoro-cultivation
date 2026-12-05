@@ -4,7 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
 const GITHUB_REPO = 'anhdangtutien/pomodoro-cultivation';
-const FALLBACK_VERSION = '1.0.5';
+const FALLBACK_VERSION = '1.0.8';
 
 export interface UpdateProgress {
   downloaded: number;

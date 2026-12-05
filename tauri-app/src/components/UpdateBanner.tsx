@@ -18,11 +18,24 @@ export const UpdateBanner: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
     // Kiểm tra ngay khi mở app (trễ nhẹ 2.5s để không ảnh hưởng khởi động)
     const timer = setTimeout(() => {
       checkForGitHubUpdate().then((info) => {
-        if (active && info) {
-          setUpdate(info);
+        if (!active || !info) return;
+        setUpdate(info);
+        // Nếu bản Release mới vừa tạo nhưng bộ cài .exe đang build trên CI (chưa có assetName), tự kiểm tra lại mỗi 30s
+        if (canAutoInstallInApp() && !info.assetName) {
+          pollTimer = setInterval(() => {
+            checkForGitHubUpdate().then((nextInfo) => {
+              if (!active || !nextInfo) return;
+              setUpdate(nextInfo);
+              if (nextInfo.assetName && pollTimer) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+              }
+            });
+          }, 30000);
         }
       });
     }, 2500);
@@ -30,6 +43,7 @@ export const UpdateBanner: React.FC = () => {
     return () => {
       active = false;
       clearTimeout(timer);
+      if (pollTimer) clearInterval(pollTimer);
     };
   }, []);
 
@@ -84,6 +98,12 @@ export const UpdateBanner: React.FC = () => {
       <p className="text-[11px] text-slate-300 mt-2.5 line-clamp-3 leading-relaxed bg-black/40 p-2.5 rounded-xl border border-slate-800">
         {update.releaseNotes}
       </p>
+
+      {canAutoInstallInApp() && !update.assetName && (
+        <div className="mt-2 text-[10px] text-amber-200/90 bg-amber-950/40 border border-amber-500/35 rounded-xl px-2.5 py-1.5">
+          ⏳ Bộ cài tự động đang được build trên server, sẽ tự bật nút <strong>Tự Động Cập Nhật Ngay</strong> khi hoàn tất...
+        </div>
+      )}
 
       {installing && (
         <div className="mt-2.5 space-y-1.5 bg-black/50 p-2.5 rounded-xl border border-amber-500/35">

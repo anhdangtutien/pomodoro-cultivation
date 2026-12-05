@@ -392,30 +392,26 @@ export function getGuArt(name: string, evolutionStage?: number, allowCrossFallba
     return getPetArt(name, evolutionStage, false);
   }
 
-  // ==================== 4 CỔ TRÙNG UR CHÍ TÔN ====================
+  // ==================== 4 CỔ TRÙNG UR CHÍ TÔN (CÓ ẢNH TIẾN HÓA RIÊNG) ====================
   if (lower.includes('túc mệnh')) {
-    return {
-      src: '/assets/gu-tuc-menh.jpg',
-      filter: isEvolved ? 'brightness(1.16) saturate(1.38) contrast(1.12)' : undefined,
-    };
+    return isEvolved
+      ? { src: '/assets/gu-tuc-menh-evo.jpg' }
+      : { src: '/assets/gu-tuc-menh.jpg' };
   }
   if (lower.includes('hỗn độn') || lower.includes('đế hoàng')) {
-    return {
-      src: '/assets/gu-hon-don.jpg',
-      filter: isEvolved ? 'brightness(1.16) saturate(1.38) contrast(1.12)' : undefined,
-    };
+    return isEvolved
+      ? { src: '/assets/gu-hon-don-evo.jpg' }
+      : { src: '/assets/gu-hon-don.jpg' };
   }
   if (lower.includes('luân hồi') || lower.includes('vĩnh hằng')) {
-    return {
-      src: '/assets/gu-luan-hoi.jpg',
-      filter: isEvolved ? 'brightness(1.16) saturate(1.38) contrast(1.12)' : undefined,
-    };
+    return isEvolved
+      ? { src: '/assets/gu-luan-hoi-evo.jpg' }
+      : { src: '/assets/gu-luan-hoi.jpg' };
   }
   if (lower.includes('huyền giáp')) {
-    return {
-      src: '/assets/gu-huyen-giap-ur.jpg',
-      filter: isEvolved ? 'brightness(1.16) saturate(1.38) contrast(1.12)' : undefined,
-    };
+    return isEvolved
+      ? { src: '/assets/gu-huyen-giap-ur-evo.jpg' }
+      : { src: '/assets/gu-huyen-giap-ur.jpg' };
   }
   if (lower.includes('bất hoại huyền quy') || lower.includes('huyền quy cổ')) {
     return {
@@ -433,13 +429,19 @@ export function getGuArt(name: string, evolutionStage?: number, allowCrossFallba
       : { src: '/assets/gu-xuan-thu.jpg' };
   }
   if (lower.includes('toàn lực')) {
-    return { src: '/assets/gu-toan-luc.jpg', filter: evolvedFilter };
+    return isEvolved
+      ? { src: '/assets/gu-toan-luc-evo.jpg' }
+      : { src: '/assets/gu-toan-luc.jpg' };
   }
   if (lower.includes('băng phách') || lower.includes('sương tuyết')) {
-    return { src: '/assets/gu-bang-phach.jpg', filter: evolvedFilter };
+    return isEvolved
+      ? { src: '/assets/gu-bang-phach-evo.jpg' }
+      : { src: '/assets/gu-bang-phach.jpg' };
   }
   if (lower.includes('hư không') || lower.includes('mộng điệp') || lower.includes('mộng')) {
-    return { src: '/assets/gu-mong-diep.jpg', filter: evolvedFilter };
+    return isEvolved
+      ? { src: '/assets/gu-mong-diep-evo.jpg' }
+      : { src: '/assets/gu-mong-diep.jpg' };
   }
   if (lower.includes('lôi đình')) {
     return { src: '/assets/gu-loi-dinh.jpg', filter: evolvedFilter };
